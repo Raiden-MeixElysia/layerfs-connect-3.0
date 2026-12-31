@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "product": "LayerFS Connect",
+  "version": "3.0.0",
+  "runtime": {
+    "node": null,
+    "layerfsCli": null,
+    "layerfsDaemon": null
+  },
+  "note": "Release staging replaces null entries with pinned platform artifacts."
+}

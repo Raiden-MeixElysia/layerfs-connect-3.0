@@ -1,0 +1,50 @@
+appId: ai.ephemeral.layerfs-connect
+productName: LayerFS Connect
+copyright: Copyright © 2026 Ephemeral AI Lab
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**/*
+  - host/**/*
+  - resources/**/*
+  - package.json
+  - pnpm-lock.yaml
+asar: true
+asarUnpack:
+  - host/**/*
+  - resources/runtime/**/*
+extraResources:
+  - from: resources/runtime
+    to: runtime
+    filter:
+      - "**/*"
+win:
+  target:
+    - nsis
+    - portable
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  icon: resources/icon.png
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Development
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  icon: resources/icon.png
+mac:
+  target:
+    - dmg
+    - zip
+  category: public.app-category.developer-tools
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  icon: resources/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+nsis:
+  deleteAppDataOnUninstall: false
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

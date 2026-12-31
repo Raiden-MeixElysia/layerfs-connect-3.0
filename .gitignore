@@ -1,0 +1,27 @@
+node_modules/
+out/
+release/
+dist/
+coverage/
+.nyc_output/
+.cache/
+.vite/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.log
+.DS_Store
+
+# Local captures and debug artifacts are never part of a release.
+Screen Recording*.mov
+exec-*.png
+
+# Historical captures contain machine-local paths and must stay out of releases.
+docs/evidence/
+dialogues/
+docs/specs/
+docs/macos-writer-admission.md
+docs/machine-start-optimization.md
+
+# Machine-local preview runtime paths and settings
+desktop/.env.local
