@@ -1,5 +1,7 @@
 // The Connect host's HTTP API (host/README.md), typed by @shared/host-api.
 import type { BackupFile, CommitInfo, DemoDetail, DemoSummary, DoctorReport, FsEntry, HostEvent, HostStatus, MachinesView, NewMachine, NewProjectInput, ProjectInitJob, ProjectState, ProjectSummary, RefusalDetail, RunDetail, RunSummary, SandboxInfo, SandboxRecord, StorageJob, StorageView, TracePage } from '@shared/host-api'
+import type { BridgeRequest, HostBridgeState } from '@shared/connect-bridge'
+import type { CommitDiffPage, JournalPage, JournalRow, SessionOperationDetail, VersionLinksResult } from '@shared/connect-data'
 
 /** A refused call: LayerFS's code, its text (naming any status or clearing call) and its detail (entity, phase, op, related). */
 export class HostError extends Error {
@@ -29,11 +31,6 @@ export function setConversion(refusal: HostError | null) {
   if (refusal === lastConversion) return
   lastConversion = refusal
   conversionEvents.dispatchEvent(new Event('change'))
-}
-
-/** The host's address, or why there is none. */
-export function hostEndpoint(): { url: string; token: string } | { error: string } {
-  return window.connect.host ?? { error: 'The Connect host did not start.' }
 }
 
 /**
@@ -69,21 +66,39 @@ export function call<T>(method: string, path: string, body?: unknown): Promise<T
   return method === 'GET' ? oneAtATime(path, () => send<T>(method, path)) : send<T>(method, path, body)
 }
 
+const ROUTE_LABELS: [RegExp, string][] = [
+  [/^\/api\/projects\/[^/]+\/close-sandboxes/, 'Close sandboxes'],
+  [/^\/api\/projects\/[^/]+\/sandboxes/, 'Create sandbox'],
+  [/^\/api\/projects\/[^/]+$/, 'Project change'],
+  [/^\/api\/workspaces\//, 'Workspace unmount'],
+  [/^\/api\/sandboxes\//, 'Sandbox change'],
+  [/^\/api\/machines/, 'Machine change'],
+  [/^\/api\/stores/, 'Store change'],
+  [/^\/api\/storage/, 'Storage operation'],
+  [/^\/api\/buckets/, 'Bucket change'],
+  [/^\/api\/agent\/sessions/, 'Session change'],
+]
+
+function actionFor(method: string, path: string): BridgeRequest['action'] | undefined {
+  if (method === 'GET') return undefined
+  const targetMatch = /^\/api\/(?:projects|sandboxes|stores|machines|workspaces)\/([^/?]+)/.exec(path)
+  let target: string | undefined
+  try { target = targetMatch ? decodeURIComponent(targetMatch[1]) : undefined } catch { target = undefined }
+  const label = ROUTE_LABELS.find(([pattern]) => pattern.test(path))?.[1] ?? `${method} ${path.split('?')[0]}`
+  const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `req-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  return { id, name: label.toLowerCase().replace(/\s+/g, '.'), label: `${label} (${method})`, target, page: typeof window !== 'undefined' ? window.location.hash.slice(1, 100) || undefined : undefined, origin: 'user', caller: 'layerfs-connect-ui' }
+}
+
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const host = hostEndpoint()
-  if ('error' in host) throw new HostError('no-host', host.error, 0)
-  const res = await fetch(`${host.url}${path}`, {
-    method,
-    headers: { authorization: `Bearer ${host.token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  const value = await res.json().catch(() => ({}))
-  if (!res.ok) {
-    const error = new HostError(value.code ?? 'failed', value.message ?? `${method} ${path}: ${res.status}`, res.status, value.detail ?? null, value.conversion === true)
+  const bridge = typeof window !== 'undefined' ? window.connect : undefined
+  if (!bridge || typeof bridge.request !== 'function') throw new HostError('no-bridge', 'The Connect host bridge is unavailable.', 0)
+  const reply = await bridge.request({ method: method as BridgeRequest['method'], path, ...(body === undefined ? {} : { body }), ...(actionFor(method, path) ? { action: actionFor(method, path) } : {}) })
+  if (!reply.ok) {
+    const error = new HostError(reply.error.code || 'failed', reply.error.message || `${method} ${path}: ${reply.error.status}`, reply.error.status, (reply.error.detail as RefusalDetail | null) ?? null, reply.error.conversion === true)
     if (error.conversion) setConversion(error)
     throw error
   }
-  return value as T
+  return reply.data as T
 }
 
 const q = (params: Record<string, string | number | undefined>) => {
@@ -126,6 +141,31 @@ export const host = {
     call<ProjectInitJob>('GET', `/api/project-inits/${enc(id)}`).then((job) => (job.ended ? projectsChanged(job) : job)),
   // `project` below is a project key (ProjectSummary.key, else its name): `store/name` sends ?store= (layerfs#506)
   project: (project: string) => call<ProjectState>('GET', `${at(project)}`),
+  branches: (project: string, query: Record<string, string | number | undefined> = {}) =>
+    call<{ items: { name: string; head: string | null; parent: string | null; forkedFrom: string | null; state: string; commits: number | null }[]; next: number | null }>('GET', `${at(project)}/branches${q(query)}`),
+  history: (project: string, params: Record<string, string | number | undefined> = {}) =>
+    call<{ items?: CommitInfo[]; item?: CommitInfo; changes?: { path: string; kind: string }[]; nextChanges?: string | null; head?: string | null; next?: string | null; branches?: { name: string; head: string | null; base: string | null; forkedFrom: string | null }[] }>('GET', `${at(project)}/history${q(params)}`),
+  fileQuery: (project: string, params: Record<string, string | number | undefined>) =>
+    call<Record<string, unknown>>('GET', `${at(project)}/file-query${q(params)}`),
+  commitDiff: (project: string, branch: string, commit: string, cursor?: string, from?: string) =>
+    call<CommitDiffPage>('GET', `${at(project)}/commit-diff${q({ branch, commit, cursor, from })}`),
+  workspaceStatus: (ws: string) => call<Record<string, unknown>>('GET', `/api/workspaces/${enc(ws)}/status`),
+  versionLinks: (project: string, commit: string) =>
+    call<VersionLinksResult>('GET', `/api/agent/versions${q({ project, commit })}`),
+  sessionOperations: (id: string, params: Record<string, string | number | undefined> = {}) =>
+    call<{ items: Record<string, unknown>[]; total: number; from: number; counts?: { operations: number; links: number; unknown: number } }>('GET', `/api/agent/sessions/${enc(id)}/operations${q(params)}`),
+  operationDetail: (id: string, opId: string) =>
+    call<SessionOperationDetail>('GET', `/api/agent/sessions/${enc(id)}/operations/${enc(opId)}`),
+  sessionPersistence: (id: string) =>
+    call<SessionPersistence>('GET', `/api/agent/sessions/${enc(id)}/persistence`),
+  sessionPersistenceAction: (id: string, action: 'save' | 'reconcile' | 'adopt') =>
+    call<SessionPersistence>('POST', `/api/agent/sessions/${enc(id)}/persistence`, { action }),
+  journal: (params: { project?: string; session?: string; limit?: number; outcome?: string; category?: string; caller?: string } = {}) =>
+    call<JournalPage>('GET', `/api/agent/journal${q({ project: params.project, session: params.session, limit: params.limit, outcome: params.outcome, category: params.category, caller: params.caller })}`),
+  cliActivity: (params: { origin?: string; status?: string; search?: string; limit?: number } = {}) =>
+    call<{ items: CliActivityAction[]; next: string | null; warning: string | null; cleared?: boolean }>('GET', `/api/cli-activity?summary=1&${new URLSearchParams({ origin: params.origin ?? 'all', status: params.status ?? 'all', search: params.search ?? '', ...(params.limit ? { limit: String(params.limit) } : {}) }).toString()}`),
+  cliActivityInvocations: (actionId: string, limit = 100, after?: string) =>
+    call<{ items: CliActivityInvocation[]; total: number; next: string | null }>('GET', `/api/cli-activity/${enc(actionId)}/invocations${q({ limit, after })}`),
   /** The project's Sandboxes with their mounted Workspaces: the one project read that asks Sandbox daemons. */
   projectSandboxes: (project: string) => call<SandboxInfo[]>('GET', `${at(project)}/sandboxes`),
   /** A new Sandbox on `platform` (layerfs#529 sandbox.create({ platform })); left out, the home's default. */
@@ -149,7 +189,7 @@ export const host = {
       `${at(project)}/branch-commits?${new URLSearchParams(branches.map((b) => ['branch', b])).toString()}`,
     ),
   list: (project: string, branch: string, path: string) =>
-    call<FsEntry[]>('GET', `${at(project)}/fs${q({ branch, path })}`),
+    call<{ items: FsEntry[] } | FsEntry[]>('GET', `${at(project)}/fs${q({ branch, path })}`).then((page) => (Array.isArray(page) ? page : page.items)),
   file: (project: string, branch: string, path: string) =>
     call<{ path: string; size: number; binary: boolean; text: string | null }>(
       'GET',
@@ -216,53 +256,159 @@ export const host = {
   storageJob: (id: string) => call<StorageJob>('GET', `/api/storage-jobs/${enc(id)}`).then((job) => (job.ended ? projectsChanged(job) : job)),
 }
 
-// One event stream for every listener: a browser keeps at most six connections
-// to one host, and a stream per hook would leave none for the API calls.
+export interface CliActivityInvocation {
+  id: string
+  at: number
+  status: string
+  durationMs?: number
+  started?: number
+  ended?: number
+  exit_code?: number
+  code?: string | null
+  message?: string
+  argv?: string[]
+  binary?: string
+  project?: string
+  sandbox?: string
+  shared?: boolean
+  branch?: string
+  workspace?: string
+  sessionId?: string
+  turnId?: string
+  toolCallId?: string
+  agentId?: string
+  commitId?: string
+  caller?: string
+}
+
+export interface CliActivityAction {
+  id: string
+  name: string
+  label: string
+  target?: string
+  origin: 'user' | 'background' | string
+  at: number
+  status: 'running' | 'failed' | 'success' | 'no-cli' | string
+  outcome?: string
+  errorCode?: string | null
+  invocationCount?: number
+  sessionId?: string
+  turnId?: string
+  toolCallId?: string
+  agentId?: string
+  branch?: string
+  workspace?: string
+  commitId?: string
+  caller?: string
+  projects?: string[]
+}
+
+export interface SessionPersistence {
+  state: 'conflict' | 'save-unknown' | 'saving' | 'failed' | 'local' | 'saved' | string
+  last_seq: number
+  saved_through: number
+  pending: number
+  portable: boolean
+  local_only: string | null
+  branch: string | null
+  store?: { branch?: string; head?: string | null } | null
+  flush?: { status?: string; error?: unknown } | null
+  error?: string | { code?: string; message?: string } | null
+  conflict?: unknown
+}
+
 const listeners = new Set<(event: HostEvent) => void>()
 const connections = new Map<(event: HostEvent) => void, () => void>()
-let source: EventSource | null = null
 export type HostConnection = 'connecting' | 'connected' | 'reconnecting'
 let connection: HostConnection = 'connecting'
 const connectionListeners = new Set<(state: HostConnection) => void>()
+const bridgeStateListeners = new Set<(state: HostBridgeState) => void>()
+let bridgeState: HostBridgeState = { state: 'starting', lastError: null }
+let bridgeStateSeen = false
+let unsubscribeEvents: (() => void) | null = null
+let unsubscribeState: (() => void) | null = null
+
 function setConnection(next: HostConnection) {
-  connection = next
-  for (const listener of connectionListeners) listener(next)
+  if (connection !== next) {
+    connection = next
+    for (const listener of [...connectionListeners]) listener(next)
+  }
 }
+
+function notifyConnected() {
+  for (const connected of connections.values()) connected()
+}
+
+function applyBridgeState(next: HostBridgeState) {
+  const previous = bridgeState.state
+  bridgeState = next
+  bridgeStateSeen = true
+  for (const listener of [...bridgeStateListeners]) listener(next)
+  if (next.state === 'connected') {
+    setConnection('connected')
+    if (previous !== 'connected') notifyConnected()
+  } else {
+    setConnection(next.state === 'starting' && previous !== 'connected' ? 'connecting' : 'reconnecting')
+  }
+}
+
+function syncBridgeSubscriptions() {
+  const needed = listeners.size > 0 || connectionListeners.size > 0 || bridgeStateListeners.size > 0
+  if (needed && !unsubscribeEvents && typeof window !== 'undefined' && window.connect) {
+    unsubscribeEvents = window.connect.onEvent((value) => {
+      if (!value || typeof value !== 'object') return
+      for (const listener of [...listeners]) listener(value as HostEvent)
+    })
+    unsubscribeState = window.connect.onHostState(applyBridgeState)
+    void window.connect.getHostState().then((state) => { if (unsubscribeState) applyBridgeState(state) }).catch(() => {})
+  } else if (!needed && unsubscribeEvents) {
+    unsubscribeEvents()
+    unsubscribeState?.()
+    unsubscribeEvents = null
+    unsubscribeState = null
+    bridgeStateSeen = false
+    bridgeState = { state: 'starting', lastError: null }
+    setConnection('connecting')
+  }
+}
+
+export function onHostBridgeState(listener: (state: HostBridgeState) => void): () => void {
+  bridgeStateListeners.add(listener)
+  listener(bridgeState)
+  if (!bridgeStateSeen && typeof window !== 'undefined' && window.connect?.getHostState) {
+    void window.connect.getHostState().then((state) => { if (bridgeStateListeners.has(listener)) listener(state) }).catch(() => {})
+  }
+  syncBridgeSubscriptions()
+  return () => { bridgeStateListeners.delete(listener); syncBridgeSubscriptions() }
+}
+export const hostBridgeStateNow = (): HostBridgeState => ({ ...bridgeState })
+export function restartHostBridge(): Promise<void> {
+  return window.connect?.restartHost ? window.connect.restartHost() : Promise.resolve()
+}
+
 export function onHostConnection(listener: (state: HostConnection) => void): () => void {
   connectionListeners.add(listener)
   listener(connection)
-  return () => { connectionListeners.delete(listener) }
+  syncBridgeSubscriptions()
+  return () => { connectionListeners.delete(listener); syncBridgeSubscriptions() }
 }
 
 /** Subscribes to the host's events (runs' RunEvents, chat, and Storage's `sync` and `storage`); answers the unsubscribe. */
 export function onHostEvent(listener: (event: HostEvent) => void, onConnect?: () => void): () => void {
-  const host = hostEndpoint()
-  if ('error' in host) return () => {}
   listeners.add(listener)
   if (onConnect) connections.set(listener, onConnect)
-  if (!source) {
-    setConnection('connecting')
-    source = new EventSource(`${host.url}/api/events?token=${enc(host.token)}`)
-    source.onmessage = (m) => {
-      const event = JSON.parse(m.data) as HostEvent
-      for (const l of [...listeners]) l(event)
-    }
-    source.onopen = () => { setConnection('connected'); for (const connected of connections.values()) connected() }
-    source.onerror = () => { setConnection('reconnecting') }
-  } else if (onConnect && source.readyState === EventSource.OPEN) {
-    onConnect()
-  }
+  syncBridgeSubscriptions()
+  if (onConnect && bridgeState.state === 'connected') onConnect()
   return () => {
     listeners.delete(listener)
     connections.delete(listener)
-    if (listeners.size === 0 && source) {
-      source.close()
-      source = null
-    }
+    syncBridgeSubscriptions()
   }
 }
 
 /** The event stream is open now; while it is not, callers fall back to polling (storage-redesign §8.4). */
 export function hostEventsOpen(): boolean {
-  return source !== null && source.readyState === EventSource.OPEN
+  return bridgeState.state === 'connected' && (unsubscribeEvents !== null)
 }
+
+export type { JournalRow }

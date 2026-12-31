@@ -343,6 +343,110 @@ export class AgentManager extends EventEmitter {
     return this.sessions.versionLinks([...this.records.values()], project, commit)
   }
 
+  /** Cross-session LayerFS operation journal rows for Trajectory and Activity. Read-only; never fabricates outcomes or links. */
+  journal(query = {}) {
+    const wantedProject = typeof query.project === 'string' && query.project ? query.project : null
+    const wantedSession = typeof query.session === 'string' && query.session ? query.session : null
+    const limit = Math.max(1, Math.min(1000, Number(query.limit) || 200))
+    const items = []
+    const errors = []
+    for (const record of [...this.records.values()].sort((a, b) => b.updated - a.updated)) {
+      const projectOfRecord = record.project || record.scenario?.project || null
+      if (wantedSession && record.id !== wantedSession) continue
+      if (wantedProject && projectOfRecord !== wantedProject) continue
+      try {
+        let binding = null
+        try { binding = this.sessions.journal(record.id).state.binding ?? null } catch { /* older session without journal */ }
+        const page = this.sessions.operations(record, { limit: 500 })
+        for (const op of page.items) {
+          const args = op.arguments ?? {}
+          const mount = op.mount_facts ?? {}
+          const checkpoints = Array.isArray(op.checkpoints) ? op.checkpoints : []
+          const written = checkpoints.find((c) => ['created', 'published'].includes(c?.effect) && c?.ref?.commit_id) ?? checkpoints.find((c) => c?.ref?.commit_id)
+          const refCommit = written?.ref?.commit_id ?? null
+          const refBranch = written?.ref?.branch_id ?? null
+          const project = args.project ?? mount.project ?? (written?.ref?.store_id && written?.ref?.project_id ? `${written.ref.store_id}/${written.ref.project_id}` : null) ?? projectOfRecord
+          if (wantedProject && project !== wantedProject && projectOfRecord !== wantedProject) continue
+          const code = op.error?.code ? String(op.error.code) : null
+          const outcome = op.status === 'succeeded' ? 'success'
+            : op.status === 'running' ? 'running'
+              : op.status === 'unknown' ? 'unknown'
+                : code && ['Denied', 'Forbidden', 'PermissionDenied'].includes(code) ? 'refused' : 'failed'
+          const method = String(op.method ?? '')
+          const family = method.split('.')[0]
+          const category = ['file', 'branch', 'commit', 'workspace', 'sandbox', 'project'].includes(family) ? family : method.startsWith('fs.') ? 'file' : 'other'
+          const paths = []
+          for (const candidate of [args.path, args.file, ...(Array.isArray(args.paths) ? args.paths : [])]) {
+            if (typeof candidate === 'string' && candidate.length <= 4096 && !paths.includes(candidate)) paths.push(candidate)
+          }
+          const agentId = op.agent_id ?? 'root'
+          const caller = op.tool_call_id ? 'agent' : op.origin === 'host' ? 'host' : 'background'
+          const source = (op.reconciliation?.length ?? 0) > 0 || op.inherited_from
+            ? 'reconciliation'
+            : binding?.from
+              ? 'imported-session'
+              : op.origin === 'sdk' || op.origin === 'cli'
+                ? 'local-agent'
+                : 'layerfs-connect'
+          const startedAt = op.started_at ? Date.parse(op.started_at) : null
+          const finishedAt = op.ended_at ? Date.parse(op.ended_at) : null
+          const manualBinding = !!binding?.to || op.bound === true
+          items.push({
+            id: op.operation_id,
+            operationId: op.operation_id,
+            sessionId: op.session_id ?? record.id,
+            turnId: op.entry_id ?? null,
+            toolCallId: op.tool_call_id ?? null,
+            agentId,
+            parentAgentId: agentId !== 'root' ? 'root' : (record.parent?.id ?? null),
+            caller,
+            origin: op.origin ?? null,
+            cause: op.cause ?? null,
+            operation: method,
+            category,
+            project: project ?? record.cwd ?? '',
+            projectKey: project,
+            branch: op.arguments?.branch ?? mount.branch ?? refBranch ?? record.workspace?.branch ?? null,
+            workspace: args.ws ?? mount.workspace ?? mount.ws ?? record.workspace?.path ?? null,
+            outcome,
+            status: op.status,
+            commitId: refCommit,
+            changedFiles: paths,
+            duration: op.ms ?? (startedAt !== null && finishedAt !== null ? Math.max(0, finishedAt - startedAt) : null),
+            startedAt: startedAt !== null && Number.isFinite(startedAt) ? startedAt : null,
+            finishedAt: finishedAt !== null && Number.isFinite(finishedAt) ? finishedAt : null,
+            timestamp: startedAt !== null && Number.isFinite(startedAt) ? startedAt : record.updated,
+            errorCode: code,
+            errorMessage: op.error?.message ?? null,
+            unresolved: op.unresolved ?? null,
+            reconciled: (op.reconciliation?.length ?? 0) > 0 || !!op.inherited_from,
+            manualBinding,
+            source,
+            agentTitle: record.title || 'Session',
+            model: record.modelId ?? null,
+            evidenceHint: [
+              op.tool_call_id && refCommit ? 'Session, tool call and Commit recorded in the operation journal' : null,
+              op.reconciliation?.length ? 'LayerFS call-log reconciliation record attached' : null,
+              op.inherited_from ? `Inherited from earlier operation ${op.inherited_from}` : null,
+              manualBinding ? 'Session project binding was set explicitly by the user' : null,
+              !refCommit ? 'No saved Commit checkpoint on this operation' : null,
+            ].filter(Boolean),
+          })
+        }
+      } catch (error) {
+        errors.push({ sessionId: record.id, code: typeof error?.code === 'string' ? error.code : 'JournalReadFailed' })
+      }
+    }
+    items.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))
+    const filtered = items.filter((item) => {
+      if (query.outcome && query.outcome !== 'all' && item.outcome !== query.outcome) return false
+      if (query.category && query.category !== 'all' && item.category !== query.category) return false
+      if (query.caller && query.caller !== 'all' && item.caller !== query.caller) return false
+      return true
+    })
+    return { items: filtered.slice(0, limit), total: filtered.length, errors }
+  }
+
   /** Conversations saved in a project's session branches. */
   portableSessions(project) {
     if (!project) throw fail(400, 'Name a project.')

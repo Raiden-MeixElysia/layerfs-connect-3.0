@@ -407,6 +407,7 @@ export class Projects {
   async history(key, query) { return projectReads.history.call(this, key, query) }
   async branches(key, query) { return projectReads.branches.call(this, key, query) }
   async fileQuery(key, query) { return projectReads.fileQuery.call(this, key, query) }
+  async commitDiff(key, query) { return projectReads.commitDiff.call(this, key, query) }
   async projectStats(key, query) { return projectReads.projectStats.call(this, key, query) }
   async storageHistory(key, query) { return projectReads.storageHistory.call(this, key, query) }
   async storageReport(key, query) { return projectReads.storageReport.call(this, key, query) }

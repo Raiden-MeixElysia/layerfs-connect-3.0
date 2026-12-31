@@ -120,6 +120,30 @@ export const projectReads = {
     return { items: page.items.map(i => ({ name: i.name, path: i.path, kind: i.type ?? 'file', size: i.size ?? null, mode: i.mode ?? null })), next: page.has_more ? page.next_page_pos ?? null : null, at: page.at ?? { id: at } }
 
   },
+  async commitDiff(key, q) {
+    const project = projectRef(key).key
+    const branch = q.get('branch') || 'main'
+    validate(branch, '/')
+    const commit = q.get('commit') ?? ''
+    if (!/^[0-9a-f]{40,66}$/.test(commit)) throw fail('A full Commit id is required.')
+    const pageSize = integer(q, 'size', 100, 200)
+    const c = await this.lfs.branch.get_commit(project, branch, commit)
+    const from = q.get('from') || c.parent || c.base || null
+    if (!from) return { commit: commitInfo(c, branch), from: null, items: [], hasMore: false, nextCursor: null }
+    const cursor = q.get('cursor')
+    if (cursor && (cursor.length > 512 || /[\0\r\n]/.test(cursor))) throw fail('Invalid diff cursor.')
+    const page = await this.lfs.commit.diff(project, from, c.id, { paths_only: false, page_size: pageSize, ...(cursor ? { cursor } : {}) })
+    const items = (page.items ?? []).map((item) => {
+      const lines = []
+      for (const hunk of item.hunks ?? []) {
+        const parts = String(hunk.text ?? '').split('\n')
+        if (parts.length > 1 && parts.at(-1) === '') parts.pop()
+        for (const text of parts.length ? parts : ['']) lines.push({ op: hunk.op === '+' || hunk.op === '-' ? hunk.op : ' ', text })
+      }
+      return { path: item.path, kind: item.kind, type: item.type ?? null, hunksOmitted: !!item.hunks_omitted, lines }
+    })
+    return { commit: commitInfo(c, branch), from, items, hasMore: page.has_more === true, nextCursor: page.next_cursor ?? null }
+  },
   async file(key, branch, path, pin, line = 1) {
     validate(branch, path)
     const project = projectRef(key).key

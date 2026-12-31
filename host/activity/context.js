@@ -21,8 +21,13 @@ export function inheritedAction() {
 
 export function validateAction(value) {
   if (!value || typeof value !== 'object' || typeof value.id !== 'string' || !/^[\w-]{1,80}$/.test(value.id)) return null
-  const text = (v) => typeof v === 'string' ? v.slice(0, 200) : undefined
-  return { id: value.id, name: text(value.name) ?? 'desktop.action', label: text(value.label) ?? 'Desktop action', target: text(value.target), page: text(value.page), origin: value.origin === 'user' ? 'user' : 'background' }
+  const text = (v) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200) : undefined
+  const optional = {}
+  for (const key of ['sessionId', 'turnId', 'toolCallId', 'agentId', 'branch', 'workspace', 'commitId', 'caller']) {
+    const field = text(value[key])
+    if (field) optional[key] = field
+  }
+  return { id: value.id, name: text(value.name) ?? 'desktop.action', label: text(value.label) ?? 'Desktop action', target: text(value.target), page: text(value.page), origin: value.origin === 'user' ? 'user' : 'background', ...optional }
 }
 
 export function requestAction(value, method, path) {

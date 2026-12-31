@@ -108,7 +108,12 @@ export class ActivityIndex {
     const { ids, shared, files, ...value } = action, statuses = new Set(), projects = new Set()
     for (const id of ids) { const call = this.calls.get(id); if (!call) continue; const meta = this.metadata(call, action); statuses.add(meta.status); if (meta.project) projects.add(meta.project) }
     value.status = ['queued', 'running'].some(status => statuses.has(status)) ? 'running' : action.request?.error || [...statuses].some(status => status !== 'success') ? 'failed' : ids.size ? 'success' : 'no-cli'
-    return { ...value, invocationCount: ids.size, projects: [...projects].sort(), invocations: [] }
+    const code = action.request?.code ?? null
+    const outcome = value.status === 'running' ? 'running'
+      : value.status === 'no-cli' ? 'no-cli'
+        : value.status === 'failed' && (code === 'Denied' || code === 'Forbidden' || code === 'PermissionDenied') ? 'refused'
+          : value.status
+    return { ...value, outcome, errorCode: code, invocationCount: ids.size, projects: [...projects].sort(), invocations: [] }
   }
   async detail(actionId, id) {
     const action = this.actions.get(actionId), call = this.calls.get(id)

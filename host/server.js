@@ -54,6 +54,8 @@ const STATUS = {
   Denied: 403,
   Unavailable: 502,
   Unsupported: 501,
+  CliUnavailable: 503,
+  CliIncompatible: 501,
 }
 
 /** A random 32-byte token, as hex. */
@@ -245,6 +247,7 @@ export function createHandler(deps) {
       if (sub === 'storage-report') return projects.storageReport(id, query)
       if (sub === 'branches') return projects.branches(id, query)
       if (sub === 'file-query') return projects.fileQuery(id, query)
+      if (sub === 'commit-diff') return projects.commitDiff(id, query)
       if (sub === 'stats') return projects.projectStats(id, query)
       if (sub === 'commits') return projects.commits(id, branch, query.get('limit'))
       // several Branches' Commits in one call: ?branch=a&branch=b

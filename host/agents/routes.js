@@ -55,6 +55,7 @@ export async function agentRoute(manager, method, parts, body, query = new URLSe
   // project-owned conversations (sessions/): a saved version's linked operations, and saved conversations to rebuild
   if (group === 'versions' && !id && method === 'GET') return manager.versionLinks(query.get('project'), query.get('commit'))
   if (group === 'portable' && !id && method === 'GET') return manager.portableSessions(query.get('project'))
+  if (group === 'journal' && !id && method === 'GET') return manager.journal(Object.fromEntries(query))
   if (group !== 'sessions') return undefined
   if (!id && method === 'GET') return manager.list()
   if (!id && method === 'POST') return body?.scenario ? manager.createScenario(body) : manager.create(body)

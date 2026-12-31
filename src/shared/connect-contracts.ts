@@ -26,7 +26,7 @@ export interface CommitAttribution {
   project: string
   branch: string
   workspace: string | null
-  commitId: string
+  commitId: string | null
   outcome: InvocationOutcome
   errorCode: string | null
   startedAt: number | null
@@ -67,52 +67,158 @@ export interface LayerfsConnectError {
   unknownResult?: boolean
 }
 
-const attributionEvidence = (value: Partial<InvocationEvent>): string[] => {
-  const evidence: string[] = []
-  if (value.sessionId && value.turnId && value.toolCallId) evidence.push('invocation-identity')
-  if (value.commitId) evidence.push('commit-id')
-  if (value.source === 'reconciliation') evidence.push('layerfs-call-log')
-  if (value.source === 'imported-session' || value.source === 'legacy-harness') evidence.push('legacy-receipt')
-  if (value.attributionType === 'manual') evidence.push('manual-binding')
-  return [...new Set(evidence)]
+export interface HarnessBrandMetadata {
+  readonly source: 'deepseek-harness'
+  readonly integration: 'dsh-layerfs'
+  readonly brand: 'DeepSeek Harness'
+  readonly productLabel: 'LayerFS powered by DeepSeek Harness'
 }
 
-export function classifyAttribution(value: Partial<InvocationEvent>): AttributionType {
-  if (value.attributionType === 'manual') return 'manual'
-  if (value.source === 'imported-session' || value.source === 'legacy-harness') return 'imported'
-  if (value.source === 'reconciliation') return 'reconciled'
-  if (value.sessionId && value.turnId && value.toolCallId && value.commitId) return 'direct'
-  if (value.commitId || value.sessionId) return 'unknown'
+/** Historical provenance fields only; never used as the running product identity. */
+export const HARNESS_BRAND_METADATA: HarnessBrandMetadata = Object.freeze({
+  source: 'deepseek-harness',
+  integration: 'dsh-layerfs',
+  brand: 'DeepSeek Harness',
+  productLabel: 'LayerFS powered by DeepSeek Harness',
+})
+
+export function brandMetadataOf(value: unknown): HarnessBrandMetadata | null {
+  if (!value || typeof value !== 'object') return null
+  const record = value as Record<string, unknown>
+  return record.source === HARNESS_BRAND_METADATA.source
+    && record.integration === HARNESS_BRAND_METADATA.integration
+    && record.brand === HARNESS_BRAND_METADATA.brand
+    && record.productLabel === HARNESS_BRAND_METADATA.productLabel
+    ? HARNESS_BRAND_METADATA
+    : null
+}
+
+export function normalizeLegacyBrand(value: Record<string, unknown>): ConnectSource {
+  if (brandMetadataOf(value)) return 'legacy-harness'
+  return value.source === 'imported-session' ? 'imported-session' : 'layerfs-connect'
+}
+
+/** Historical-source labels allowed by the spec; never shown as the product identity. */
+export function legacyProvenanceLabel(kind: 'import' | 'session' | 'record' = 'import'): string {
+  return kind === 'session'
+    ? 'Legacy Harness session'
+    : kind === 'record'
+      ? 'Legacy dsh-layerfs record'
+      : 'Imported from DeepSeek Harness'
+}
+
+type AttributionInput = Partial<Omit<InvocationEvent, 'evidence'>> & {
+  evidence?: readonly string[]
+  manualBinding?: boolean
+  reconciled?: boolean
+  attributionType?: AttributionType
+}
+
+const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
+
+const attributionEvidence = (value: AttributionInput): string[] => {
+  const evidence = new Set<string>((value.evidence ?? []).filter((item): item is string => typeof item === 'string' && item.length > 0))
+  if (nonEmpty(value.sessionId) && nonEmpty(value.toolCallId)) evidence.add('invocation-identity')
+  if (nonEmpty(value.commitId)) evidence.add('commit-id')
+  if (value.source === 'reconciliation' || value.reconciled === true || evidence.has('layerfs-call-log')) evidence.add('layerfs-call-log')
+  if (value.source === 'imported-session' || value.source === 'legacy-harness' || evidence.has('legacy-receipt')) evidence.add('legacy-receipt')
+  if (value.manualBinding === true || value.attributionType === 'manual' || evidence.has('manual-binding')) evidence.add('manual-binding')
+  return [...evidence]
+}
+
+/**
+ * Rules 1-6 and 12: manual binding, LayerFS call-log reconciliation and legacy
+ * receipts keep their own kind even when reconciliation supplied sessionId and
+ * commitId. Only an unreconciled session+toolCall+commit identity is direct.
+ */
+export function classifyAttribution(value: AttributionInput): AttributionType {
+  const evidence = new Set(attributionEvidence(value))
+  if (evidence.has('manual-binding')) return 'manual'
+  if (evidence.has('layerfs-call-log')) return nonEmpty(value.sessionId) && nonEmpty(value.commitId) ? 'reconciled' : 'unknown'
+  if (evidence.has('legacy-receipt')) return 'imported'
+  if (nonEmpty(value.sessionId) && nonEmpty(value.toolCallId) && nonEmpty(value.commitId)) return 'direct'
   return 'unknown'
 }
+
+const cloneRecord = (value: Record<string, unknown>): Record<string, unknown> =>
+  typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)) as Record<string, unknown>
 
 export function createInvocationEvent(input: Omit<InvocationEvent, 'attributionType' | 'evidence' | 'duration' | 'original'> & {
   original?: Record<string, unknown>
   attributionType?: AttributionType
+  evidence?: readonly string[]
+  manualBinding?: boolean
+  reconciled?: boolean
 }): InvocationEvent {
-  const attributionType = input.attributionType ?? classifyAttribution(input)
+  const { original, ...rest } = input
+  const attributionType = classifyAttribution(input)
   const duration = input.startedAt !== null && input.finishedAt !== null ? Math.max(0, input.finishedAt - input.startedAt) : null
-  const event: InvocationEvent = {
-    ...input,
-    attributionType,
+  const base = {
+    ...rest,
+    commitId: input.commitId ?? null,
     duration,
-    original: input.original ?? {},
-    evidence: [],
   }
-  event.evidence = attributionEvidence(event)
-  return event
+  return {
+    ...base,
+    attributionType,
+    original: cloneRecord(original ?? (input as unknown as Record<string, unknown>)),
+    evidence: attributionEvidence({ ...base, evidence: input.evidence, manualBinding: input.manualBinding, reconciled: input.reconciled, attributionType }),
+  }
+}
+
+/** Rule 8: reconciliation returns a new event and never rewrites `original`. */
+export function reconcileInvocation(
+  event: InvocationEvent,
+  resolved: Partial<Pick<InvocationEvent, 'sessionId' | 'turnId' | 'toolCallId' | 'commitId' | 'branch' | 'workspace' | 'outcome' | 'errorCode'>>,
+): InvocationEvent {
+  return createInvocationEvent({
+    ...event,
+    ...resolved,
+    source: 'reconciliation',
+    attributionType: undefined,
+    original: cloneRecord(event.original),
+    evidence: [...event.evidence, 'layerfs-call-log'],
+  })
+}
+
+/** Rule 9: one invocation cannot link the same Commit twice. Returns a new map and whether it was new. */
+export function withInvocationCommitLink(
+  links: Readonly<Record<string, readonly string[]>>,
+  invocationId: string,
+  commitId: string,
+): { links: Record<string, string[]>; added: boolean } {
+  const next = Object.fromEntries(Object.entries(links).map(([key, list]) => [key, [...list]]))
+  const current = next[invocationId] ?? []
+  if (current.includes(commitId)) return { links: next, added: false }
+  next[invocationId] = [...current, commitId]
+  return { links: next, added: true }
+}
+
+/** Rule 10: reporting the same event id again is idempotent and keeps the first original. */
+export function upsertInvocation(events: readonly InvocationEvent[], incoming: InvocationEvent): InvocationEvent[] {
+  const index = events.findIndex((item) => item.id === incoming.id)
+  if (index < 0) return [...events, incoming]
+  const previous = events[index]
+  const merged: InvocationEvent = {
+    ...previous,
+    ...incoming,
+    original: previous.original,
+    evidence: [...new Set([...previous.evidence, ...incoming.evidence])],
+  }
+  const next = events.slice()
+  next[index] = merged
+  return next
 }
 
 export function isDirectAttribution(event: Pick<InvocationEvent, 'attributionType'>): boolean {
   return event.attributionType === 'direct'
 }
 
-export function isUnknownResult(outcome: InvocationOutcome, errorCode: string | null): boolean {
-  return outcome === 'unknown' || (outcome === 'failed' && !errorCode)
+export function isUnknownResult(outcome: InvocationOutcome, _errorCode: string | null = null): boolean {
+  return outcome === 'unknown'
 }
 
-export function normalizeLegacyBrand(value: Record<string, unknown>): ConnectSource {
-  const source = typeof value.source === 'string' ? value.source : ''
-  const integration = typeof value.integration === 'string' ? value.integration : ''
-  return source === 'deepseek-harness' || integration === 'dsh-layerfs' ? 'legacy-harness' : 'layerfs-connect'
+/** Convenience wrapper for list rows: attribution kind plus its non-empty evidence list. */
+export function attributionOf(value: Parameters<typeof classifyAttribution>[0]): { attributionType: AttributionType; evidence: string[] } {
+  return { attributionType: classifyAttribution(value), evidence: attributionEvidence(value) }
 }
