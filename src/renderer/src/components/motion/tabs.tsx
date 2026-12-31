@@ -128,6 +128,7 @@ export function Segmented<T extends string>({ value, onChange, options, role = '
             data-value={o.value}
             disabled={o.disabled}
             title={o.title}
+            tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cn(
               'flex items-center gap-1.5 rounded-md font-medium outline-none transition-colors duration-(--dur-fast) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',

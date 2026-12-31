@@ -11,7 +11,7 @@ import type { NavId, Selection } from '@/components/app-sidebar'
 /** `fresh`: a new chat, never the last conversation restored from an earlier visit. */
 export type ChatIntent = { id: number; project?: string; session?: string; fresh?: boolean }
 /** Where a project tab opens: its own tab (history, files, …) and branch; on Storage and Machines, `focus` is a row to scroll to (see go.ts). */
-export type ProjectLocation = { tab?: string; branch?: string; focus?: string }
+export type ProjectLocation = { tab?: string; branch?: string; focus?: string; commit?: string }
 
 /** A place a tab showed, to go Back or Forward to; `label` names it (a chat's title). */
 export type TabPlace = { selected: Selection; location?: ProjectLocation; label?: string }
@@ -36,7 +36,7 @@ interface TabsState {
 const STORAGE_KEY = 'connect.tabs'
 const CLOSED_KEPT = 20
 const HISTORY_KEPT = 30
-const NAV_IDS: NavId[] = ['chat', 'projects', 'machines', 'storage']
+const NAV_IDS: NavId[] = ['chat', 'projects', 'machines', 'storage', 'settings', 'activity']
 
 let counter = 0
 const newId = () => `t${Date.now().toString(36)}${(counter++).toString(36)}`
@@ -74,6 +74,7 @@ function validSelection(value: unknown): value is Selection {
   if (!value || typeof value !== 'object') return false
   const s = value as Record<string, unknown>
   if (s.kind === 'project') return typeof s.id === 'string' && s.id.length > 0
+  if (s.kind === 'session') return typeof s.id === 'string' && s.id.length > 0
   return s.kind === 'nav' && NAV_IDS.includes(s.id as NavId) && (s.session === undefined || typeof s.session === 'string')
 }
 
@@ -163,6 +164,8 @@ export interface TabsApi {
   move: (id: string, toIndex: number) => void
   /** Changes a tab's place in place (the chat page reporting its conversation). */
   update: (id: string, change: (selected: Selection) => Selection) => void
+  /** Updates location fields (current tab, branch, commit) in place without pushing Back. */
+  updateLocation: (id: string, change: (location?: ProjectLocation) => ProjectLocation | undefined) => void
 }
 
 /**
@@ -269,7 +272,13 @@ export function useTabs(fallback: () => TabTarget, start?: TabTarget): TabsApi {
     const selected = change(tab.selected)
     return selected === tab.selected ? s : { ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, selected } : t)) }
   }), [])
+  const updateLocation = useCallback((id: string, change: (location?: ProjectLocation) => ProjectLocation | undefined) => setState((s) => {
+    const tab = s.tabs.find((t) => t.id === id)
+    if (!tab) return s
+    const location = change(tab.location)
+    return location === tab.location ? s : { ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, location } : t)) }
+  }), [])
 
   const active = useMemo(() => state.tabs.find((t) => t.id === state.active) ?? state.tabs[0], [state])
-  return { tabs: state.tabs, active, open, openHere, go: goTo, activate, activateIndex, cycle, close, closeWhere, forgetSession, reopen, move, update }
+  return { tabs: state.tabs, active, open, openHere, go: goTo, activate, activateIndex, cycle, close, closeWhere, forgetSession, reopen, move, update, updateLocation }
 }

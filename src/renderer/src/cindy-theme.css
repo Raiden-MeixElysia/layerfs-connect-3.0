@@ -55,10 +55,11 @@ body { isolation: isolate; background: var(--background); }
 :root .map-label > rect { filter: none; }
 :root .chat-markdown a { color: var(--link); text-decoration-color: currentColor; }
 :root [data-slot='dialog-overlay'], :root [data-slot='sheet-overlay'], :root .st-mask { background: var(--scrim); }
-:root [data-slot='dialog-content'], :root [data-slot='sheet-content'] {
+:root [data-slot='dialog-content'], :root [data-slot='sheet-content'], :root [data-slot='alert-dialog-content'] {
   background: var(--popover);
   border-color: var(--border);
   box-shadow: var(--panel-shadow);
+  border-radius: 16px;
 }
 :root [data-slot='button'] { border-radius: var(--radius-control); }
 :root [data-slot='button'][data-size^='icon'] { border-radius: var(--radius-composer); }

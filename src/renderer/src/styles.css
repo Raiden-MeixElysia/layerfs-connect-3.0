@@ -11,9 +11,10 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
-  --font-mono: "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, ui-monospace, monospace;
-  --font-weight-semibold: 550;
+  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Microsoft YaHei UI", "Noto Sans CJK SC", Arial, sans-serif;
+  --font-mono: "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --font-weight-semibold: 600;
+  --font-weight-medium: 500;
   --font-weight-bold: 600;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -42,9 +43,36 @@
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --color-faint: var(--faint);
+  --color-description: var(--description);
+  --color-placeholder: var(--placeholder);
+  --color-link: var(--link);
+  --color-info: var(--info);
+  --color-scrim: var(--scrim);
+  --color-danger-label: var(--danger-label);
+  --color-code-background: var(--code-background);
+  --color-code-line-number: var(--code-line-number);
+  --color-diff-add: var(--diff-add);
+  --color-diff-del: var(--diff-del);
+  --color-attribution-direct: var(--attribution-direct);
+  --color-attribution-reconciled: var(--attribution-reconciled);
+  --color-attribution-imported: var(--attribution-imported);
+  --color-attribution-manual: var(--attribution-manual);
+  --color-attribution-unknown: var(--attribution-unknown);
+  --color-surface-soft: var(--surface-soft);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-pressed: var(--surface-pressed);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-pressed: var(--primary-pressed);
+  --color-lane-1: var(--lane-1);
+  --color-lane-2: var(--lane-2);
+  --color-lane-3: var(--lane-3);
+  --color-lane-4: var(--lane-4);
+  --color-commit-fs: var(--commit-fs);
+  --color-commit-exec: var(--commit-exec);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-idle: var(--idle);
+  --color-commit-merge: var(--commit-merge);
   --color-agent-builder: var(--agent-builder);
   --color-agent-reviewer: var(--agent-reviewer);
   --color-agent-tester: var(--agent-tester);
@@ -61,20 +89,18 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-soft: cubic-bezier(0.25, 0.8, 0.35, 1);
   --animate-reveal: reveal var(--dur-slow) var(--ease-out-expo) backwards;
-  --animate-shimmer: shimmer 1.6s linear infinite;
-  --animate-float: float 4s ease-in-out infinite;
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.85);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.45);
-  --radius-2xl: calc(var(--radius) * 1.9);
-  --radius-3xl: calc(var(--radius) * 2.4);
-  --radius-4xl: calc(var(--radius) * 3);
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
+  --radius-4xl: 1.5rem;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground antialiased;
@@ -473,34 +499,21 @@
       opacity var(--dur-fast) linear;
   }
 
-  /* Loading placeholders: a light that sweeps across. */
+  /* Loading placeholders: a still neutral block (Skeleton/Spinner carry loading). */
   .shimmer {
     background-color: var(--muted);
-    background-image: linear-gradient(
-      100deg,
-      transparent 30%,
-      color-mix(in oklab, var(--foreground) 6%, transparent) 50%,
-      transparent 70%
-    );
-    background-size: 200% 100%;
-    animation: shimmer 1.6s linear infinite;
   }
   .drift {
-    animation: float 4s ease-in-out infinite;
+    animation: none;
   }
 
-  /* Live: a dot that glows and sends out a ring. Colour comes from currentColor. */
+  /* Live: a calm static dot ring; text and icons carry the state, not glow. */
   .pulse-ring {
     position: relative;
-    box-shadow: 0 0 8px 0 color-mix(in oklab, currentColor 70%, transparent);
+    box-shadow: none;
   }
   .pulse-ring::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: currentColor;
-    animation: pulse-ring 1.6s var(--ease-out-soft) infinite;
+    content: none;
   }
   /* Live: a surface marked as currently active; clean, static, restrained. */
   .live-border {
@@ -515,7 +528,7 @@
   }
   /* Live: a soft, calm ring for chips and small surfaces; --live-c tints it (primary by default). */
   .live-glow {
-    box-shadow: 0 0 0 1px color-mix(in oklab, var(--live-c, var(--primary)) 28%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--live-c, var(--primary)) 28%, transparent);
   }
   /* Brand light as text, for hero numbers. */
   .text-brand {
@@ -616,7 +629,7 @@
   }
   .hero-tile[data-live] .hero-tile-glow {
     opacity: 0.45;
-    animation: glow-breathe 2.4s ease-in-out infinite;
+    animation: none;
   }
   .hero-tile-face {
     position: relative;

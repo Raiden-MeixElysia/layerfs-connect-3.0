@@ -73,7 +73,7 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
           className
         )}
       >
-        <div className={cn('mx-auto flex w-full min-w-0 flex-col px-6 @min-[56rem]/workspace:px-8 app-no-drag', width, size === 'lg' ? 'gap-1 pt-7' : size === 'md' ? 'gap-2 pt-4' : 'pt-1.5', !tabs && (size === 'lg' ? 'pb-6' : size === 'md' ? 'pb-4' : 'pb-1.5'))}>
+        <div className={cn('mx-auto flex w-full min-w-0 flex-col px-6 @min-[56rem]/workspace:px-8 app-no-drag', width, size === 'lg' ? 'gap-1.5 pt-5' : size === 'md' ? 'gap-2 pt-4' : 'pt-1.5', !tabs && (size === 'lg' ? 'pb-4' : size === 'md' ? 'pb-4' : 'pb-1.5'))}>
           {size === 'sm' ? (
             <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               {back && <BackButton {...back} small />}
@@ -81,7 +81,7 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
               <div className="flex min-w-0 shrink items-center gap-1 text-[13px] @max-[46rem]/page-header:flex-1 @max-[46rem]/page-header:basis-0">
                 {eyebrow}
                 {eyebrow && title && <span aria-hidden="true" className="shrink-0 text-faint">/</span>}
-                {title && <h1 className="truncate px-1 text-[15px] leading-6 font-semibold tracking-[-0.011em]">{title}</h1>}
+                {title && <h1 title={typeof title === 'string' ? title : undefined} className="truncate px-1 text-xl leading-7 font-medium tracking-normal">{title}</h1>}
                 {badges}
               </div>
               {description && (
@@ -109,21 +109,21 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
                 <div className="min-w-0 flex-1">
                   <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5', motion && 'reveal')}>
                     {title && (
-                      <h1 className={cn('truncate font-semibold tracking-[-0.022em]', size === 'lg' ? 'text-[26px] leading-9' : icon ? 'text-[22px] leading-8' : 'text-xl leading-7')}>{title}</h1>
+                      <h1 title={typeof title === 'string' ? title : undefined} className="truncate text-xl leading-7 font-medium tracking-normal">{title}</h1>
                     )}
                     {badges}
                   </div>
                   {description && (
-                    <p
-                      className={cn('text-muted-foreground', motion && 'reveal', size === 'lg' ? 'mt-1.5 max-w-2xl text-sm leading-relaxed text-pretty' : 'mt-0.5 truncate text-xs tabular-nums')}
+                    <div
+                      className={cn('text-muted-foreground', motion && 'reveal', size === 'lg' ? 'mt-1 max-w-2xl text-[13px] leading-relaxed text-pretty' : 'mt-0.5 flex min-w-0 flex-wrap items-center text-xs tabular-nums')}
                       style={{ '--i': 1 } as CSSProperties}
                     >
                       {description}
-                    </p>
+                    </div>
                   )}
                 </div>
                 {actions && (
-                  <div className={cn('flex max-w-full flex-wrap items-center gap-2 @max-[46rem]/page-header:w-full', motion && 'reveal')} style={{ '--i': 2 } as CSSProperties}>
+                  <div className={cn('flex max-w-full flex-wrap items-center gap-2 @max-[46rem]/page-header:ml-auto', motion && 'reveal')} style={{ '--i': 2 } as CSSProperties}>
                     {actions}
                   </div>
                 )}

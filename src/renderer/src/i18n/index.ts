@@ -13,12 +13,17 @@ import { traceZh } from './trace'
 import { preferencesZh } from './preferences'
 import { computeZh } from './compute'
 import { layerfs2Zh } from './layerfs2'
+import { connect3Zh } from './connect3'
 
 export type Locale = 'zh-CN' | 'en'
 export type TranslationValues = Record<string, string | number>
 const STORAGE_KEY = 'connect.language'
-const chinese = { ...layerfs2Zh, ...computeZh, ...preferencesZh, ...resourcesZh, ...storageZh, ...projectsZh, ...signinZh, ...liveZh, ...scenariosZh, ...traceZh, ...tabsZh, ...settingsZh, ...chatZh, ...commonZh }
-const english = Object.fromEntries(Object.entries(chinese).map(([key, value]) => [value, key]))
+const chinese = { ...connect3Zh, ...layerfs2Zh, ...computeZh, ...preferencesZh, ...resourcesZh, ...storageZh, ...projectsZh, ...signinZh, ...liveZh, ...scenariosZh, ...traceZh, ...tabsZh, ...settingsZh, ...chatZh, ...commonZh }
+// Identity entries go last so a shared label value (e.g. Agents -> "Agent") never rewrites t("Agent") in English.
+const english = Object.fromEntries([
+  ...Object.entries(chinese).filter(([key, value]) => key !== value),
+  ...Object.entries(chinese).filter(([key, value]) => key === value),
+].map(([key, value]) => [value, key]))
 const listeners = new Set<() => void>()
 const systemLocale = (): Locale => navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
 const saved = localStorage.getItem(STORAGE_KEY)

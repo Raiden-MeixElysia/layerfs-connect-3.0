@@ -153,9 +153,9 @@
 
 /* Compact renderers use an overlay; desktop windows retain the in-flow column. */
 .shell-sidebar-dismiss { display: none; }
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .shell-sidebar-wrap {
-    position: absolute;
+    position: fixed;
     inset: 0 auto 0 0;
     z-index: 40;
     max-width: calc(100vw - 56px);
@@ -164,6 +164,7 @@
   .shell-sidebar-wrap[data-open='false'] { pointer-events: none; }
   .shell-sidebar-wrap .shell-sidebar {
     width: 100%;
+    box-shadow: var(--elev-3, 0 12px 32px rgb(15 23 42 / 12%));
     background: var(--background) !important;
   }
   .shell-sidebar-dismiss {
