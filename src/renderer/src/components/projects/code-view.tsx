@@ -27,7 +27,7 @@ const highlight = HighlightStyle.define([
 ])
 
 const theme = EditorView.theme({
-  '&': { fontSize: '13px', backgroundColor: 'var(--code-background)', color: 'var(--foreground)', height: '100%' },
+  '&': { fontSize: '14px', backgroundColor: 'var(--code-background)', color: 'var(--foreground)', height: '100%' },
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.7', fontVariantLigatures: 'none' },
   '.cm-content': { padding: '12px 0', caretColor: 'transparent' },
   '.cm-gutters': {
@@ -35,7 +35,7 @@ const theme = EditorView.theme({
     border: 'none',
     color: 'var(--code-line-number, color-mix(in oklab, var(--faint) 75%, transparent))',
   },
-  '.cm-lineNumbers .cm-gutterElement': { padding: '0 12px 0 18px', minWidth: '48px', fontVariantNumeric: 'tabular-nums', fontSize: '11.5px' },
+  '.cm-lineNumbers .cm-gutterElement': { padding: '0 12px 0 18px', minWidth: '52px', fontVariantNumeric: 'tabular-nums', fontSize: '14px' },
   '.cm-line': { padding: '0 16px' },
   '&.cm-focused': { outline: 'none' },
   '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {

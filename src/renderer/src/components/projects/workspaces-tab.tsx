@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2, CircleOff, FolderTree, GitBranch, HelpCircle, PlugZap, RefreshCw, Trash2, Unplug } from 'lucide-react'
 import type { BranchInfo, SandboxInfo, WorkspaceInfo } from '@shared/host-api'
 
-import { Refusal } from '@/components/refusal'
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog'
 import { Empty, LoadError, Loading, uncertainError } from '@/components/projects/states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { shortId } from '@/data/format'
 import { host } from '@/host/client'
@@ -109,30 +109,36 @@ export function WorkspacesTab({ project, branches, onOpenCommit }: {
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3">
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-        <Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={query.loading} onClick={reloadAll}>
-          <RefreshCw data-icon="inline-start" className={query.loading ? 'animate-spin motion-reduce:animate-none' : ''} />
-          {t('Refresh')}
-        </Button>
-      </div>
-
+    <div className="flex min-w-0 flex-1 flex-col gap-4">
       {query.data && query.error && (
         <LoadError error={query.error} what={t('Workspaces')} onRetry={query.reload} className="rounded-xl px-3 py-2" title={t('Refresh failed — showing previous Workspace list')} />
       )}
+      <Card className="gap-0 overflow-hidden py-0">
+        <CardHeader className="border-b px-4 py-3">
+          <CardTitle className="flex items-center gap-2">
+            {t('Workspaces')}
+            {query.data && <Badge variant="secondary" className="font-normal tabular-nums">{rows.length}</Badge>}
+          </CardTitle>
+          <CardAction>
+            <Button type="button" variant="outline" size="sm" disabled={query.loading} onClick={reloadAll}>
+              <RefreshCw data-icon="inline-start" className={query.loading ? 'animate-spin motion-reduce:animate-none' : ''} />
+              {t('Refresh')}
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent className="p-0">
       {query.error && !query.data ? (
-        <LoadError error={query.error} what={t('Project Workspaces')} onRetry={query.reload} />
+        <div className="p-4"><LoadError error={query.error} what={t('Project Workspaces')} onRetry={query.reload} /></div>
       ) : !query.data ? (
         <Loading label={t('Reading Sandboxes and Workspaces…')} />
       ) : rows.length === 0 ? (
-        <Empty icon={FolderTree} title={t('No Workspaces mounted')}>
+        <Empty icon={FolderTree} title={t('No Workspaces mounted')} className="rounded-none bg-transparent ring-0">
           {sandboxes.length > 0
             ? t('The project has Sandboxes, but none currently mount a Workspace.')
             : t('Start an Agent session or open a Sandbox on this project to mount a Workspace.')}
         </Empty>
       ) : (
-        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-          <Table className="min-w-[72rem] text-xs" aria-label={t('Project Workspaces')}>
+          <Table className="min-w-[72rem] text-sm" aria-label={t('Project Workspaces')}>
             <TableHeader>
               <TableRow>
                 <TableHead>{t('Workspace')}</TableHead>
@@ -157,17 +163,16 @@ export function WorkspacesTab({ project, branches, onOpenCommit }: {
                 const commit = commitOf(ws)
                 const MountIcon = mount.kind === 'mounted' ? PlugZap : mount.kind === 'closed' ? CircleOff : HelpCircle
                 return (
-                  <TableRow key={ws.ws} className="align-top text-xs">
+                  <TableRow key={ws.ws} className="align-top text-sm">
                     <TableCell className="max-w-40 py-2.5">
-                      <span className="block truncate font-medium" title={ws.name || ws.ws}>{ws.name || ws.ws}</span>
-                      <span className="block font-mono text-[10.5px] text-muted-foreground" title={sandbox.name}>{sandbox.name}</span>
+                      <span className="block truncate font-medium" title={`${ws.name || ws.ws} · ${sandbox.name}`}>{ws.name || ws.ws}</span>
                     </TableCell>
                     <TableCell className="max-w-28 truncate py-2.5" title={project}>{project.split('/').pop()}</TableCell>
-                    <TableCell className="max-w-32 truncate py-2.5 font-mono text-xs" title={ws.branch}>
+                    <TableCell className="max-w-32 truncate py-2.5 font-mono text-sm" title={ws.branch}>
                       <span className="inline-flex items-center gap-1"><GitBranch aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />{ws.branch || '—'}</span>
                     </TableCell>
                     <TableCell className="py-2.5 font-sans">{sandbox.machine ?? '—'}</TableCell>
-                    <TableCell className="max-w-48 truncate py-2.5 font-mono text-[11px]" title={ws.path}>{ws.path || '—'}</TableCell>
+                    <TableCell className="max-w-48 truncate py-2.5 font-mono text-sm" title={ws.path}>{ws.path || '—'}</TableCell>
                     <TableCell className="py-2.5">
                       <Badge variant="outline" className="font-normal">
                         <MountIcon aria-hidden="true" />
@@ -182,11 +187,11 @@ export function WorkspacesTab({ project, branches, onOpenCommit }: {
                       ) : (
                         <Badge variant="outline" className="font-normal text-success"><CheckCircle2 aria-hidden="true" />{t('Clean')}</Badge>
                       )}
-                      {status?.error && <span className="mt-1 block font-sans text-[10.5px] text-muted-foreground" title={status.error.message}>{t('Live status unavailable')}</span>}
+                      {status?.error && <span className="mt-1 block font-sans text-sm text-muted-foreground" title={status.error.message}>{t('Live status unavailable')}</span>}
                     </TableCell>
                     <TableCell className="py-2.5">
                       {commit ? (
-                        <Button type="button" variant="ghost" size="sm" className="h-6 px-1 font-mono text-xs" disabled={!onOpenCommit} onClick={() => onOpenCommit?.(ws.branch, commit)} title={commit}>
+                        <Button type="button" variant="ghost" size="sm" className="px-1.5 font-mono text-sm" disabled={!onOpenCommit} onClick={() => onOpenCommit?.(ws.branch, commit)} title={commit}>
                           {shortId(commit)}
                         </Button>
                       ) : <span className="text-muted-foreground">—</span>}
@@ -200,7 +205,7 @@ export function WorkspacesTab({ project, branches, onOpenCommit }: {
                         <span className="font-sans text-muted-foreground">{t('None')}</span>
                       )}
                     </TableCell>
-                    <TableCell className="max-w-36 py-2.5 font-sans text-xs">
+                    <TableCell className="max-w-36 py-2.5 font-sans text-sm">
                       <span className="block truncate" title={ws.activity || sandbox.op?.name || undefined}>{ws.activity || sandbox.op?.name || '—'}</span>
                     </TableCell>
                     <TableCell className="py-2 text-right whitespace-nowrap">
@@ -209,7 +214,7 @@ export function WorkspacesTab({ project, branches, onOpenCommit }: {
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="h-7 rounded-lg px-2 text-xs"
+                          className="px-2.5"
                           onClick={() => { setActionError(null); setConfirm({ item: { sandbox, ws }, mode: 'unmount' }) }}
                         >
                           <Unplug data-icon="inline-start" />{t('Unmount')}
@@ -218,7 +223,7 @@ export function WorkspacesTab({ project, branches, onOpenCommit }: {
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-7 rounded-lg px-2 text-xs text-destructive hover:text-destructive"
+                          className="px-2.5 text-destructive hover:text-destructive"
                           onClick={() => { setActionError(null); setConfirm({ item: { sandbox, ws }, mode: 'discard' }) }}
                         >
                           <Trash2 data-icon="inline-start" />{t('Discard')}
@@ -230,8 +235,9 @@ export function WorkspacesTab({ project, branches, onOpenCommit }: {
               })}
             </TableBody>
           </Table>
-        </div>
       )}
+        </CardContent>
+      </Card>
 
       {confirm && (
         <ConfirmActionDialog
@@ -260,9 +266,7 @@ export function WorkspacesTab({ project, branches, onOpenCommit }: {
           uncertain={uncertainError(actionError)}
           errorTitle={confirm.mode === 'discard' ? t('Could not discard and unmount') : t('Could not unmount Workspace')}
           onConfirm={() => void runAction()}
-        >
-          {actionError && <Refusal error={actionError} compact />}
-        </ConfirmActionDialog>
+        />
       )}
     </div>
   )

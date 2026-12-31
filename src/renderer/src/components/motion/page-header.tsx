@@ -78,14 +78,14 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
             <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               {back && <BackButton {...back} small />}
               {icon && <div className="shrink-0">{icon}</div>}
-              <div className="flex min-w-0 shrink items-center gap-1 text-[13px] @max-[46rem]/page-header:flex-1 @max-[46rem]/page-header:basis-0">
+              <div className="flex min-w-0 shrink items-center gap-1 text-sm @max-[46rem]/page-header:flex-1 @max-[46rem]/page-header:basis-0">
                 {eyebrow}
                 {eyebrow && title && <span aria-hidden="true" className="shrink-0 text-faint">/</span>}
                 {title && <h1 title={typeof title === 'string' ? title : undefined} className="truncate px-1 text-xl leading-7 font-medium tracking-normal">{title}</h1>}
                 {badges}
               </div>
               {description && (
-                <div className="ml-1 flex min-w-0 flex-1 items-center truncate text-xs text-muted-foreground tabular-nums @max-[46rem]/page-header:order-last @max-[46rem]/page-header:ml-0 @max-[46rem]/page-header:basis-full">
+                <div className="ml-1 flex min-w-0 flex-1 items-center truncate text-sm text-muted-foreground tabular-nums @max-[46rem]/page-header:order-last @max-[46rem]/page-header:ml-0 @max-[46rem]/page-header:basis-full">
                   {description}
                 </div>
               )}
@@ -115,7 +115,7 @@ export function PageHeader({ eyebrow, title, badges, description, icon, back, li
                   </div>
                   {description && (
                     <div
-                      className={cn('text-muted-foreground', motion && 'reveal', size === 'lg' ? 'mt-1 max-w-2xl text-[13px] leading-relaxed text-pretty' : 'mt-0.5 flex min-w-0 flex-wrap items-center text-xs tabular-nums')}
+                      className={cn('text-muted-foreground', motion && 'reveal', size === 'lg' ? 'mt-1 max-w-2xl text-sm leading-relaxed text-pretty' : 'mt-0.5 flex min-w-0 flex-wrap items-center text-sm tabular-nums')}
                       style={{ '--i': 1 } as CSSProperties}
                     >
                       {description}
@@ -145,7 +145,7 @@ function BackButton({ label, onBack, small }: { label: string; onBack: () => voi
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size={small ? 'icon-sm' : 'icon'} aria-label={name} onClick={onBack} className={cn('group/back rounded-full text-muted-foreground hover:text-foreground', small ? '-ml-2' : '-ml-2.5')}>
+        <Button variant="ghost" size={small ? 'icon-sm' : 'icon'} aria-label={name} onClick={onBack} className={cn('group/back rounded-lg text-muted-foreground hover:text-foreground', small ? '-ml-2' : '-ml-2.5')}>
           <ChevronLeft className={cn('transition-transform duration-(--dur-base) ease-out-expo group-hover/back:-translate-x-0.5', small ? 'size-4' : 'size-5')} />
         </Button>
       </TooltipTrigger>

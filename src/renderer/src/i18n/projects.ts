@@ -2,8 +2,8 @@
 export const projectsZh: Record<string, string> = {
   // project history
   'Search branches or commits': '搜索分支或提交',
-  'Open branches': '未结束',
-  'Finished branches': '已结束',
+  'Open branches': '未合并',
+  'Finished branches': '已合并或发布',
   'Timeline': '时间线',
   '{count} entries': '{count} 条记录',
   'Locate selected branch': '定位当前分支',

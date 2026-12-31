@@ -18,6 +18,7 @@ import type { ProjectState } from '@shared/host-api'
 export function StoreBanner({ state, onStart }: { state: ProjectState; onStart?: (machine: string) => Promise<unknown> }) {
   useI18n()
   const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState<unknown>(null)
   const p = state.project
   const store = p.store
   const op = p.storeOp ?? null
@@ -35,7 +36,7 @@ export function StoreBanner({ state, onStart }: { state: ProjectState; onStart?:
     return (
       <Notice tone="danger" icon={TriangleAlert} title={t('Store {store} is unresolved: {op}', { store, op: opWords(op) ?? t('an operation') })}>
         {t('Its outcome was lost; Store calls are refused until the clearing call runs.')}
-        <UnresolvedCalls entity="store" name={store} op={op} className="mt-1 text-xs" />
+        <UnresolvedCalls entity="store" name={store} op={op} className="mt-1 text-sm" />
         {refused}
       </Notice>
     )
@@ -49,7 +50,7 @@ export function StoreBanner({ state, onStart }: { state: ProjectState; onStart?:
         title={machine ? t('Store {store} is down: {machine} is not running', { store, machine }) : t('Store {store} is down', { store })}
         actions={
           machine && onStart ? (
-            <Button size="sm" variant="outline" className="rounded-xl" disabled={starting} onClick={() => (setStarting(true), void onStart(machine).finally(() => setStarting(false)))}>
+            <Button size="sm" variant="outline" className="rounded-xl" disabled={starting} onClick={() => { setStarting(true); setStartError(null); void onStart(machine).catch((e) => setStartError(e)).finally(() => setStarting(false)) }}>
               {starting && <LoaderCircle className="size-3.5 animate-spin" />}
               {starting ? t('Starting…') : t('Start {machine}', { machine })}
             </Button>
@@ -58,6 +59,7 @@ export function StoreBanner({ state, onStart }: { state: ProjectState; onStart?:
       >
         {p.storeDown ?? t('Its machine does not answer.')}
         {refused}
+        {startError !== null && <Refusal error={startError} className="mt-1" />}
       </Notice>
     )
   }

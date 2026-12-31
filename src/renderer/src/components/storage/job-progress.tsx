@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react'
 import { Refusal } from '@/components/refusal'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ago, bytes } from '@/data/format'
 import { barOf, doingWords, endedWords, halfOf, jobOutcome, jobUncertain, leftWords, rateOf, rateWords, secondsLeft, type Segment, stepCount, stepShare, stepWords, tookWords } from '@/data/job-progress'
 import { opWords } from '@/data/states'
@@ -63,7 +64,7 @@ function Measures({ job: j }: { job: StorageJob }) {
   const left = secondsLeft(j, rate)
   const { at, of } = stepCount(j)
   return (
-    <span className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
+    <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground tabular-nums">
       <span className="shrink-0">{share !== null ? `${bytes(j.done)} / ${bytes(j.total)}` : t('step {at} of {of}', { at, of })}</span>
       {rate !== null && (
         <span className="ml-auto truncate text-right">
@@ -79,7 +80,7 @@ function Measures({ job: j }: { job: StorageJob }) {
 function Halves({ job: j }: { job: StorageJob }) {
   const half = halfOf(j)
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+    <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
       <span className={cn('inline-flex shrink-0 items-center gap-1', half === 0 && 'text-foreground/85')}>
         {t('Pull to Home')}
         {half === 1 && <Check className="size-3 text-success" />}
@@ -106,7 +107,7 @@ export function JobPanel({ job: j, onRetry, onDetails }: PanelProps) {
   if (outcome === 'running')
     return (
       <div role="status" aria-label={doingWords(j)} className="@container/job flex min-w-0 flex-col gap-1.5">
-        <span className="flex min-w-0 items-baseline gap-2 text-xs">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
           <span className="truncate font-medium text-foreground">{doingWords(j)}</span>
           <span className="ml-auto shrink-0 text-muted-foreground">{j.kind === 'move' ? t('{n} of 2', { n: (halfOf(j) ?? 0) + 1 }) : stepWords(j.phase)}</span>
         </span>
@@ -117,22 +118,22 @@ export function JobPanel({ job: j, onRetry, onDetails }: PanelProps) {
     )
   if (outcome === 'succeeded')
     return (
-      <div role="status" className="flex min-w-0 flex-col gap-0.5 text-xs">
-        <span className="flex min-w-0 items-center gap-1.5">
+      <div role="status" className="flex min-w-0 flex-col gap-0.5 text-sm">
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Check className="size-3.5 shrink-0 text-success" />
           <span className="truncate font-medium text-foreground">{endedWords(j)}</span>
           <span className="shrink-0 text-muted-foreground">· {ago(j.ended!)}</span>
-          {j.total != null && <span className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">{bytes(j.total)}</span>}
+          {j.total != null && <span className="ml-auto shrink-0 text-sm text-muted-foreground tabular-nums">{bytes(j.total)}</span>}
         </span>
-        <span className="pl-5 text-[11px] text-muted-foreground">{t('took {time}', { time: tookWords(j.ended! - j.started) })}</span>
+        <span className="pl-5 text-sm text-muted-foreground">{t('took {time}', { time: tookWords(j.ended! - j.started) })}</span>
       </div>
     )
   if (outcome === 'unknown' || outcome === 'interrupted') {
     return (
-      <Alert variant="default" className="rounded-xl border-warning/30 bg-warning/[0.06] px-3 py-2.5 font-sans text-xs text-foreground">
+      <Alert variant="default" className="rounded-xl border-warning/30 bg-warning/[0.06] px-3 py-2.5 font-sans text-sm text-foreground">
         <CircleHelp aria-hidden="true" className="size-3.5 text-warning" />
-        <AlertTitle className="font-sans text-xs leading-relaxed font-medium text-foreground">{endedWords(j)}</AlertTitle>
-        <AlertDescription className="flex flex-col gap-2 font-sans text-[11px] leading-relaxed break-words text-muted-foreground">
+        <AlertTitle className="font-sans text-sm leading-relaxed font-medium text-foreground">{endedWords(j)}</AlertTitle>
+        <AlertDescription className="flex flex-col gap-2 font-sans text-sm leading-relaxed break-words text-muted-foreground">
           {j.error && <span><span className="font-medium text-foreground">{j.error.code}</span>: {j.error.message}</span>}
           <span className="flex flex-wrap items-center gap-1.5">
             {onRetry && <Button size="xs" variant="outline" className="rounded-lg" onClick={onRetry}>{t('Inspect and retry')}</Button>}
@@ -146,10 +147,10 @@ export function JobPanel({ job: j, onRetry, onDetails }: PanelProps) {
   if (!j.error) return null
   const pulled = j.error.note === 'pulled'
   return (
-    <Alert variant="destructive" className="rounded-xl px-3 py-2.5 font-sans text-xs">
+    <Alert variant="destructive" className="rounded-xl px-3 py-2.5 font-sans text-sm">
       <X aria-hidden="true" className="size-3.5" />
-      <AlertTitle className="font-sans text-xs leading-relaxed font-medium break-words">{pulled ? t('Push to {place} failed in {phase}', { place: place(j.target), phase: j.error.phase ?? t('an unknown phase') }) : endedWords(j)}</AlertTitle>
-      <AlertDescription className="flex flex-col gap-2 font-sans text-[11px] leading-relaxed break-words text-muted-foreground">
+      <AlertTitle className="font-sans text-sm leading-relaxed font-medium break-words">{pulled ? t('Push to {place} failed in {phase}', { place: place(j.target), phase: j.error.phase ?? t('an unknown phase') }) : endedWords(j)}</AlertTitle>
+      <AlertDescription className="flex flex-col gap-2 font-sans text-sm leading-relaxed break-words text-muted-foreground">
         {pulled && <span className="flex items-center gap-1 text-foreground"><Check className="size-3 shrink-0 text-success" />{t('Pulled to Home')}</span>}
         <span title={j.error.message}><span className="font-medium text-foreground">{j.error.code}</span>: {j.error.message}</span>
         <span className="relative z-10 flex flex-wrap items-center gap-1.5">
@@ -173,13 +174,13 @@ export function OpPanel({ store: s }: { store: StoreRow }) {
   const op = s.op!
   const words = op.name === 'store.push' ? t('Being pushed by another client') : op.name === 'store.pull' ? t('Being pulled by another client') : op.name.startsWith('backup.') ? t('Being backed up by another client') : t('Busy: {op}', { op: opWords(op) ?? '' })
   return (
-    <div role="status" className="flex min-w-0 flex-col gap-1.5 text-xs">
+    <div role="status" className="flex min-w-0 flex-col gap-1.5 text-sm">
       <span className="flex min-w-0 items-baseline gap-2">
         <span className="truncate font-medium text-foreground/85">{words}</span>
         {op.phase && <span className="ml-auto shrink-0 text-muted-foreground">{stepWords(op.phase)}</span>}
       </span>
       <span aria-hidden="true" className="job-now block h-1.5 rounded-full" />
-      {op.started != null && <span className="text-[11px] text-muted-foreground">{t('started {when}', { when: ago(op.started) })}</span>}
+      {op.started != null && <span className="text-sm text-muted-foreground">{t('started {when}', { when: ago(op.started) })}</span>}
     </div>
   )
 }
@@ -194,7 +195,7 @@ export function JobSteps({ job: j, onRetry }: PanelProps) {
   const rate = share !== null ? rateOf(samplesOf(j.id)) : null
   const left = secondsLeft(j, rate)
   return (
-    <section aria-label={doingWords(j)} className="glass-liquid flex min-w-0 flex-col gap-3 rounded-xl p-4 text-xs">
+    <section aria-label={doingWords(j)} className="flex min-w-0 flex-col gap-3 rounded-2xl bg-card p-4 text-sm ring-1 ring-foreground/10">
       <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-sm font-medium tracking-tight">{j.ended ? endedWords(j) : doingWords(j)}</h3>
         <span className="text-muted-foreground">{j.ended ? t('took {time}', { time: tookWords(j.ended - j.started) }) : t('for {time}', { time: tookWords(now - j.started) })}</span>
@@ -208,13 +209,13 @@ export function JobSteps({ job: j, onRetry }: PanelProps) {
       <div className={cn('grid gap-4', halves.length === 2 && '@min-[40rem]/storage:grid-cols-2')}>
         {halves.map((h, g) => (
           <ol key={g} className="flex flex-col gap-1">
-            {h !== null && <li className="pb-1 text-[11px] font-medium text-muted-foreground">{h === 0 ? t('1 of 2: pull to Home') : t('2 of 2: push to {place}', { place: place(j.target) })}</li>}
+            {h !== null && <li className="pb-1 text-sm font-medium text-muted-foreground">{h === 0 ? t('1 of 2: pull to Home') : t('2 of 2: push to {place}', { place: place(j.target) })}</li>}
             {groups[g].map((s, i) => {
               const started = h === null || h === halfOf(j) ? stepSeen(j, s.step) : undefined
               const next = groups[g][i + 1]
               const ended = next && (h === null || h === halfOf(j)) ? stepSeen(j, next.step) : undefined
               return (
-                <li key={s.step} className="grid min-h-6 grid-cols-[1rem_6rem_minmax(0,1fr)_auto] items-center gap-2">
+                <li key={s.step} className="grid min-h-7 grid-cols-[1rem_6rem_minmax(0,1fr)_auto] items-center gap-2">
                   <StepMark state={s.state} />
                   <span className={cn(s.state === 'todo' ? 'text-muted-foreground' : 'text-foreground', s.state === 'failed' && 'text-destructive')}>{s.step}</span>
                   {s.state === 'now' && s.share !== null ? (
@@ -224,7 +225,7 @@ export function JobSteps({ job: j, onRetry }: PanelProps) {
                   ) : (
                     <span />
                   )}
-                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                  <span className="text-sm text-muted-foreground tabular-nums">
                     {s.state === 'now' && s.share !== null ? `${bytes(j.done)} / ${bytes(j.total)}` : s.state === 'done' && started && ended ? tookWords(ended - started) : s.state === 'now' && started ? tookWords(now - started) : ''}
                   </span>
                 </li>
@@ -236,7 +237,7 @@ export function JobSteps({ job: j, onRetry }: PanelProps) {
       {jobUncertain(j) && (
         <Alert variant="default" className="rounded-xl border-warning/30 bg-warning/[0.06] font-sans">
           <CircleHelp aria-hidden="true" className="size-3.5 text-warning" />
-          <AlertDescription className="font-sans text-xs text-foreground">{t('The final result could not be confirmed. Inspect the Store and its destination before retrying.')}</AlertDescription>
+          <AlertDescription className="font-sans text-sm text-foreground">{t('The final result could not be confirmed. Inspect the Store and its destination before retrying.')}</AlertDescription>
         </Alert>
       )}
       {j.error && !jobUncertain(j) && (
@@ -284,14 +285,14 @@ export function JobActivity({ jobs }: { jobs: StorageJob[] }) {
   const [open, setOpen] = useState<string | null>(null)
   if (!jobs.length) return null
   return (
-    <section aria-labelledby="store-activity" className="flex flex-col gap-2">
-      <div className="flex items-baseline gap-2.5 px-1">
-        <h2 id="store-activity" className="text-base font-medium tracking-tight">
-          {t('Activity')}
-        </h2>
-        <span className="text-xs text-muted-foreground">{t('this session')}</span>
-      </div>
-      <ul className="glass-liquid flex flex-col divide-y divide-foreground/[0.05] rounded-xl text-xs">
+    <section aria-labelledby="store-activity">
+      <Card className="gap-0 py-0">
+        <CardHeader className="border-b px-4 py-3">
+          <CardTitle id="store-activity">{t('Activity')}</CardTitle>
+          <span className="text-sm text-muted-foreground">{t('this session')}</span>
+        </CardHeader>
+        <CardContent className="p-0">
+      <ul className="flex flex-col divide-y text-sm">
         {jobs.map((j) => {
           const outcome = jobOutcome(j)
           const failed = outcome === 'failed'
@@ -301,7 +302,7 @@ export function JobActivity({ jobs }: { jobs: StorageJob[] }) {
               <span className="grid min-w-0 grid-cols-[1rem_4.5rem_minmax(0,1fr)_auto] items-center gap-2 @max-[30rem]/storage:grid-cols-[1rem_4.5rem_minmax(0,1fr)]">
                 {outcome === 'running' ? <LoaderCircle className="size-3.5 animate-spin text-primary motion-reduce:animate-none" /> : failed ? <X className="size-3.5 text-destructive" /> : uncertain ? <CircleHelp className="size-3.5 text-warning" /> : <Check className="size-3.5 text-success" />}
                 <span className="font-medium text-foreground">{t(KIND[j.kind])}</span>
-                <span className="truncate font-mono text-[11.5px] text-muted-foreground">{routeWords(j)}</span>
+                <span className="truncate font-mono text-sm text-muted-foreground">{routeWords(j)}</span>
                 <span className="flex items-center gap-2 text-muted-foreground tabular-nums @max-[30rem]/storage:col-start-3">
                   {j.total != null && <span>{bytes(j.total)}</span>}
                   <span className={cn(failed && 'text-destructive')}>
@@ -320,6 +321,8 @@ export function JobActivity({ jobs }: { jobs: StorageJob[] }) {
           )
         })}
       </ul>
+        </CardContent>
+      </Card>
     </section>
   )
 }
@@ -361,7 +364,7 @@ export function JobChip({ job: j, className }: { job: StorageJob; className?: st
   const share = stepShare(j)
   const verb = j.kind === 'pull' || (j.kind === 'move' && halfOf(j) === 0) ? 'pulling…' : j.kind === 'backup' ? 'backing up…' : j.kind === 'restore' ? 'restoring…' : 'pushing…'
   return (
-    <span className={cn('flex min-w-0 items-center gap-1.5 text-[11px] text-primary', className)} title={`${doingWords(j)} · ${stepWords(j.phase)}`}>
+    <span className={cn('flex min-w-0 items-center gap-1.5 text-sm text-primary', className)} title={`${doingWords(j)} · ${stepWords(j.phase)}`}>
       <span className="relative block h-1 w-10 shrink-0 overflow-hidden rounded-full bg-muted">
         {share !== null ? <span className="sc-bar-brand absolute inset-y-0 left-0" style={{ width: `${share * 100}%` }} /> : <span className="job-now absolute inset-0" />}
       </span>

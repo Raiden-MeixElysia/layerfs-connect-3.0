@@ -29,7 +29,7 @@ interface Lane {
 }
 
 const labelText = (b: ForkBranch) => b.name.length > 26 ? `${b.name.slice(0, 25)}…` : b.name
-const labelWidth = (b: ForkBranch) => [...labelText(b)].reduce((width, char) => width + (/[\u2e80-\u9fff]/.test(char) ? 12 : 7.25), 18)
+const labelWidth = (b: ForkBranch) => [...labelText(b)].reduce((width, char) => width + (/[\u2e80-\u9fff]/.test(char) ? 14 : 8.3), 20)
 /** A CSS translate, so moves glide (an SVG transform attribute would jump). */
 const at = (x: number, y: number): CSSProperties => ({ transform: `translate(${x}px, ${y}px)` })
 
@@ -180,6 +180,15 @@ export function ForkMap({ title, tree, focus, shown, filterKey, onOpen }: ForkMa
 
   const visibleLayers = tree.layers.filter((l) => seen(l.id))
   const head = visibleLayers[0]
+  const layerLabelIds = new Set<string>()
+  let lastLayerLabelX = -Infinity
+  for (const l of visibleLayers) {
+    const lx = x(l.id)
+    if (layerLabelIds.size === 0 || Math.abs(lx - lastLayerLabelX) >= 28) {
+      layerLabelIds.add(l.id)
+      lastLayerLabelX = lx
+    }
+  }
   const commitsSoFar = [...tree.commits.values()].filter((c) => seen(c.id)).length
   const forkPoints = new Set([...tree.branches.values()].map((b) => b.forkedFrom?.id))
 
@@ -218,7 +227,7 @@ export function ForkMap({ title, tree, focus, shown, filterKey, onOpen }: ForkMa
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="hist-pane-head relative flex flex-wrap items-center gap-2 px-3 py-2">
-        <span className="mr-auto flex items-center gap-2 text-xs tabular-nums">
+        <span className="mr-auto flex items-center gap-2 text-sm tabular-nums">
           <span className="font-medium">{t("Timeline")}</span>
           <span className="text-muted-foreground">{commitsSoFar} {t(commitsSoFar === 1 ? "Commit" : "Commits")}</span>
         </span>
@@ -240,7 +249,7 @@ export function ForkMap({ title, tree, focus, shown, filterKey, onOpen }: ForkMa
             title={zoom === null ? t("Fitted to the view") : t("Fit to view")}
             onClick={() => changeZoom(null)}
             className={cn(
-              'flex h-7 w-14 items-center justify-center gap-1 rounded-md text-xs tabular-nums outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+              'flex h-7 w-14 items-center justify-center gap-1 rounded-lg text-sm tabular-nums outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
               zoom === null ? 'text-foreground' : 'text-muted-foreground',
             )}
           >
@@ -265,8 +274,8 @@ export function ForkMap({ title, tree, focus, shown, filterKey, onOpen }: ForkMa
           <svg width={width} height={height} role="img" aria-label={title} className="m-auto block shrink-0 overflow-visible">
             {/* now */}
             <path d={`M${nowX} 14 V${height - 10}`} stroke="var(--faint)" strokeDasharray="3 4" data-playing={playing} className="map-now map-glide" />
-            <g style={at(nowX, 11)} className="map-glide">
-              <text textAnchor="middle" className={cn('map-halo text-[10.5px]', playing ? 'fill-primary' : 'fill-muted-foreground')}>{t("now")}</text>
+            <g style={at(nowX, 15)} className="map-glide">
+              <text textAnchor="middle" className={cn('map-halo text-sm', playing ? 'fill-primary' : 'fill-muted-foreground')}>{t("now")}</text>
             </g>
 
             {/* Branch lanes, drawn before main so the spine sits on top */}
@@ -347,9 +356,11 @@ export function ForkMap({ title, tree, focus, shown, filterKey, onOpen }: ForkMa
                 >
                   <title>{t("{value1} · {value2} · {value3}", {value1: shortId(l.id), value2: l.message, value3: when(l.at)})}</title>
                 </rect>
-                <g style={at(x(l.id) + 5, mainY - 10)} className="map-glide hist-fade">
-                  <text className="map-halo fill-muted-foreground text-[10.5px] tabular-nums">{t("L")}{tree.layers.length - tree.layers.indexOf(l)}</text>
-                </g>
+                {layerLabelIds.has(l.id) && (
+                  <g style={at(x(l.id) + 5, mainY - 14)} className="map-glide hist-fade">
+                    <text className="map-halo fill-muted-foreground text-sm tabular-nums">{t("L")}{tree.layers.length - tree.layers.indexOf(l)}</text>
+                  </g>
+                )}
               </g>
             ))}
             {/* Labels last, so no lane draws over them */}
@@ -366,11 +377,11 @@ export function ForkMap({ title, tree, focus, shown, filterKey, onOpen }: ForkMa
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(b.name) } }}
                   className="map-label map-glide cursor-pointer outline-none"
                   opacity={quiet ? 0.6 : 1}
-                  style={{ ...at(endX + 10, y - 11), '--head': color } as CSSProperties}
+                  style={{ ...at(endX + 10, y - 12), '--head': color } as CSSProperties}
                 >
                   <title>{b.name}</title>
-                  <rect width={w} height={22} rx={6} fill={focused ? color : 'var(--card)'} stroke={color} strokeWidth={on ? 1.5 : 1} />
-                  <text x={9} y={15} className={cn('font-sans text-[12px]', focused && 'font-semibold')} fill={focused ? 'var(--card)' : color}>
+                  <rect width={w} height={24} rx={7} fill={focused ? color : 'var(--card)'} stroke={color} strokeWidth={on ? 1.5 : 1} />
+                  <text x={10} y={16} className={cn('font-sans text-sm', focused && 'font-semibold')} fill={focused ? 'var(--card)' : color}>
                     {labelText(b)}
                   </text>
                   {b.agent && (
@@ -388,10 +399,10 @@ export function ForkMap({ title, tree, focus, shown, filterKey, onOpen }: ForkMa
               onClick={() => onOpen('main')}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen('main') } }}
               className="map-label map-glide cursor-pointer outline-none"
-              style={at(nowX + 10, mainY - 12)}
+              style={at(nowX + 10, mainY - 13)}
             >
-              <rect width={50} height={24} rx={6} fill="var(--primary)" />
-              <text x={25} y={16} textAnchor="middle" className="font-sans text-[12px] font-semibold" fill="var(--primary-foreground)">{t("main")}</text>
+              <rect width={58} height={26} rx={7} fill="var(--primary)" />
+              <text x={29} y={17} textAnchor="middle" className="font-sans text-sm font-semibold" fill="var(--primary-foreground)">{t("main")}</text>
             </g>
           </svg>
         )}

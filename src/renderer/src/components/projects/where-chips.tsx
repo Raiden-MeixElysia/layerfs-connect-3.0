@@ -16,7 +16,7 @@ import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { MachineSandbox, MachinesView } from '@shared/host-api'
 
-const CHIP = 'inline-flex h-[22px] max-w-full min-w-0 items-center gap-1.5 rounded-full bg-foreground/[0.04] px-2 text-[11.5px] text-foreground/85 ring-1 ring-foreground/[0.07] ring-inset outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
+const CHIP = 'inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-foreground/[0.04] px-2.5 text-sm text-foreground/85 ring-1 ring-foreground/[0.07] ring-inset outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
 
 function LinkChip({ icon, title, onClick, className, children }: { icon: ReactNode; title: string; onClick: () => void; className?: string; children: ReactNode }) {
   const click = (e: MouseEvent) => {
@@ -34,7 +34,7 @@ function LinkChip({ icon, title, onClick, className, children }: { icon: ReactNo
 /** A machine as a plain text chip (no Machine page entry). */
 export function MachineChip({ machine, label, title, className }: { machine: string; label?: ReactNode; title?: string; className?: string }) {
   return (
-    <span title={title ?? machine} className={cn('inline-flex h-[22px] max-w-full min-w-0 items-center gap-1.5 rounded-full bg-foreground/[0.04] px-2 text-[11.5px] text-foreground/85 ring-1 ring-foreground/[0.07] ring-inset', className)}>
+    <span title={title ?? machine} className={cn('inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-foreground/[0.04] px-2.5 text-sm text-foreground/85 ring-1 ring-foreground/[0.07] ring-inset', className)}>
       <Cpu aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate">{label ?? machine}</span>
     </span>
@@ -88,8 +88,8 @@ export function useMachinesView(tick = 0): MachinesView | null | undefined {
 /** `▤ native ×2  ▤ docker`: the machines a project runs on, as static chips; "not running" with none. */
 export function RunsOnChips({ runs, max = 3, className }: { runs: RunsOn[] | null; max?: number; className?: string }) {
   const { t } = useI18n()
-  if (!runs) return <span className="text-xs text-faint">—</span>
-  if (runs.length === 0) return <span className={cn('text-xs text-faint', className)}>{t('not running')}</span>
+  if (!runs) return <span className="text-sm text-muted-foreground">—</span>
+  if (runs.length === 0) return <span className={cn('text-sm text-muted-foreground', className)}>{t('not running')}</span>
   const shown = runs.slice(0, max)
   const more = runs.length - shown.length
   return (
@@ -103,7 +103,7 @@ export function RunsOnChips({ runs, max = 3, className }: { runs: RunsOn[] | nul
           className="shrink"
         />
       ))}
-      {more > 0 && <span className="text-[11px] text-muted-foreground tabular-nums" title={runs.slice(max).map((r) => r.machine).join(', ')}>+{more}</span>}
+      {more > 0 && <span className="text-sm text-muted-foreground tabular-nums" title={runs.slice(max).map((r) => r.machine).join(', ')}>+{more}</span>}
     </span>
   )
 }

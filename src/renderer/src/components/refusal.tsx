@@ -29,7 +29,7 @@ export function Refusal({ error, className, compact }: { error: unknown; classNa
   const related = d?.related ?? []
   const where = [d?.entity && `${t(KIND[d.entity.kind] ?? d.entity.kind)} ${d.entity.name}`, d?.phase && t('phase {phase}', { phase: d.phase }), typeof d?.op === 'string' && t('operation {op}', { op: d.op })].filter(Boolean)
   return (
-    <div className={cn('min-w-0 break-words font-sans text-xs leading-relaxed', className)}>
+    <div className={cn('min-w-0 break-words font-sans text-sm leading-relaxed', className)}>
       <p>
         <span className="font-semibold">{r.code}</span>
         {': '}
@@ -41,7 +41,7 @@ export function Refusal({ error, className, compact }: { error: unknown; classNa
           <span className="text-muted-foreground">{t('In the way:')}</span>
           <ul className="mt-0.5 flex flex-col gap-0.5">
             {related.map((x) => (
-            <li key={`${x.kind}:${x.name}`} className="font-sans text-[11.5px]">
+            <li key={`${x.kind}:${x.name}`} className="font-sans text-sm">
                 {t(KIND[x.kind] ?? x.kind)} {x.name}
                 {x.why && <span className="font-sans text-muted-foreground"> — {x.why}</span>}
               </li>

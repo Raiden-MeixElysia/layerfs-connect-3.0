@@ -12,8 +12,8 @@ const REFERENCE_HINT = 'A reference: file:/absolute/path (readable by you only) 
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 border-t border-foreground/[0.06] pt-4">
-      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+    <section className="flex flex-col gap-3 border-t pt-4 first:border-t-0 first:pt-0">
+      <h3 className="text-sm font-medium text-foreground">{title}</h3>
       {children}
     </section>
   )

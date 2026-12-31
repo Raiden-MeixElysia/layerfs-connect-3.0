@@ -112,9 +112,9 @@ export function Segmented<T extends string>({ value, onChange, options, role = '
       role={role}
       {...aria}
       onKeyDown={onKeyDown}
-      className={cn('relative isolate flex w-fit gap-0.5 rounded-xl bg-muted p-1 shadow-(--pressed)', className)}
+      className={cn('relative isolate flex w-fit gap-0.5 rounded-full bg-muted p-1', className)}
     >
-      <span ref={indicator} aria-hidden="true" className="indicator -z-10 rounded-lg bg-card shadow-[var(--highlight),var(--elev-1)] ring-1 ring-foreground/[0.06]" />
+      <span ref={indicator} aria-hidden="true" className="indicator -z-10 rounded-full bg-card shadow-xs" />
       {options.map((o) => {
         const on = o.value === value
         return (
@@ -131,8 +131,8 @@ export function Segmented<T extends string>({ value, onChange, options, role = '
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cn(
-              'flex items-center gap-1.5 rounded-md font-medium outline-none transition-colors duration-(--dur-fast) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
-              size === 'sm' ? 'px-2.5 py-1 text-xs [&_svg]:size-3.5' : 'px-3 py-1 text-[13px] [&_svg]:size-4',
+              'flex items-center gap-1.5 rounded-full font-medium outline-none transition-colors duration-(--dur-fast) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+              size === 'sm' ? 'px-2.5 py-1 text-sm [&_svg]:size-3.5' : 'px-3 py-1 text-sm [&_svg]:size-4',
               on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >

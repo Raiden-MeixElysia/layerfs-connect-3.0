@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { TriangleAlert, type LucideIcon } from 'lucide-react'
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -52,22 +52,29 @@ export function ConfirmActionDialog({
 }: ConfirmActionDialogProps) {
   const { t } = useI18n()
   const networkUncertain = uncertain || uncertainError(error)
+  const returnFocusRef = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null)
   return (
     <AlertDialog open={open} onOpenChange={(next) => { if (!pending || next) onOpenChange(next) }}>
       <AlertDialogContent
         size="default"
-        className={cn('max-h-[calc(100dvh-3rem)] gap-4 overflow-y-auto rounded-2xl sm:max-w-md', className)}
+        className={cn('max-h-[calc(100dvh-3rem)] gap-4 overflow-y-auto rounded-2xl pb-0 sm:max-w-md', className)}
+        onCloseAutoFocus={(event) => {
+          if (returnFocusRef.current?.isConnected) {
+            event.preventDefault()
+            returnFocusRef.current.focus()
+          }
+        }}
       >
         <AlertDialogHeader>
           <AlertDialogMedia className={cn('bg-muted text-foreground', destructive && 'bg-destructive/[0.08] text-destructive')}>
             <Icon aria-hidden="true" />
           </AlertDialogMedia>
           <AlertDialogTitle className="text-base font-medium">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="font-sans text-xs leading-relaxed text-muted-foreground">
+          <AlertDialogDescription className="font-sans text-sm leading-relaxed text-muted-foreground">
             {description}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-xl border bg-muted/30 px-3 py-2.5 text-xs">
+        <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-xl bg-muted/30 px-3 py-2.5 text-sm">
           <dt className="text-muted-foreground">{t('Object')}</dt>
           <dd className="min-w-0 break-words font-medium text-foreground">{subject}</dd>
           <dt className="text-muted-foreground">{t('Current status')}</dt>
@@ -80,12 +87,12 @@ export function ConfirmActionDialog({
           <LoadError
             error={error}
             what={subject}
-            uncertain={networkUncertain}
+            uncertain={networkUncertain} mutation
             title={errorTitle}
             className="rounded-xl px-3 py-2.5"
           />
         )}
-        <AlertDialogFooter>
+        <AlertDialogFooter className="sticky bottom-0 rounded-b-2xl bg-popover pt-1 pb-5">
           <AlertDialogCancel variant="outline" size="sm" disabled={pending}>{t('Cancel')}</AlertDialogCancel>
           <AlertDialogAction
             variant={destructive ? 'destructive' : 'default'}

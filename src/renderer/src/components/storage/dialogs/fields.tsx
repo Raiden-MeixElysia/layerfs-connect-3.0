@@ -16,7 +16,7 @@ export const message = (e: unknown) => (e instanceof Error ? e.message : String(
 /** The dialog sheet: big radius, generous inset, scrolls when tall. */
 export const SHEET = 'max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] gap-5 overflow-y-auto rounded-2xl [--dialog-inset:1.5rem]'
 /** A footer button. */
-export const BTN = 'h-8 rounded-xl px-3.5'
+export const BTN = 'h-8 px-3.5'
 
 const TONE = {
   brand: 'bg-primary/[0.08] text-(--icon-accent)',
@@ -37,7 +37,7 @@ export function SheetHeader({ icon: Icon, mark, tone = 'brand', title, children 
         <span className="min-w-0 pt-0.5 [overflow-wrap:anywhere]">{title}</span>
       </DialogTitle>
       {children
-        ? <DialogDescription className="text-xs leading-relaxed text-pretty">{children}</DialogDescription>
+        ? <DialogDescription className="text-sm leading-relaxed text-pretty">{children}</DialogDescription>
         : <DialogDescription className="sr-only">{title}</DialogDescription>}
     </DialogHeader>
   )
@@ -53,11 +53,11 @@ export function Field({ id, label, hint, problem, className, children }: { id: s
     : children
   return (
     <ShadcnField className={cn('flex min-w-0 flex-col gap-1.5', className)} data-invalid={problem ? true : undefined}>
-      <FieldLabel htmlFor={id} className="text-xs font-medium text-foreground">
+      <FieldLabel htmlFor={id} className="text-sm font-medium text-foreground">
         {label}
       </FieldLabel>
       {enhanced}
-      {problem ? <FieldError id={messageId} className="text-xs break-words">{problem}</FieldError> : hint ? <FieldDescription id={messageId} className="text-xs break-words text-muted-foreground">{hint}</FieldDescription> : null}
+      {problem ? <FieldError id={messageId} className="text-sm break-words">{problem}</FieldError> : hint ? <FieldDescription id={messageId} className="text-sm break-words text-muted-foreground">{hint}</FieldDescription> : null}
     </ShadcnField>
   )
 }
@@ -66,15 +66,15 @@ export function Field({ id, label, hint, problem, className, children }: { id: s
 export function FormError({ error, className }: { error?: string | null; className?: string }) {
   if (!error) return null
   return (
-    <Alert variant="destructive" className={cn('rounded-xl px-3.5 py-2.5 text-xs leading-relaxed', className)}>
+    <Alert variant="destructive" className={cn('rounded-xl px-3.5 py-2.5 text-sm leading-relaxed', className)}>
       <TriangleAlert aria-hidden="true" className="size-3.5" />
-      <AlertTitle className="text-xs leading-relaxed font-medium break-words">{error}</AlertTitle>
+      <AlertTitle className="text-sm leading-relaxed font-medium break-words">{error}</AlertTitle>
     </Alert>
   )
 }
 
 /** A quiet inset box inside a dialog: the subject, facts, a running job. */
-export const INSET = '@container/tray rounded-2xl border border-foreground/[0.06] bg-background/40 px-3.5 py-3'
+export const INSET = '@container/tray rounded-xl bg-muted/30 px-3.5 py-3'
 
 /** The dialog's buttons, right-aligned; `left` sits at the start. */
 export function SheetFooter({ left, children }: { left?: React.ReactNode; children: React.ReactNode }) {
@@ -93,7 +93,7 @@ export function BackLink({ onBack, label, disabled }: { onBack: () => void; labe
       type="button"
       onClick={onBack}
       disabled={disabled}
-      className="-mt-2 -mb-1 inline-flex w-fit items-center gap-0.5 rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+      className="-mt-2 -mb-1 inline-flex w-fit items-center gap-0.5 rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
     >
       <ChevronLeft aria-hidden="true" className="size-3.5" />
       {label ?? t('New')}

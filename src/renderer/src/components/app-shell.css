@@ -22,7 +22,7 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--radius-composer);
   color: var(--muted-foreground);
   outline: none;
   transition: background var(--dur-fast), color var(--dur-fast), opacity var(--dur-fast);
@@ -63,3 +63,5 @@
   }
   .shell-sidebar-dismiss:focus-visible { outline: 2px solid var(--ring); outline-offset: -4px; }
 }
+
+:root[data-platform='darwin'] .shell-sidebar-header { padding-top: 44px; }

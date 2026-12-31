@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { FolderClosed, Trash2 } from 'lucide-react'
+import { CircleAlert, FolderClosed, Trash2, TriangleAlert } from 'lucide-react'
 import { projectKey, type ProjectSummary, type SandboxInfo } from '@shared/host-api'
 
 import { StoreLine, storeFacts, useStorageView } from '@/components/projects/store-facts'
-import { LoadError } from '@/components/projects/states'
-import { Refusal } from '@/components/refusal'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,7 +34,6 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
   const [error, setError] = useState<Error | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const [uncertain, setUncertain] = useState(false)
-  const [refused, setRefused] = useState<unknown>(null)
   const inFlight = useRef(false)
   const cancel = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null)
@@ -58,7 +55,6 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
     setError(null)
     setErrorMessage('')
     setUncertain(false)
-    setRefused(null)
     try {
       if (close) {
         const closed = await host.closeSandboxes(projectKey(project), force)
@@ -69,7 +65,6 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
     } catch (cause) {
       const code = cause instanceof HostError ? cause.code : ''
       const failure = cause instanceof Error ? cause : new Error(String(cause))
-      setRefused(cause)
       setError(failure)
       setUncertain(close || (cause instanceof HostError && cause.status === 0))
       setErrorMessage(
@@ -90,7 +85,7 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
     <AlertDialog open onOpenChange={(next) => { if (!next && !inFlight.current) onClose() }}>
       <AlertDialogContent
         size="default"
-        className="max-h-[calc(100dvh-3rem)] gap-4 overflow-y-auto rounded-2xl sm:max-w-md"
+        className="max-h-[calc(100dvh-3rem)] gap-4 overflow-y-auto rounded-2xl pb-0 sm:max-w-md"
         onOpenAutoFocus={(event) => { event.preventDefault(); cancel.current?.focus() }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
@@ -105,17 +100,17 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
             <Trash2 aria-hidden="true" />
           </AlertDialogMedia>
           <AlertDialogTitle className="text-base font-medium">{t('Delete project?')}</AlertDialogTitle>
-          <AlertDialogDescription className="font-sans text-xs leading-relaxed">
+          <AlertDialogDescription className="font-sans text-sm leading-relaxed">
             {t('This permanently deletes the project and its history from the Store {store}. This cannot be undone.', { store: store.name })}
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-xl border bg-muted/30 px-3 py-2.5 text-xs">
+        <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-xl bg-muted/30 px-3 py-2.5 text-sm">
           <dt className="text-muted-foreground">{t('Object')}</dt>
           <dd className="flex min-w-0 items-center gap-2">
             <FolderClosed aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 truncate font-medium text-foreground" title={project.name}>{project.name}</span>
-            <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={project.key}>{project.key}</span>
+            <span className="max-w-full shrink-0 truncate font-medium text-foreground" title={project.name}>{project.name}</span>
+            <span className="min-w-0 truncate font-mono text-sm text-muted-foreground" title={project.key}>{project.key}</span>
           </dd>
           <dt className="text-muted-foreground">{t('Current status')}</dt>
           <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -136,7 +131,7 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
           <div className="flex min-w-0 flex-col gap-2">
             <StoreLine facts={store} />
             {store.others.length > 0 && (
-              <p className="text-xs leading-relaxed text-muted-foreground">
+              <p className="text-sm leading-relaxed text-muted-foreground">
                 {t(store.others.length === 1 ? 'The Store and its 1 other project stay.' : 'The Store and its {count} other projects stay.', { count: store.others.length })}
               </p>
             )}
@@ -144,15 +139,15 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
         )}
 
         {open.length > 0 && (
-          <Alert role="status" className="rounded-xl px-3 py-2.5 text-xs">
-            <AlertTitle className="font-sans text-xs font-medium">
+          <Alert role="status" className="rounded-xl px-3 py-2.5 text-sm">
+            <AlertTitle className="font-sans text-sm font-medium">
               {t(open.length === 1 ? 'It has 1 Sandbox, which must close first:' : 'It has {count} Sandboxes, which must close first:', { count: open.length })}
             </AlertTitle>
-            <AlertDescription className="font-sans text-xs">
+            <AlertDescription className="font-sans text-sm">
               <ul className="mt-1 flex flex-col gap-1">
                 {open.map((s) => (
                   <li key={s.name} className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono text-[11px]">{s.name}</span>
+                    <span className="font-mono text-sm">{s.name}</span>
                     <span>· {s.machine ?? '?'}</span>
                     <Badge variant="outline">{t(s.state)}</Badge>
                   </li>
@@ -166,14 +161,30 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
         )}
 
         {error && (
-          <div className="flex flex-col gap-2">
-            <LoadError error={error} what={t('deleting {name}', { name: project.name })} uncertain={uncertain} className="rounded-xl px-3 py-2.5" />
-            <p className="font-sans text-xs break-words text-destructive">{t(errorMessage)}</p>
-            {refused !== null && <Refusal error={refused} compact />}
-          </div>
+          <Alert ref={(el) => { if (el) requestAnimationFrame(() => { const c = el.closest<HTMLElement>('[data-slot="alert-dialog-content"]'); if (c) c.scrollTop = c.scrollHeight }) }} variant="destructive" className="rounded-xl px-3 py-2.5 font-sans">
+            <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <AlertTitle className="font-sans text-sm font-medium">{t('Could not delete {name}', { name: project.name })}</AlertTitle>
+              {(error instanceof HostError && error.code) && (
+                <Badge variant="outline" className="font-sans font-normal">
+                  {error.code}{error.status > 0 ? ` · ${error.status}` : ''}
+                </Badge>
+              )}
+            </div>
+            <AlertDescription className="flex min-w-0 flex-col items-start gap-1.5 font-sans text-sm text-foreground">
+              <span className="break-words">{t(errorMessage)}</span>
+              {error.message && error.message !== errorMessage && <span className="break-words text-muted-foreground">{error.message}</span>}
+              {uncertain && (
+                <span className="flex items-start gap-1.5 rounded-lg bg-warning/10 px-2.5 py-2 text-warning">
+                  <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                  <span>{t('This operation may already have completed, but its result is unknown. Inspect the current state before retrying.')}</span>
+                </span>
+              )}
+            </AlertDescription>
+          </Alert>
         )}
 
-        <AlertDialogFooter>
+        <AlertDialogFooter className="sticky bottom-0 rounded-b-2xl bg-popover pt-2 pb-5">
           <AlertDialogCancel
             ref={cancel}
             variant="outline"

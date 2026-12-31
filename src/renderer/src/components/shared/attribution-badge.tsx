@@ -1,4 +1,5 @@
 import { Download, GitCompareArrows, HelpCircle, Info, Link2, UserCheck } from 'lucide-react'
+import { useId } from 'react'
 import type { AttributionType, ConnectSource } from '@shared/connect-contracts'
 import { legacyProvenanceLabel } from '@shared/connect-contracts'
 import { Badge } from '@/components/ui/badge'
@@ -53,7 +54,7 @@ export function attributionLook(type: string | undefined) {
   return type && type in LOOK ? LOOK[type as AttributionType] : LOOK.unknown
 }
 
-export function AttributionBadge({ type, evidence, source, provenance, className }: AttributionBadgeProps) {
+export function AttributionBadge({ type, evidence, source, provenance, compact = false, className }: AttributionBadgeProps) {
   const { t } = useI18n()
   const normalized: AttributionType = type && type in LOOK ? (type as AttributionType) : 'unknown'
   const look = LOOK[normalized]
@@ -75,8 +76,8 @@ export function AttributionBadge({ type, evidence, source, provenance, className
         <Icon aria-hidden="true" />
         <span>{t(look.label)}</span>
       </Badge>
-      {originText && (
-        <span className="max-w-56 truncate text-[11px] font-normal text-muted-foreground" title={originText}>
+      {originText && !compact && (
+        <span className="max-w-56 truncate text-sm font-normal text-muted-foreground" title={originText}>
           {originText}
         </span>
       )}
@@ -92,16 +93,17 @@ const LEGEND: { type: AttributionType; detail: string }[] = [
   { type: 'unknown', detail: 'No verifiable link. Always shown as Unknown, never Direct.' },
 ]
 
-export function AttributionLegend({ className }: { className?: string }) {
+export function AttributionLegend({ className, titleId, descId }: { className?: string; titleId?: string; descId?: string }) {
   const { t } = useI18n()
   return (
-    <div className={cn('flex flex-col gap-2 font-sans text-xs', className)}>
-      <p className="font-medium text-foreground">{t('Attribution types and evidence')}</p>
+    <div className={cn('flex flex-col gap-2 font-sans text-sm', className)}>
+      <p id={titleId} className="font-medium text-foreground">{t('Attribution types and evidence')}</p>
+      <p id={descId} className="text-sm leading-relaxed text-muted-foreground">{t('How a Commit is linked to a Session and its tool calls, and what each evidence type means.')}</p>
       <ul className="flex flex-col gap-2">
         {LEGEND.map((item) => (
           <li key={item.type} className="flex flex-col items-start gap-0.5">
             <AttributionBadge type={item.type} compact />
-            <span className="text-[11px] leading-snug text-muted-foreground">{t(item.detail)}</span>
+            <span className="text-sm leading-snug text-muted-foreground">{t(item.detail)}</span>
           </li>
         ))}
       </ul>
@@ -111,6 +113,9 @@ export function AttributionLegend({ className }: { className?: string }) {
 
 export function AttributionLegendButton({ className }: { className?: string }) {
   const { t } = useI18n()
+  const uid = useId()
+  const titleId = `${uid}-title`
+  const descId = `${uid}-desc`
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -119,8 +124,14 @@ export function AttributionLegendButton({ className }: { className?: string }) {
           {t('Attribution types')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 rounded-xl p-3.5">
-        <AttributionLegend />
+      <PopoverContent
+        align="end"
+        collisionPadding={12}
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        className="max-h-(--radix-popover-content-available-height) w-80 overflow-y-auto rounded-xl p-3.5"
+      >
+        <AttributionLegend titleId={titleId} descId={descId} />
       </PopoverContent>
     </Popover>
   )

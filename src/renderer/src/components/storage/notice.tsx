@@ -36,8 +36,8 @@ export function Notice({ tone, icon: Icon, title, children, actions }: NoticePro
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <div className="min-w-0 flex-1">
-          <AlertTitle className="text-[13px] font-medium text-foreground">{title}</AlertTitle>
-          <AlertDescription className="mt-0.5 text-xs leading-normal text-muted-foreground [&_p:not(:last-child)]:mb-1">{children}</AlertDescription>
+          <AlertTitle className="text-sm font-medium text-foreground">{title}</AlertTitle>
+          <AlertDescription className="mt-0.5 text-sm leading-normal text-muted-foreground [&_p:not(:last-child)]:mb-1">{children}</AlertDescription>
         </div>
       </div>
       {actions && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}

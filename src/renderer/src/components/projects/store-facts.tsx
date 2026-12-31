@@ -133,8 +133,8 @@ export function StoreLine({ facts, className }: { facts: StoreFacts; className?:
     <span className={cn('flex w-full min-w-0 items-center gap-2.5 rounded-xl bg-foreground/[0.03] px-2.5 py-2 ring-1 ring-foreground/[0.05] ring-inset', className)}>
       <StoreIcon family={facts.family} size="sm" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-medium" title={facts.name}>{storeTitle(facts)}</span>
-        {detail && <span className="mt-0.5 block truncate text-[10.5px] text-muted-foreground" title={detail}>{detail}</span>}
+        <span className="block truncate text-sm font-medium" title={facts.name}>{storeTitle(facts)}</span>
+        {detail && <span className="mt-0.5 block truncate text-sm text-muted-foreground" title={detail}>{detail}</span>}
       </span>
     </span>
   )
@@ -146,7 +146,7 @@ export function StoreBadge({ facts, project }: { facts: StoreFacts; project?: st
   const named = !(!facts.shared && facts.name === project)
   // the badge opens the Store's row on Storage (#537 §7)
   return (
-    <button type="button" onClick={() => go.store(facts.name)} title={t('Show {store} on Storage', { store: facts.name })} className={cn('glass-liquid inline-flex max-w-full min-w-0 items-center gap-2 rounded-full py-0.5 pl-0.5 text-xs shadow-xs outline-none hover:ring-1 hover:ring-foreground/15 focus-visible:ring-2 focus-visible:ring-ring', named ? 'pr-2.5' : 'pr-0.5')}>
+    <button type="button" onClick={() => go.store(facts.name)} title={t('Show {store} on Storage', { store: facts.name })} className={cn('inline-flex max-w-full min-w-0 items-center gap-2 rounded-full bg-muted/50 py-1 pr-2.5 pl-1 text-sm ring-1 ring-foreground/10 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring', !named && 'pr-1')}>
       <span className="inline-flex shrink-0" title={named ? undefined : t('Store {value1}', { value1: storeTitle(facts) })}>
         <StoreIcon family={facts.family} size="sm" className="[&>span]:size-6 [&>span]:rounded-full" />
       </span>

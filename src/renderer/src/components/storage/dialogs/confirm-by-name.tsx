@@ -65,14 +65,14 @@ export function ConfirmByName({ open, onOpenChange, title, body, icon = Trash2, 
             <Icon aria-hidden="true" />
           </AlertDialogMedia>
           <AlertDialogTitle className="text-base font-medium [overflow-wrap:anywhere]">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="font-sans text-xs leading-relaxed text-pretty text-muted-foreground">
+          <AlertDialogDescription className="font-sans text-sm leading-relaxed text-pretty text-muted-foreground">
             {body}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {children}
         {name !== undefined && (
           <div className="flex flex-col gap-1.5 font-sans">
-            <label htmlFor={id} className="text-xs font-medium text-foreground">
+            <label htmlFor={id} className="text-sm font-medium text-foreground">
               {prompt ?? t('Type {name} to confirm', { name })}
             </label>
             <Input
@@ -88,7 +88,7 @@ export function ConfirmByName({ open, onOpenChange, title, body, icon = Trash2, 
               className="rounded-xl text-sm"
               autoFocus
             />
-            <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+            <p id={`${id}-hint`} className="text-sm text-muted-foreground">
               {invalid ? t('The name does not match yet.') : t('Confirmation is required before this destructive action can run.')}
             </p>
           </div>

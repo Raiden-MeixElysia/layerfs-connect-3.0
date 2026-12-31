@@ -15,6 +15,7 @@ import { StorePage } from '@/components/storage/store-page'
 import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { focusOf } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
 import { bytes } from '@/data/format'
 import { cardJob, jobCounts, jobUncertain } from '@/data/job-progress'
 import { host, onHostEvent, onProjectsChanged } from '@/host/client'
@@ -95,7 +96,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   const jobStore = (counts.running ? allJobs.find((j) => !j.ended) : allJobs.find((j) => j.ended && (j.error || jobUncertain(j)) && !known.dismissed.has(j.id)))?.store
   const bridgeBanners = (
     <>
-      {bridge.state !== 'connected' && <AsyncBanner kind="reconnecting" detail={bridge.lastError ?? undefined} />}
+      {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" detail={bridge.lastError ?? undefined} />}
       {view && storage.error && (
         <AsyncBanner
           kind="stale"
@@ -191,7 +192,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
         <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-6 pt-6 pb-12 @min-[56rem]/workspace:px-8">
           {bridgeBanners}
           {failed !== null && (
-            <Notice tone="danger" icon={TriangleAlert} title={t('Refused')} actions={<Button size="sm" variant="ghost" className="h-7 rounded-xl px-2 text-xs" onClick={() => setFailed(null)}>{t('Dismiss')}</Button>}>
+            <Notice tone="danger" icon={TriangleAlert} title={t('Refused')} actions={<Button size="sm" variant="ghost" className="rounded-lg px-2.5" onClick={() => setFailed(null)}>{t('Dismiss')}</Button>}>
               <Refusal error={failed} />
             </Notice>
           )}
@@ -242,25 +243,27 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
           </div>
         }
       />
-      <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-3 px-6 pt-2 pb-12 @min-[56rem]/workspace:px-8">
+      <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-6 pt-2 pb-12 @min-[56rem]/workspace:px-8">
         {bridgeBanners}
         {!view ? (
           storage.error ? <LoadError error={storage.error} what={t('Storage')} onRetry={storage.reload} /> : <Loading label={t('Reading the Stores')} />
         ) : (
           <>
             {failed && (
-              <Notice tone="danger" icon={TriangleAlert} title={t('Refused')} actions={<Button size="sm" variant="ghost" className="h-7 rounded-xl px-2 text-xs" onClick={() => setFailed(null)}>{t('Dismiss')}</Button>}>
+              <Notice tone="danger" icon={TriangleAlert} title={t('Refused')} actions={<Button size="sm" variant="ghost" className="rounded-lg px-2.5" onClick={() => setFailed(null)}>{t('Dismiss')}</Button>}>
                 <Refusal error={failed} />
               </Notice>
             )}
 
             {(sqlite.length > 0 || doctorOpen || doctor.error || (doctor.data?.findings.length ?? 0) > 0) && (
-              <div className="flex min-h-7 flex-wrap items-center justify-between gap-2 px-1">
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {sqlite.length > 0 && t(sqlite.length === 1 ? '{size} in 1 sqlite Store' : '{size} in {n} sqlite Stores', { size: bytes(total), n: sqlite.length })}
-                </span>
-                <DoctorBadge read={doctor} open={doctorOpen} onToggle={() => setDoctorOpen(!doctorOpen)} />
-              </div>
+              <Card size="sm" className="py-0">
+                <CardContent className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+                  <span className="text-sm tabular-nums text-muted-foreground">
+                    {sqlite.length > 0 && t(sqlite.length === 1 ? '{size} in 1 sqlite Store' : '{size} in {n} sqlite Stores', { size: bytes(total), n: sqlite.length })}
+                  </span>
+                  <DoctorBadge read={doctor} open={doctorOpen} onToggle={() => setDoctorOpen(!doctorOpen)} />
+                </CardContent>
+              </Card>
             )}
             {doctorOpen && <DoctorFindings read={doctor} />}
 
@@ -268,7 +271,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
               <Empty
                 icon={HardDrive}
                 title={t('No Stores yet')}
-                className="glass-liquid rounded-2xl border-solid"
+                className="rounded-2xl"
                 action={
                   <Button size="sm" className="rounded-lg" onClick={() => setNewOpen(true)}>
                     <Plus data-icon="inline-start" /> {t('New Store')}

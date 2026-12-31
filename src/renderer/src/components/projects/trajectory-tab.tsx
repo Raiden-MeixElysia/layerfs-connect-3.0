@@ -28,6 +28,7 @@ import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -90,8 +91,9 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: {
   const hasUnknown = items.some((row) => row.outcome === 'unknown')
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+    <div className="flex min-w-0 flex-1 flex-col gap-4">
+      <Card size="sm" className="py-0">
+        <CardContent className="flex min-w-0 flex-wrap items-center gap-2.5 p-3">
         <div className="relative min-w-44 flex-1 basis-56">
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -99,7 +101,7 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: {
             placeholder={t('Search session, operation, branch, file…')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            className="h-8 rounded-lg pl-8 text-xs"
+            className="pl-8 text-sm"
           />
         </div>
         <Select value={caller} onValueChange={setCaller}>
@@ -146,15 +148,16 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: {
             </SelectGroup>
           </SelectContent>
         </Select>
-        <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg" onClick={() => setImportOpen(true)}>
+        <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
           <FolderInput data-icon="inline-start" />
           {t('Import session')}
         </Button>
-        <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg" disabled={page.loading} onClick={page.reload}>
+        <Button type="button" variant="outline" size="sm" disabled={page.loading} onClick={page.reload}>
           <RotateCw data-icon="inline-start" className={page.loading ? 'animate-spin motion-reduce:animate-none' : ''} />
           {t('Refresh')}
         </Button>
-      </div>
+        </CardContent>
+      </Card>
       <ImportSessionDialog
         project={project}
         open={importOpen}
@@ -176,27 +179,41 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: {
       )}
       {page.data && hasUnknown && <AsyncBanner kind="unknown" />}
 
-      {page.error && !page.data ? (
-        <LoadError error={page.error} what={t('Trajectory')} onRetry={page.reload} />
-      ) : !page.data ? (
-        <Loading label={t('Reading agent trajectory…')} />
-      ) : items.length === 0 ? (
-        <Empty
-          icon={Workflow}
-          title={q || outcome !== 'all' || caller !== 'all' || category !== 'all' ? t('No operations match these filters') : t('No agent operations recorded yet')}
-          action={
-            q || outcome !== 'all' || caller !== 'all' || category !== 'all'
-              ? <Button variant="outline" size="sm" onClick={() => { setQuery(''); setOutcome('all'); setCaller('all'); setCategory('all') }}>{t('Clear filters')}</Button>
-              : undefined
-          }
-        >
-          {q || outcome !== 'all' || caller !== 'all' || category !== 'all'
-            ? t('Try a broader search or clear one of the filters.')
-            : t('Trajectory lists LayerFS calls made by external Agent sessions on this project (with Session, Turn, Tool call, Branch, Workspace, Commit, and outcome). Saved session branches can be imported from this project.')}
-        </Empty>
-      ) : (
-        <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-          <Table className="min-w-[88rem] text-xs" aria-label={t('Agent operation trajectory')}>
+      <Card className="gap-0 overflow-hidden py-0">
+        <CardHeader className="border-b px-4 py-3">
+          <CardTitle className="flex items-center gap-2">
+            {t('Trajectory')}
+            {page.data && <Badge variant="secondary" className="font-normal tabular-nums">{items.length}</Badge>}
+          </CardTitle>
+        </CardHeader>
+        {page.error && !page.data ? (
+          <CardContent className="p-4">
+            <LoadError error={page.error} what={t('Trajectory')} onRetry={page.reload} />
+          </CardContent>
+        ) : !page.data ? (
+          <CardContent className="p-0">
+            <Loading label={t('Reading agent trajectory…')} />
+          </CardContent>
+        ) : items.length === 0 ? (
+          <CardContent className="p-0">
+            <Empty
+              icon={Workflow}
+              className="rounded-none bg-transparent ring-0"
+              title={q || outcome !== 'all' || caller !== 'all' || category !== 'all' ? t('No operations match these filters') : t('No agent operations recorded yet')}
+              action={
+                q || outcome !== 'all' || caller !== 'all' || category !== 'all'
+                  ? <Button variant="outline" size="sm" onClick={() => { setQuery(''); setOutcome('all'); setCaller('all'); setCategory('all') }}>{t('Clear filters')}</Button>
+                  : undefined
+              }
+            >
+              {q || outcome !== 'all' || caller !== 'all' || category !== 'all'
+                ? t('Try a broader search or clear one of the filters.')
+                : t('Trajectory lists LayerFS calls made by external Agent sessions on this project (with Session, Turn, Tool call, Branch, Workspace, Commit, and outcome). Saved session branches can be imported from this project.')}
+            </Empty>
+          </CardContent>
+        ) : (
+          <CardContent className="min-w-0 @container/traj overflow-hidden p-0">
+          <Table className="min-w-[88rem] text-sm" aria-label={t('Agent operation trajectory')}>
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8"><span className="sr-only">{t('Expand')}</span></TableHead>
@@ -240,8 +257,9 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: {
               })}
             </TableBody>
           </Table>
-        </div>
-      )}
+          </CardContent>
+        )}
+      </Card>
     </div>
   )
 }
@@ -262,7 +280,7 @@ function TrajectoryRows({ row, open, onToggle, callerLabel, CallerIcon, category
   const projectName = row.project.includes('/') ? row.project.slice(row.project.lastIndexOf('/') + 1) : row.project
   return (
     <>
-      <TableRow data-state={open ? 'selected' : undefined} onClick={onToggle} className="cursor-pointer align-top text-xs">
+      <TableRow data-state={open ? 'selected' : undefined} onClick={onToggle} className="cursor-pointer align-top text-sm">
         <TableCell className="py-2 pr-0 pl-2">
           <Button
             type="button"
@@ -271,29 +289,27 @@ function TrajectoryRows({ row, open, onToggle, callerLabel, CallerIcon, category
             aria-expanded={open}
             aria-label={open ? t('Collapse operation details') : t('Expand operation details')}
             onClick={(event) => { event.stopPropagation(); onToggle() }}
-            className="size-6"
+            className="size-7"
           >
             {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
           </Button>
         </TableCell>
         <TableCell className="whitespace-nowrap py-2.5 text-muted-foreground" title={when(row.timestamp)}>
           <span className="block">{ago(row.timestamp)}</span>
-          <span className="block text-[10.5px] text-faint">{row.timestamp ? new Date(row.timestamp).toLocaleTimeString() : '—'}</span>
         </TableCell>
         <TableCell className="max-w-44 py-2.5" onClick={(event) => event.stopPropagation()}>
           <button
             type="button"
             onClick={() => onOpenSession?.(row.sessionId)}
             disabled={!onOpenSession}
-            title={`${row.agentTitle ?? ''} · ${row.sessionId}`}
+            title={row.agentTitle ? `${row.agentTitle} · ${row.sessionId}` : row.sessionId}
             className="block max-w-40 truncate rounded text-left font-medium text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:no-underline"
           >
-            {row.agentTitle || shortRef(row.sessionId)}
+            {row.agentTitle || row.sessionId}
           </button>
-          <span className="block font-mono text-[10.5px] text-muted-foreground">{shortRef(row.sessionId, 8)}</span>
         </TableCell>
-        <TableCell className="py-2.5 font-mono text-[11px]" title={row.turnId ?? undefined}>{shortRef(row.turnId, 10)}</TableCell>
-        <TableCell className="py-2.5 font-mono text-[11px]" title={row.toolCallId ?? undefined}>{shortRef(row.toolCallId, 10)}</TableCell>
+        <TableCell className="py-2.5 font-mono text-sm" title={row.turnId ?? undefined}>{shortRef(row.turnId, 10)}</TableCell>
+        <TableCell className="py-2.5 font-mono text-sm" title={row.toolCallId ?? undefined}>{shortRef(row.toolCallId, 10)}</TableCell>
         <TableCell className="py-2.5">
           <Badge variant="outline" className="font-normal"><CallerIcon aria-hidden="true" />{callerLabel}</Badge>
         </TableCell>
@@ -301,14 +317,14 @@ function TrajectoryRows({ row, open, onToggle, callerLabel, CallerIcon, category
           <Badge variant="outline" className="font-normal"><CategoryIcon aria-hidden="true" />{categoryLabel}</Badge>
         </TableCell>
         <TableCell className="max-w-48 py-2.5">
-          <code className="block truncate font-mono text-xs" title={row.operation}>{row.operation}</code>
+          <code className="block truncate font-mono text-sm" title={row.operation}>{row.operation}</code>
         </TableCell>
         <TableCell className="max-w-28 truncate py-2.5" title={row.project}>{projectName || '—'}</TableCell>
-        <TableCell className="max-w-32 truncate py-2.5 font-mono text-xs" title={row.branch ?? undefined}>{row.branch ?? '—'}</TableCell>
-        <TableCell className="max-w-36 truncate py-2.5 font-mono text-[11px]" title={row.workspace ?? undefined}>{row.workspace ?? '—'}</TableCell>
+        <TableCell className="max-w-32 truncate py-2.5 font-mono text-sm" title={row.branch ?? undefined}>{row.branch ?? '—'}</TableCell>
+        <TableCell className="max-w-36 truncate py-2.5 font-mono text-sm" title={row.workspace ?? undefined}>{row.workspace ?? '—'}</TableCell>
         <TableCell className="py-2.5" onClick={(event) => event.stopPropagation()}>
-          <div className="flex flex-col items-start gap-1">
-            <OutcomeBadge outcome={row.outcome} errorCode={row.errorCode} />
+          <div className="flex flex-nowrap items-center gap-1.5">
+            <OutcomeBadge outcome={row.outcome} errorCode={row.errorCode} className="flex-nowrap" />
             <AttributionBadge type={attribution.type} compact />
           </div>
         </TableCell>
@@ -321,7 +337,7 @@ function TrajectoryRows({ row, open, onToggle, callerLabel, CallerIcon, category
               disabled={!onOpenCommit}
               onClick={() => onOpenCommit?.(row.branch ?? undefined, row.commitId!)}
               title={`${row.commitId} · ${t('Open in History')}`}
-              className="h-7 px-1.5 font-mono text-xs text-primary"
+              className="font-mono text-sm text-primary"
             >
               {shortRef(row.commitId, 8)}
             </Button>
@@ -329,34 +345,34 @@ function TrajectoryRows({ row, open, onToggle, callerLabel, CallerIcon, category
         </TableCell>
         <TableCell className="max-w-40 py-2.5">
           {row.changedFiles.length === 0 ? <span className="text-muted-foreground">{row.outcome === 'success' ? t('No paths recorded') : '—'}</span> : (
-            <span className="block truncate font-mono text-[11px]" title={row.changedFiles.join('\n')}>
+            <span className="block truncate font-mono text-sm" title={row.changedFiles.join('\n')}>
               {t('{n} files', { n: row.changedFiles.length })} · {row.changedFiles[0]}
             </span>
           )}
         </TableCell>
-        <TableCell className="py-2.5 font-mono text-[11px] tabular-nums whitespace-nowrap">{durationLabel(row.duration)}</TableCell>
+        <TableCell className="py-2.5 font-mono text-sm tabular-nums whitespace-nowrap">{durationLabel(row.duration)}</TableCell>
       </TableRow>
       {open && (
         <TableRow className="bg-muted/20 hover:bg-muted/20">
           <TableCell colSpan={15} className="p-0" onClick={(event) => event.stopPropagation()}>
-            <div className="grid grid-cols-1 gap-3 px-4 py-3 font-sans text-xs sm:grid-cols-2">
-              <dl className="grid grid-cols-[7rem_minmax(0,1fr)] content-start gap-x-3 gap-y-1.5">
+            <div className="sticky left-0 grid w-[100cqw] max-w-full grid-cols-1 gap-4 px-4 py-4 font-sans text-sm whitespace-normal sm:grid-cols-2">
+              <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] content-start gap-x-3 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">{t('Full Session id')}</dt>
-                <dd className="font-mono text-[11px] break-all">{row.sessionId}</dd>
+                <dd className="font-mono text-sm break-all">{row.sessionId}</dd>
                 <dt className="text-muted-foreground">{t('Agent')}</dt>
-                <dd className="font-mono text-[11px] break-all">{row.agentId}{row.parentAgentId ? ` · parent ${row.parentAgentId}` : ''}{row.model ? ` · ${row.model}` : ''}</dd>
+                <dd className="font-mono text-sm [overflow-wrap:anywhere]">{row.agentId}{row.parentAgentId ? ` · parent ${row.parentAgentId}` : ''}{row.model ? ` · ${row.model}` : ''}</dd>
                 <dt className="text-muted-foreground">{t('Tool call')}</dt>
-                <dd className="font-mono text-[11px] break-all">{row.toolCallId ?? t('None (not a tool invocation)')}</dd>
+                <dd className="min-w-0 font-mono text-sm">{row.toolCallId ? <span className="break-all">{row.toolCallId}</span> : <span className="font-sans text-muted-foreground">{t('None (not a tool invocation)')}</span>}</dd>
                 <dt className="text-muted-foreground">{t('Workspace')}</dt>
-                <dd className="font-mono text-[11px] break-all">{row.workspace ?? '—'}</dd>
+                <dd className="font-mono text-sm break-all">{row.workspace ?? '—'}</dd>
                 <dt className="text-muted-foreground">{t('Project key')}</dt>
-                <dd className="font-mono text-[11px] break-all">{row.project || '—'}</dd>
+                <dd className="font-mono text-sm break-all">{row.project || '—'}</dd>
                 <dt className="text-muted-foreground">{t('Source')}</dt>
                 <dd className="font-sans">{attribution.source}</dd>
               </dl>
               <div className="flex min-w-0 flex-col gap-2">
                 {row.errorMessage && (
-                  <div className="rounded-lg border border-destructive/25 bg-destructive/[0.04] px-2.5 py-2 text-xs text-destructive">
+                  <div className="rounded-xl bg-destructive/[0.06] px-3 py-2.5 text-sm text-destructive">
                     <span className="font-medium">{row.errorCode ?? t('Error')}: </span>
                     <span className="font-sans break-words">{row.errorMessage}</span>
                   </div>
@@ -366,15 +382,15 @@ function TrajectoryRows({ row, open, onToggle, callerLabel, CallerIcon, category
                   {row.changedFiles.length === 0 ? (
                     <p className="text-muted-foreground">{t('No changed file paths were recorded for this operation.')}</p>
                   ) : (
-                    <ul className="flex max-h-28 flex-col gap-0.5 overflow-y-auto rounded-lg border bg-card p-2 font-mono text-[11px]">
+                    <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto rounded-xl bg-muted/40 p-3 font-mono text-sm">
                       {row.changedFiles.map((file) => <li key={file} className="break-all">{file}</li>)}
                     </ul>
                   )}
                 </div>
                 <div>
                   <p className="mb-1 font-medium text-foreground">{t('Attribution evidence')} ({t(attributionLook(attribution.type).label)})</p>
-                  <ul className="list-inside list-disc text-[11px] text-muted-foreground">
-                    {attribution.evidence.map((item) => <li key={item} className="font-sans">{item}</li>)}
+                  <ul className="list-outside list-disc min-w-0 pl-4 text-sm text-muted-foreground">
+                    {attribution.evidence.map((item) => <li key={item} className="min-w-0 font-sans [overflow-wrap:anywhere]">{item}</li>)}
                   </ul>
                 </div>
                 <div className="flex flex-wrap gap-2 pt-1">

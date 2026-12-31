@@ -1,19 +1,18 @@
-// Pieces the board and the detail pages share: the glass card and the `…`
+// Pieces the board and the detail pages share: the section card and the `…`
 // menu button.
 import { Ellipsis } from 'lucide-react'
 import { type CSSProperties, forwardRef } from 'react'
 
-import { spotlight } from '@/components/motion'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-/** Liquid glass for a band, a section or a detail card: the branch's one card surface. */
-export const CARD = 'glass-liquid spotlight reveal min-w-0 rounded-2xl shadow-xs'
+/** One clean rounded surface for a band, a section or a detail card. */
+export const CARD = 'min-w-0 rounded-2xl bg-card ring-1 ring-foreground/10 reveal'
 
-/** A band or section card: glass, spotlight and its place in the entrance stagger. */
+/** A band or section card with its place in the entrance stagger. */
 export function Card({ index = 0, className, children, ...rest }: React.ComponentProps<'section'> & { index?: number }) {
   return (
-    <section onPointerMove={spotlight} className={cn(CARD, className)} style={{ '--i': index } as CSSProperties} {...rest}>
+    <section className={cn(CARD, className)} style={{ '--i': index } as CSSProperties} {...rest}>
       {children}
     </section>
   )

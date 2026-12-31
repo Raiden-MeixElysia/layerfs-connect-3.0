@@ -15,9 +15,9 @@
   justify-content: center;
   gap: 6px;
   padding: 6px 18px;
-  border-radius: 999px;
+  border-radius: 12px;
   color: var(--muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 20px;
   white-space: nowrap;
@@ -44,7 +44,7 @@
   outline-offset: 2px;
 }
 
-.view-button-quiet { font-size: 12px; }
+.view-button-quiet { font-size: 14px; }
 
 /* The line variant: text tabs on one hairline, the chosen one underlined in the brand colour. */
 .view-nav-line {
@@ -58,7 +58,7 @@
   min-height: 34px;
   padding: 6px 10px;
   border: 0;
-  border-radius: 6px 6px 0 0;
+  border-radius: 8px 8px 0 0;
   background: none;
 }
 .view-nav-line .view-button:hover { background-color: color-mix(in srgb, var(--foreground) 4%, transparent); }

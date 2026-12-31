@@ -11,6 +11,7 @@ import { storeFacts, useStorageView } from '@/components/projects/store-facts'
 import { MachineChip, runsOn, sandboxesByProject, StoreChip, useMachinesView } from '@/components/projects/where-chips'
 import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -47,9 +48,9 @@ function groupRows(rows: ProjectRowData[], group: Group, t: (s: string, v?: Reco
     const head = group === 'store' ? (
       <>
         <StoreChip store={key} />
-        <span className="font-sans text-xs font-normal text-muted-foreground">{first.facts.family === 'postgresql' ? t('PostgreSQL') : first.facts.machine ? t('SQLite · file on {machine}', { machine: first.facts.machine }) : t('SQLite')}</span>
+        <span className="font-sans text-sm font-normal text-muted-foreground">{first.facts.family === 'postgresql' ? t('PostgreSQL') : first.facts.machine ? t('SQLite · file on {machine}', { machine: first.facts.machine }) : t('SQLite')}</span>
       </>
-    ) : key === IDLE ? <span className="font-sans text-xs font-medium text-muted-foreground">{t('Not running')}</span> : <MachineChip machine={key} />
+    ) : key === IDLE ? <span className="font-sans text-sm font-medium text-muted-foreground">{t('Not running')}</span> : <MachineChip machine={key} />
     return { key, head, rows: by.get(key)! }
   })
 }
@@ -138,7 +139,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
           setDetails((prev) => ({
             ...prev,
             [key]: {
-              state: st.project.refusal || (historyError && !branchHead) ? 'error' : 'loaded',
+              state: (st.project.refusal && st.project.refusal.code !== 'Busy') || (historyError && !branchHead) ? 'error' : 'loaded',
               branch,
               workspace,
               workspacePath,
@@ -264,7 +265,8 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
           </Empty>
         ) : (
           <>
-            <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2.5">
+            <Card size="sm" className="py-0">
+              <CardContent className="flex min-w-0 flex-wrap items-center gap-2.5 p-3">
               <div className="relative min-w-44 flex-1 basis-60">
                 <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -273,7 +275,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); setQuery('') } }}
-                  className="h-8 rounded-lg pl-8 pr-8 text-xs"
+                  className="pl-8 pr-8 text-sm"
                 />
                 {query && (
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Clear search')} onClick={() => setQuery('')} className="absolute top-1/2 right-0.5 size-7 -translate-y-1/2 rounded-md">
@@ -282,7 +284,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
                 )}
               </div>
               <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
-                <SelectTrigger size="sm" aria-label={t('Filter by status')} className="w-auto min-w-36 rounded-lg text-xs">
+                <SelectTrigger size="sm" aria-label={t('Filter by status')} className="w-auto min-w-36 text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -296,7 +298,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
                 </SelectContent>
               </Select>
               <Select value={group} onValueChange={(value) => setGroup(value as Group)}>
-                <SelectTrigger size="sm" aria-label={t('Group')} className="w-auto min-w-32 rounded-lg text-xs">
+                <SelectTrigger size="sm" aria-label={t('Group')} className="w-auto min-w-32 text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -309,7 +311,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
                 </SelectContent>
               </Select>
               <Select value={sort} onValueChange={(value) => setSort(value as Sort)}>
-                <SelectTrigger size="sm" aria-label={t('Sort')} className="w-auto min-w-36 rounded-lg text-xs">
+                <SelectTrigger size="sm" aria-label={t('Sort')} className="w-auto min-w-36 text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -320,7 +322,8 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
                   </SelectGroup>
                 </SelectContent>
               </Select>
-            </div>
+              </CardContent>
+            </Card>
             <p aria-live="polite" className="sr-only">
               {shown.length < all.length ? t('{value1} of {value2} projects', { value1: shown.length, value2: all.length }) : t(all.length === 1 ? '{count} project' : '{count} projects', { count: all.length })}
             </p>
@@ -330,14 +333,8 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
               </Empty>
             ) : (
               groups.map((g) => (
-                <section key={g.key} aria-label={g.head ? undefined : t('Projects')} className="flex min-w-0 flex-col gap-2">
-                  {g.head && (
-                    <h2 className="flex min-w-0 flex-wrap items-center gap-2 px-1 pt-1 text-xs font-medium text-foreground">
-                      {g.head}
-                      <span className="tabular-nums text-muted-foreground">{g.rows.length}</span>
-                    </h2>
-                  )}
-                  <ProjectTable rows={g.rows} now={now} onOpen={onOpenProject} onDeleteProject={onDeleteProject} onOpenSession={onOpenSession} />
+                <section key={g.key} aria-label={g.head ? undefined : t('Projects')} className="flex min-w-0 flex-col">
+                  <ProjectTable rows={g.rows} now={now} onOpen={onOpenProject} onDeleteProject={onDeleteProject} onOpenSession={onOpenSession} heading={g.head || undefined} />
                 </section>
               ))
             )}

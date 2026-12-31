@@ -180,7 +180,7 @@ export function AppSidebar({
               <Collapsible defaultOpen className="group/coll">
                 <div className="flex min-w-0 items-center pr-1">
                   <CollapsibleTrigger asChild>
-                    <Button type="button" variant="ghost" size="sm" className="h-8 min-w-0 flex-1 justify-start gap-1 px-2 text-xs font-medium text-muted-foreground hover:text-foreground">
+                    <Button type="button" variant="ghost" size="sm" className="h-8 min-w-0 flex-1 justify-start gap-1 px-2 text-sm font-medium text-muted-foreground hover:text-foreground">
                       <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 transition-transform duration-150 group-data-[state=open]/coll:rotate-90" />
                       <span className="truncate">{t('Recent projects')}</span>
                       <span className="ml-auto tabular-nums text-muted-foreground">{projects.data?.length ?? 0}</span>
@@ -188,7 +188,7 @@ export function AppSidebar({
                   </CollapsibleTrigger>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <Button type="button" variant="ghost" size="icon-sm" aria-label={t('New project')} onClick={onNewProject} className="size-7 rounded-md text-muted-foreground hover:text-foreground">
+                      <Button type="button" variant="ghost" size="icon-sm" aria-label={t('New project')} onClick={onNewProject} className="size-7 text-muted-foreground hover:text-foreground">
                         <Plus aria-hidden="true" />
                       </Button>
                     </TooltipTrigger>
@@ -197,9 +197,9 @@ export function AppSidebar({
                 </div>
                 <CollapsibleContent className="pt-1">
                   {projects.error && !projects.data ? (
-                    <div className="mx-1 mb-1 flex flex-wrap items-center gap-2 rounded-lg bg-muted/60 px-2 py-1.5 text-xs text-muted-foreground">
+                    <div className="mx-1 mb-1 flex flex-wrap items-center gap-2 rounded-lg bg-muted/60 px-2 py-1.5 text-sm text-muted-foreground">
                       <span>{t('Projects unavailable')}</span>
-                      <Button type="button" variant="ghost" size="sm" onClick={projects.reload} className="h-6 px-1.5 text-xs text-primary">
+                      <Button type="button" variant="ghost" size="sm" onClick={projects.reload} className="text-primary">
                         <RotateCw data-icon="inline-start" />{t('Retry')}
                       </Button>
                     </div>
@@ -209,7 +209,7 @@ export function AppSidebar({
                       <Skeleton className="h-8 rounded-lg" />
                     </div>
                   ) : recentProjects.length === 0 ? (
-                    <p className="px-2 py-1 text-xs text-muted-foreground">{t('No projects yet')}</p>
+                    <p className="px-2 py-1 text-sm text-muted-foreground">{t('No projects yet')}</p>
                   ) : (
                     <SidebarMenu className="gap-0.5">
                       {recentProjects.map((project) => {
@@ -221,7 +221,7 @@ export function AppSidebar({
                               isActive={selected.kind === 'project' && selected.id === key}
                               onClick={(e) => navigate({ kind: 'project', id: key }, inNewTab(e))}
                               title={projectRef(key).store ? `${project.name} · ${projectRef(key).store}` : project.name}
-                              className="h-8 gap-2 pl-2.5 text-[13px] [&_svg]:size-3.5"
+                              className="h-8 gap-2 pl-2.5 text-sm [&_svg]:size-3.5"
                             >
                               <FolderClosed aria-hidden="true" />
                               <span className="min-w-0 flex-1 truncate">{project.name}</span>

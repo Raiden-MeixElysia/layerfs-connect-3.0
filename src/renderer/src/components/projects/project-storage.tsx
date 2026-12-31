@@ -33,8 +33,8 @@ function Fact({ label, children, mono }: { label: string; children: React.ReactN
   useI18n()
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] font-medium tracking-wide text-faint uppercase">{tr(label)}</dt>
-      <dd className={mono ? 'mt-1 truncate font-mono text-[12px] text-muted-foreground' : 'mt-1 truncate text-sm tabular-nums'}>{children}</dd>
+      <dt className="text-sm font-medium text-muted-foreground">{tr(label)}</dt>
+      <dd className={mono ? 'mt-1 truncate font-mono text-sm text-muted-foreground' : 'mt-1 truncate text-sm tabular-nums'}>{children}</dd>
     </div>
   )
 }
@@ -63,13 +63,13 @@ function Section({
       <header className="mb-4 flex flex-wrap items-start gap-x-3 gap-y-1">
         <span
           aria-hidden="true"
-          className="mt-px flex size-5 shrink-0 items-center justify-center rounded-md bg-muted font-mono text-[10px] font-semibold text-muted-foreground ring-1 ring-foreground/[0.06] ring-inset"
+          className="mt-px flex size-6 shrink-0 items-center justify-center rounded-md bg-muted font-mono text-sm font-semibold text-muted-foreground"
         >
           {n}
         </span>
         <div className="min-w-0 flex-1">
-          <h4 className="text-[13px] font-semibold">{tr(title)}</h4>
-          {note && <p className="mt-0.5 text-xs text-muted-foreground text-pretty">{typeof note === 'string' ? tr(note) : note}</p>}
+          <h4 className="text-sm font-medium">{tr(title)}</h4>
+          {note && <p className="mt-0.5 text-sm text-muted-foreground text-pretty">{typeof note === 'string' ? tr(note) : note}</p>}
         </div>
         {aside}
       </header>
@@ -82,7 +82,7 @@ function Section({
 function Pill({ label, children }: { label: string; children: React.ReactNode }) {
   useI18n()
   return (
-    <span className="flex items-center gap-1.5 rounded-md bg-muted/60 px-2 py-1 text-xs ring-1 ring-foreground/[0.05] ring-inset">
+    <span className="flex items-center gap-1.5 rounded-lg bg-muted/60 px-2 py-1 text-sm">
       <span className="text-faint">{tr(label)}</span>
       <span className="font-mono text-foreground/90 tabular-nums">{children}</span>
     </span>
@@ -103,29 +103,29 @@ function StoreStatsBody({ s, t }: { s: ProjectState; t: StoreStats }) {
       {/* the headline: what the history costs on disk */}
       <div className="reveal flex items-center gap-6 px-6 pt-6 pb-5" style={i(1)}>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-medium tracking-wide text-faint uppercase">{tr("On disk")}</p>
+          <p className="text-sm font-medium text-muted-foreground">{tr("On disk")}</p>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-2">
             <CountBytes value={onDisk} className="text-brand text-[40px] leading-none font-semibold tracking-[-0.03em]" />
-            <p className="text-[15px] text-muted-foreground">{tr("for ")}<CountBytes value={t.logical} className="font-semibold text-foreground" />{' '}{tr("of history")}</p>
+            <p className="text-base text-muted-foreground">{tr("for ")}<CountBytes value={t.logical} className="font-semibold text-foreground" />{' '}{tr("of history")}</p>
             {smaller >= 1.1 && (
-              <span className="self-center rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success ring-1 ring-success/25 ring-inset tabular-nums">
+              <span className="self-center rounded-full bg-success/10 px-2.5 py-0.5 text-sm font-medium text-success tabular-nums">
                 {times(smaller)} {tr("smaller")}</span>
             )}
             {landed && (
               <span
                 key={landed.id}
-                className="live-glow flex max-w-80 items-center gap-1.5 self-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs text-accent-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
+                className="flex max-w-80 items-center gap-1.5 self-center rounded-full bg-primary/10 px-2.5 py-0.5 text-sm text-accent-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
               >
                 <span className="font-mono font-medium">+{bytes(landed.stored)}</span>
                 <span className="truncate">{landed.message || tr('New commit')}</span>
               </span>
             )}
           </div>
-          <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+          <p className="mt-2 text-sm text-muted-foreground tabular-nums">
             <CountUp value={s.commits} /> {tr(s.commits === 1 ? "Commit" : "Commits")} · <CountUp value={s.branches.length} /> {tr(s.branches.length === 1 ? "Branch" : "Branches")} · {plural(s.layers.length, 'Layer')}
           </p>
           {t.partial && (
-            <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground text-pretty">
+            <p className="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground text-pretty">
               <Info aria-hidden="true" className="mt-px size-3.5 shrink-0" />
               {tr("History, unique and compressed bytes are summed over the {n} Commits read on open Branches. Init, main’s Layers and older history are not counted: this LayerFS reports no Store totals.", { n: t.commits.length })}
             </p>
@@ -179,7 +179,7 @@ function StoreStatsBody({ s, t }: { s: ProjectState; t: StoreStats }) {
               <CommitKinds commits={t.commits} />
             </>
           ) : (
-            <p className="flex h-[156px] items-center justify-center rounded-lg border border-dashed text-xs text-faint">{tr("The first Commit’s bar shows here")}</p>
+            <p className="flex h-[156px] items-center justify-center rounded-xl border border-dashed text-sm text-muted-foreground">{tr("The first Commit’s bar shows here")}</p>
           )}
         </Section>
       </div>
@@ -202,12 +202,12 @@ function StoreCard({ s, store }: { s: ProjectState; store: StoreFacts }) {
               {store.name ? <>{tr("{family} Store", { family })} <span className="font-mono">{store.name}</span></> : tr("Project Store")}
             </h3>
             {!postgresql && store.name && (
-              <span className="max-w-full truncate rounded-full bg-foreground/[0.05] px-2 py-0.5 font-mono text-[11px] text-muted-foreground ring-1 ring-foreground/[0.05] ring-inset">
+              <span className="max-w-full truncate rounded-full bg-foreground/[0.05] px-2.5 py-0.5 font-mono text-sm text-muted-foreground">
                 {tr("on {machine}", { machine: store.machine ?? '?' })}
               </span>
             )}
           </div>
-          <p className="mt-1 text-xs text-muted-foreground font-medium text-pretty">
+          <p className="mt-1 text-sm text-muted-foreground font-medium text-pretty">
             {postgresql
               ? tr("Every Commit, Branch and Layer of {project} lives in the PostgreSQL Store {store}; each Commit goes straight there.", { project: s.project.name, store: store.name })
               : store.name
@@ -215,7 +215,7 @@ function StoreCard({ s, store }: { s: ProjectState; store: StoreFacts }) {
                 : tr("Copy-on-Write project history and storage usage")}
           </p>
           {store.shared && (
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               {store.others.length > 0
                 ? tr(store.others.length === 1 ? "Shared with 1 other project: a push, pull or backup carries it too." : "Shared with {count} other projects: a push, pull or backup carries them too.", { count: store.others.length })
                 : tr("Shared with other projects: a push, pull or backup carries them too.")}
@@ -295,21 +295,21 @@ function NewSandbox({ project, state, taken, onMade }: { project: string; state:
       setBusy(false)
     }
   }
-  if (!open) return <Button size="sm" variant="outline" className="h-7 rounded-xl px-2.5 text-xs" onClick={() => { setName(suggest()); setImage(''); setError(null); setOpen(true) }}><Plus className="size-3.5" />{t('New Sandbox')}</Button>
+  if (!open) return <Button size="sm" variant="outline" className="h-7 px-2.5 text-sm" onClick={() => { setName(suggest()); setImage(''); setError(null); setOpen(true) }}><Plus className="size-3.5" />{t('New Sandbox')}</Button>
   return <form className="flex w-full flex-wrap items-end gap-2 border-t border-border/70 px-5 py-3" onSubmit={(e) => { e.preventDefault(); void make() }}>
-    <label className="flex min-w-40 flex-1 flex-col gap-1 text-[11px] text-muted-foreground">{t('Name')}
-      <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8 rounded-xl font-mono text-xs" autoFocus spellCheck={false} /></label>
-    <label className="flex min-w-48 flex-1 flex-col gap-1 text-[11px] text-muted-foreground">{t('Image')}
-      <Input value={image} onChange={(e) => setImage(e.target.value)} placeholder={t('the machine’s image')} className="h-8 rounded-xl font-mono text-xs" spellCheck={false} /></label>
-    <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">{t('Machine')}
+    <label className="flex min-w-40 flex-1 flex-col gap-1 text-sm text-muted-foreground">{t('Name')}
+      <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8 font-mono text-sm" autoFocus spellCheck={false} /></label>
+    <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm text-muted-foreground">{t('Image')}
+      <Input value={image} onChange={(e) => setImage(e.target.value)} placeholder={t('the machine’s image')} className="h-8 font-mono text-sm" spellCheck={false} /></label>
+    <label className="flex flex-col gap-1 text-sm text-muted-foreground">{t('Machine')}
       {postgresql ? (
-        <select value={machine} onChange={(e) => setMachine(e.target.value)} className="h-8 rounded-xl border bg-background px-2 text-xs">
+        <select value={machine} onChange={(e) => setMachine(e.target.value)} className="h-8 rounded-lg border bg-background px-2 text-sm">
           {(machines.length ? machines : [{ name: 'native', platform: 'native', state: null, supports: null }]).map((m) => {
             const why = machines.length ? pgReason(m) : null
             return <option key={m.name} value={m.name} disabled={!!why} title={why ?? undefined}>{why ? `${m.name} — ${why}` : m.name}</option>
           })}
         </select>
-      ) : <span className="flex h-8 items-center rounded-xl bg-muted/40 px-2.5 font-mono text-xs" title={t('A sqlite project’s Sandboxes run on its Store’s machine')}>{p.machine ?? '?'}</span>}
+      ) : <span className="flex h-8 items-center rounded-lg bg-muted/40 px-2.5 font-mono text-sm" title={t('A sqlite project’s Sandboxes run on its Store’s machine')}>{p.machine ?? '?'}</span>}
     </label>
     <Button type="submit" size="sm" className="h-8 rounded-xl" disabled={busy || !name.trim() || (postgresql && !!chosen && !!pgReason(chosen))}>{busy && <LoaderCircle className="size-3.5 animate-spin" />}{t('Create')}</Button>
     <Button type="button" size="sm" variant="ghost" className="h-8 rounded-xl" onClick={() => setOpen(false)} disabled={busy}>{t('Cancel')}</Button>
@@ -326,7 +326,7 @@ function SandboxesCard({ sandboxes, branches, reading, unavailable, onBrowseFile
     <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
       <h3 className="text-sm font-semibold">{t('Sandboxes')}</h3>
       <span className="flex items-center gap-3">
-        {open.length > 0 && <p className="text-xs text-muted-foreground tabular-nums">
+        {open.length > 0 && <p className="text-sm text-muted-foreground tabular-nums">
           {mountsKnown ? t('{sandboxes} recorded · {workspaces} mounted', { sandboxes: open.length, workspaces: mounted }) : t('{count} recorded Sandboxes', { count: open.length })}
         </p>}
         {create}
@@ -341,8 +341,8 @@ export function ProjectSandboxesContent({ project, state, tick, onBrowseFiles }:
   const { t } = useI18n()
   const q = useProjectSandboxes(project, 5000, tick)
   return <div className="flex flex-col gap-3">
-    {q.error && <Alert variant="destructive" className="flex flex-row items-center gap-3 rounded-xl px-4 py-3 font-sans text-xs">
-      <AlertDescription className="min-w-0 flex-1 break-words font-sans text-xs text-destructive">{q.error.message}</AlertDescription>
+    {q.error && <Alert variant="destructive" className="flex flex-row items-center gap-3 rounded-xl px-4 py-3 font-sans text-sm">
+      <AlertDescription className="min-w-0 flex-1 break-words font-sans text-sm text-destructive">{q.error.message}</AlertDescription>
       <Button type="button" size="xs" variant="outline" onClick={q.reload} disabled={q.loading} className="shrink-0 rounded-lg">{t('Retry')}</Button>
     </Alert>}
     <SandboxesCard sandboxes={q.data ?? state.sandboxes} branches={state.branches.filter((b) => b.name !== 'main').map((b) => b.name)} reading={q.loading && !q.data} unavailable={!!q.error && !q.data} onBrowseFiles={onBrowseFiles} onChanged={q.reload}

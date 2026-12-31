@@ -19,8 +19,8 @@ function CommandRow({ label, command }: { label: string; command: string }) {
   return (
     <div className="flex min-w-0 items-start gap-1.5">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[11px] text-muted-foreground">{label}</span>
-        <code className="font-mono text-[11px] leading-relaxed break-words text-foreground">{command}</code>
+        <span className="text-sm text-muted-foreground">{label}</span>
+        <code className="font-mono text-sm leading-relaxed break-words text-foreground">{command}</code>
       </div>
       <Button
         type="button"

@@ -459,12 +459,9 @@
   .live-glow {
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--live-c, var(--primary)) 28%, transparent);
   }
-  /* Brand light as text, for hero numbers. */
+  /* Brand accent slots use solid foreground text, never gradient-clipped text. */
   .text-brand {
-    background: var(--brand-gradient);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--foreground);
   }
   .bg-brand {
     background-image: var(--brand-gradient);
@@ -625,4 +622,17 @@ main.vt-page {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+:root [class*="text-xs"],
+:root [class*="text-[8.5px]"],
+:root [class*="text-[10px]"],
+:root [class*="text-[10.5px]"],
+:root [class*="text-[11px]"],
+:root [class*="text-[11.5px]"],
+:root [class*="text-[12px]"],
+:root [class*="text-[13px]"],
+:root [class*="text-[13.5px]"] {
+  font-size: 0.875rem;
+  line-height: 1.45;
 }

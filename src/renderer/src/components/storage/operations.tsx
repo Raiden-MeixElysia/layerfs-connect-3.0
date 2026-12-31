@@ -31,7 +31,7 @@ export function Operations({ jobs, stores }: { jobs: StorageJob[]; stores: Store
   const recorded = stores.filter((s) => s.op && !jobs.some((j) => j.store === s.name && !j.ended))
   if (!jobs.length && !recorded.length) return null
   return (
-    <section aria-label={t('Operations')} className="glass-liquid reveal flex flex-col divide-y divide-foreground/[0.05] rounded-2xl text-xs shadow-xs">
+    <section aria-label={t('Operations')} className="reveal flex flex-col divide-y rounded-2xl bg-card text-sm ring-1 ring-foreground/10">
       {recorded.map((s) => (
         <OpRow key={s.name} store={s} />
       ))}
@@ -54,7 +54,7 @@ function OpRow({ store: s }: { store: StoreRow }) {
         {s.op?.started && <span className="ml-auto text-muted-foreground">{t('started {when}', { when: ago(s.op.started) })}</span>}
       </div>
       {s.state === 'unresolved' && (
-        <UnresolvedCalls entity="store" name={s.name} op={s.op} className="text-xs" />
+        <UnresolvedCalls entity="store" name={s.name} op={s.op} className="text-sm" />
       )}
     </div>
   )
@@ -94,7 +94,7 @@ function JobRow({ job: j }: { job: StorageJob }) {
       {j.error?.note === 'pulled' && (
         <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
           {t('The pull finished: {store} is in the home now.', { store: j.store })}
-          <Button size="sm" variant="outline" className="h-6 rounded-lg px-2 text-[11px]" disabled={again !== null} onClick={() => { setAgain('…'); host.pushStore(j.store, j.target).then(() => setAgain(null), (e: unknown) => setAgain(e instanceof Error ? e.message : String(e))) }}>
+          <Button size="sm" variant="outline" disabled={again !== null} onClick={() => { setAgain('…'); host.pushStore(j.store, j.target).then(() => setAgain(null), (e: unknown) => setAgain(e instanceof Error ? e.message : String(e))) }}>
             <HardDriveUpload className="size-3" /> {t('Push to {machine} again', { machine: j.target })}
           </Button>
           {again && again !== '…' && <span className="text-destructive">{again}</span>}

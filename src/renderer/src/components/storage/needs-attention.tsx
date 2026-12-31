@@ -34,7 +34,7 @@ export function DoctorBadge({ read, open, onToggle }: { read: Loaded<DoctorRepor
       aria-expanded={openable ? open : undefined}
       onClick={onToggle}
       title={read.data ? t('layerfs doctor · checked {when}', { when: ago(read.data.at) }) : 'layerfs doctor'}
-      className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs whitespace-nowrap transition-colors', openable ? 'hover:bg-foreground/[0.05]' : 'cursor-default', errors || read.error ? 'text-destructive' : findings.length ? 'text-warning' : 'text-muted-foreground')}
+      className={cn('inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm whitespace-nowrap transition-colors', openable ? 'hover:bg-muted' : 'cursor-default', errors || read.error ? 'text-destructive' : findings.length ? 'text-warning' : 'text-muted-foreground')}
     >
       {!read.data && !read.error ? <LoaderCircle className="size-3.5 animate-spin" /> : findings.length === 0 && !read.error ? <CircleCheck className="size-3.5 text-success" /> : <Stethoscope className="size-3.5" />}
       {words}
@@ -49,17 +49,17 @@ export function DoctorFindings({ read }: { read: Loaded<DoctorReport> }) {
   const report = read.data
   const findings = report?.findings ?? []
   const errors = findings.filter((f) => f.severity === 'error').length
-  if (read.error) return <Refusal error={read.error} className="px-1 text-xs text-warning" />
+  if (read.error) return <Refusal error={read.error} className="px-1 text-warning" />
   if (!report || findings.length === 0) return null
   return (
     <Card index={0} className="overflow-hidden" aria-label={t('Needs attention')}>
-      <p className="border-b px-4 py-2 text-xs text-muted-foreground">
+      <p className="border-b px-4 py-2.5 text-sm font-medium text-foreground">
         {t('Needs attention')} <span className="font-mono">(layerfs doctor)</span> · {t('{count} findings ({errors} refusing calls) · checked {when}', { count: findings.length, errors, when: ago(report.at) })}
       </p>
       <ul>
         {findings.map((f, i) => (
           <li key={`${f.entity?.kind}:${f.entity?.name}:${i}`} className={cn('flex min-w-0 flex-col gap-1 px-4 py-2.5', i > 0 && 'border-t')}>
-            <span className="flex min-w-0 flex-wrap items-center gap-2 text-[13px]">
+            <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
               <Chip tone={f.severity === 'error' ? 'danger' : 'warning'}>{t(f.severity === 'error' ? 'error' : 'warning')}</Chip>
               {f.entity && (
                 <span>
@@ -67,11 +67,11 @@ export function DoctorFindings({ read }: { read: Loaded<DoctorReport> }) {
                 </span>
               )}
             </span>
-            <span className="text-xs break-words">{f.message}</span>
+            <span className="text-sm break-words">{f.message}</span>
             {f.fix && (
-              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 font-sans text-xs text-muted-foreground">
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 font-sans text-sm text-muted-foreground">
                 <span className="shrink-0">{t('Fix command:')}</span>
-                <code className="min-w-0 font-mono text-[11.5px] break-words text-foreground">{f.fix}</code>
+                <code className="min-w-0 font-mono text-sm break-words text-foreground">{f.fix}</code>
               </span>
             )}
           </li>

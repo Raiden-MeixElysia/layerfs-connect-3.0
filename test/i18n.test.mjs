@@ -102,6 +102,16 @@ test('core attribution kinds, Trajectory and identity labels translate unambiguo
   assert.equal(i18n.translate('zh-CN', 'Legacy dsh-layerfs record'), '旧版 dsh-layerfs 记录')
 })
 
+test('Chinese change-kind labels and interpolated CJK spacing stay natural', () => {
+  assert.equal(i18n.translate('zh-CN', 'Modified'), '已修改')
+  assert.equal(i18n.translate('en', 'Modified'), 'Modified')
+  assert.equal(i18n.translate('zh-CN', '{what} unavailable', { what: '此文件夹' }), '此文件夹暂不可用')
+  assert.equal(i18n.translate('zh-CN', '{what} unavailable', { what: 'LayerFS 运行时' }), 'LayerFS 运行时暂不可用')
+  assert.equal(i18n.translate('zh-CN', 'LayerFS or the host refused access to {what}. Check your permissions or credentials before trying again.', { what: '此文件夹' }), 'LayerFS 或 Host 拒绝访问此文件夹。重试前请检查权限或凭据。')
+  assert.equal(i18n.translate('zh-CN', 'Could not read {what}', { what: '此文件夹' }), '无法读取此文件夹')
+  assert.equal(i18n.translate('en', 'Could not read {what}', { what: 'this folder' }), 'Could not read this folder')
+})
+
 test('connect3Zh placeholders match their source keys and substitute cleanly', () => {
   for (const [key, value] of Object.entries(connect3Zh)) {
     const expected = (key.match(/\{\w+\}/g) ?? []).sort()

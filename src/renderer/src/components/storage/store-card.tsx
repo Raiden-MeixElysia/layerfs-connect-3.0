@@ -75,8 +75,8 @@ export function movesOf(s: StoreRow, machine: Machine | undefined, on: StoreActi
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="pt-px text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 flex-col gap-1 text-xs">{children}</dd>
+      <dt className="pt-px text-sm text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 flex-col gap-1 text-sm">{children}</dd>
     </>
   )
 }
@@ -136,14 +136,14 @@ export function StoreCard({ store: s, index, machine, job, sandboxes, on, onOpen
       <header className="flex min-w-0 items-start gap-3">
         <StoreIcon family={s.kind} size="sm" />
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-sans text-sm font-medium tracking-tight" title={s.name}>
+          <h3 className="truncate font-sans text-base font-medium tracking-tight" title={s.name}>
             {onOpen ? (
               <button type="button" onClick={(e) => onOpen(e.metaKey || e.ctrlKey)} onAuxClick={(e) => e.button === 1 && onOpen(true)} title={t('Open {name}', { name: s.name })} className="rounded-md text-left font-sans outline-none after:absolute after:inset-0 after:rounded-xl after:content-[''] group-hover/card:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
                 {s.name}
               </button>
             ) : s.name}
           </h3>
-          <div className="relative z-10 mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="relative z-10 mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
             <StateChip entity="store" state={s.state} op={s.op} className="shrink" />
             <StoreStateBadges store={s} machine={machine} job={job} />
           </div>
@@ -153,7 +153,7 @@ export function StoreCard({ store: s, index, machine, job, sandboxes, on, onOpen
         </span>
       </header>
 
-      <dl className="relative z-10 grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1.5">
+      <dl className="relative z-10 grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-x-2.5 gap-y-2">
         <Fact label={t('Location')}>
           <Location store={s} machine={machine} />
         </Fact>
@@ -164,7 +164,7 @@ export function StoreCard({ store: s, index, machine, job, sandboxes, on, onOpen
         ) : s.size ? (
           <Fact label={t('Size')}>
             <span className="font-medium tabular-nums">{bytes(s.size.bytes)}</span>
-            <span className="text-[11px] text-muted-foreground tabular-nums">{t('{file} file · {wal} WAL', { file: bytes(s.size.file), wal: bytes(s.size.wal) })}</span>
+            <span className="text-sm text-muted-foreground tabular-nums">{t('{file} file · {wal} WAL', { file: bytes(s.size.file), wal: bytes(s.size.wal) })}</span>
           </Fact>
         ) : (
           <Fact label={t('Size')}><span className="text-muted-foreground">{t('size unknown')}</span></Fact>
@@ -172,7 +172,7 @@ export function StoreCard({ store: s, index, machine, job, sandboxes, on, onOpen
       </dl>
 
       {s.projects.length === 0 ? (
-        <div className="relative z-10 flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
+        <div className="relative z-10 flex items-center justify-between gap-2 text-sm text-muted-foreground">
           <span>{t('No projects yet')}</span>
           {!pg && (
             <Button size="xs" variant="ghost" className="rounded-lg" onClick={on.addProject} disabled={!canAdd}>
@@ -187,12 +187,12 @@ export function StoreCard({ store: s, index, machine, job, sandboxes, on, onOpen
             const boxes = sandboxes?.get(key) ?? []
             return (
               <li key={p} className="group/project flex min-w-0 items-center rounded-lg hover:bg-foreground/[0.04]">
-                <button type="button" onClick={() => onOpenProject?.(key)} disabled={!onOpenProject} title={t('Open project')} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[13px] outline-none group-hover/project:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+                <button type="button" onClick={() => onOpenProject?.(key)} disabled={!onOpenProject} title={t('Open project')} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm outline-none group-hover/project:text-primary focus-visible:ring-2 focus-visible:ring-ring">
                   <Folder aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate">{p}</span>
                 </button>
                 {boxes.length > 0 && (
-                  <span title={sandboxWords(boxes)} className="mr-1.5 max-w-[45%] shrink-0 truncate text-[11px] text-muted-foreground">
+                  <span title={sandboxWords(boxes)} className="mr-1.5 max-w-[45%] shrink-0 truncate text-sm text-muted-foreground">
                     {t('runs on {machines}', { machines: runsOn(boxes).map((r) => r.machine).join(', ') })}
                   </span>
                 )}
@@ -201,7 +201,7 @@ export function StoreCard({ store: s, index, machine, job, sandboxes, on, onOpen
           })}
           {more > 0 && (
             <li>
-              <button type="button" onClick={() => setAll(!all)} className="rounded-lg px-1.5 py-1 text-xs text-muted-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" onClick={() => setAll(!all)} className="rounded-lg px-1.5 py-1 text-sm text-muted-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
                 {all ? t('Show fewer') : t('{n} more', { n: more })}
               </button>
             </li>
@@ -217,7 +217,7 @@ export function StoreCard({ store: s, index, machine, job, sandboxes, on, onOpen
         ) : (
           <>
             {s.down ? (
-              <p className="line-clamp-2 font-sans text-xs leading-relaxed break-words text-destructive" title={s.down}>{s.down}</p>
+              <p className="line-clamp-2 font-sans text-sm leading-relaxed break-words text-destructive" title={s.down}>{s.down}</p>
             ) : s.state === 'unresolved' ? (
               <UnresolvedCalls entity="store" name={s.name} op={s.op} />
             ) : null}
@@ -243,7 +243,7 @@ function Location({ store: s, machine }: { store: StoreRow; machine: Machine | u
     return s.postgresql?.target ? (
       <span className="inline-flex min-w-0 items-center gap-1.5" title={t('Its database: {target}', { target: s.postgresql.target })}>
         <Database aria-hidden="true" className="size-3 shrink-0 text-(--icon-accent)" />
-        <span className="truncate font-mono text-[11.5px]">{s.postgresql.target}</span>
+        <span className="truncate font-mono text-sm">{s.postgresql.target}</span>
       </span>
     ) : (
       <span className="text-muted-foreground">{t('PostgreSQL · its database')}</span>
@@ -257,11 +257,11 @@ function Location({ store: s, machine }: { store: StoreRow; machine: Machine | u
     )
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-      <span className="inline-flex min-w-0 items-center gap-1 font-mono text-xs">
+      <span className="inline-flex min-w-0 items-center gap-1 font-mono text-sm">
         <HardDrive aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
         <span className="truncate">{s.machine ?? '?'}</span>
       </span>
-      {machine?.platform && <span className="text-[11px] text-muted-foreground">{machine.platform}</span>}
+      {machine?.platform && <span className="text-sm text-muted-foreground">{machine.platform}</span>}
       <StateChip entity="machine" state={machine?.state ?? 'missing'} />
     </span>
   )
@@ -274,20 +274,20 @@ function PgState({ store: s }: { store: StoreRow }) {
     return (
       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
         <Chip tone="success">{t('Connected')}</Chip>
-        <span className="truncate text-[11px] tabular-nums text-muted-foreground">{[server.version && `PostgreSQL ${server.version}`, server.latencyMs != null && `${Math.round(server.latencyMs)} ms`].filter(Boolean).join(' · ')}</span>
+        <span className="truncate text-sm tabular-nums text-muted-foreground">{[server.version && `PostgreSQL ${server.version}`, server.latencyMs != null && `${Math.round(server.latencyMs)} ms`].filter(Boolean).join(' · ')}</span>
       </span>
     )
   if (server?.reachable === false || server?.error)
     return (
       <span className="flex min-w-0 flex-col gap-1">
         <Chip tone="danger" className="self-start">{t('Not reachable')}</Chip>
-        {server.error && <span className="line-clamp-2 font-sans text-[11px] leading-relaxed break-words text-destructive" title={server.error}>{server.error}</span>}
+        {server.error && <span className="line-clamp-2 font-sans text-sm leading-relaxed break-words text-destructive" title={server.error}>{server.error}</span>}
       </span>
     )
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <Chip tone="neutral" dashed>{t('Unknown')}</Chip>
-      <span className="truncate text-[11px] text-muted-foreground">{t('usable from every machine')}</span>
+      <span className="truncate text-sm text-muted-foreground">{t('usable from every machine')}</span>
     </span>
   )
 }

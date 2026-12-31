@@ -46,9 +46,9 @@ export function Mark({ icon, className }: { icon: BrandMark; className?: string 
 }
 
 const TILE = {
-  sm: 'size-7 rounded-lg [&_svg]:size-3.5 text-[10px]',
-  md: 'size-9.5 rounded-xl [&_svg]:size-[18px] text-[11px]',
-  lg: 'size-12 rounded-2xl [&_svg]:size-[24px] text-[13px]',
+  sm: 'size-7 rounded-lg [&_svg]:size-3.5 text-sm',
+  md: 'size-9.5 rounded-xl [&_svg]:size-[18px] text-sm',
+  lg: 'size-12 rounded-2xl [&_svg]:size-[24px] text-sm',
 }
 
 /** A quiet square that holds one glyph, so every source lines up: a small lit layer. */

@@ -59,7 +59,7 @@ export function errorCodeOf(error: Error): string | null {
 export function Loading({ label, className }: { label: string; className?: string }) {
   useI18n()
   return (
-    <div role="status" aria-live="polite" className={cn('flex items-center justify-center gap-2 py-8 font-sans text-xs text-muted-foreground', className)}>
+    <div role="status" aria-live="polite" className={cn('flex items-center justify-center gap-2 py-8 font-sans text-sm text-muted-foreground', className)}>
       <Spinner aria-hidden="true" className="size-3.5 motion-reduce:animate-none" />
       <span>{label}</span>
     </div>
@@ -76,12 +76,14 @@ interface LoadErrorProps {
   uncertain?: boolean
   /** Overrides the default read-failure title (for failed mutations). */
   title?: string
+  /** Mutation failures omit read-oriented Affected / retry-this-read guidance. */
+  mutation?: boolean
   /** Hides the built-in retry button when the surrounding dialog owns retry. */
   hideRetry?: boolean
 }
 
-export function LoadError({ error, what, onRetry, className, uncertain = false, title, hideRetry = false }: LoadErrorProps) {
-  useI18n()
+export function LoadError({ error, what, onRetry, className, uncertain = false, title, mutation = false, hideRetry = false }: LoadErrorProps) {
+  const { locale } = useI18n()
   const kind = errorKind(error)
   const code = errorCodeOf(error)
   const statusText = error instanceof HostError && error.status > 0 ? String(error.status) : null
@@ -95,7 +97,9 @@ export function LoadError({ error, what, onRetry, className, uncertain = false, 
   )
   const detail =
     kind === 'offline'
-      ? t('Connect cannot reach its host process, so {what} cannot be read right now. Reconnect or restart the host; your saved state stays on disk.', { what })
+      ? mutation
+        ? t('Connect cannot reach its host process, so this change could not be confirmed. Reconnect or restart the host before trying again.')
+        : t('Connect cannot reach its host process, so {what} cannot be read right now. Reconnect or restart the host; your saved state stays on disk.', { what })
       : kind === 'permission-denied'
         ? t('LayerFS or the host refused access to {what}. Check your permissions or credentials before trying again.', { what })
         : kind === 'unavailable'
@@ -108,26 +112,28 @@ export function LoadError({ error, what, onRetry, className, uncertain = false, 
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Icon aria-hidden="true" className={cn('size-4 shrink-0', kind === 'error' || kind === 'permission-denied' ? 'text-destructive' : 'text-warning')} />
-        <AlertTitle className="text-sm font-medium text-foreground">{heading}</AlertTitle>
+        <AlertTitle className="min-w-0 break-words text-sm font-medium text-foreground">{heading}</AlertTitle>
         {code && (
-          <Badge variant="outline" className="font-sans text-[11px] font-normal" title={t('Original error code')}>
+          <Badge variant="outline" className="font-sans font-normal" title={t('Original error code')}>
             {code}{statusText ? ` · ${statusText}` : ''}
           </Badge>
         )}
       </div>
-      <AlertDescription className="flex w-full flex-col gap-2 font-sans text-xs leading-relaxed text-muted-foreground">
+      <AlertDescription className="flex w-full flex-col gap-2 font-sans text-sm leading-relaxed text-muted-foreground">
         <span className="break-words">{detail}</span>
         {error.message && error.message !== detail && <span className="break-words text-foreground/90">{error.message}</span>}
-        <span>
-          {t('Affected: {what}.', { what })}{' '}
-          {kind === 'offline'
-            ? t('Reconnect or retry once the host is back.')
-            : kind === 'permission-denied'
-              ? t('Needs user action (permissions or sign-in).')
-              : kind === 'unavailable'
-                ? t('You can retry after configuring the LayerFS runtime.')
-                : onRetry ? t('You can retry this read.') : t('Check the current state before trying again.')}
-        </span>
+        {!mutation && (
+          <span>
+            {t('Affected: {what}.', { what })}{locale === 'en' ? ' ' : ''}
+            {kind === 'offline'
+              ? t('Reconnect or retry once the host is back.')
+              : kind === 'permission-denied'
+                ? t('Needs user action (permissions or sign-in).')
+                : kind === 'unavailable'
+                  ? t('You can retry after configuring the LayerFS runtime.')
+                  : onRetry ? t('You can retry this read.') : t('Check the current state before trying again.')}
+          </span>
+        )}
         {unknownOutcome && (
           <span className="flex items-start gap-1.5 rounded-lg bg-warning/10 px-2.5 py-2 text-warning">
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
@@ -158,13 +164,13 @@ export function Empty({ icon, title, children, action, className }: EmptyProps) 
   useI18n()
   const Icon = icon
   return (
-    <ShadcnEmpty className={cn('rounded-xl border bg-card/60 px-6 py-10 font-sans', className)}>
+    <ShadcnEmpty className={cn('rounded-2xl bg-card px-6 py-10 font-sans ring-1 ring-foreground/10', className)}>
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <Icon aria-hidden="true" />
         </EmptyMedia>
         <EmptyTitle className="text-sm font-medium text-foreground">{title}</EmptyTitle>
-        {children && <EmptyDescription className="max-w-md text-xs leading-relaxed text-muted-foreground">{children}</EmptyDescription>}
+        {children && <EmptyDescription className="max-w-md text-sm leading-relaxed text-muted-foreground">{children}</EmptyDescription>}
       </EmptyHeader>
       {action && <EmptyContent>{action}</EmptyContent>}
     </ShadcnEmpty>
@@ -182,9 +188,9 @@ export function AsyncBanner({ kind, detail, action, className }: { kind: AsyncBa
         : kind === 'reconnecting' ? t('Reconnecting to the Connect host — live updates resume automatically.')
           : t('Unknown result — the outcome of an operation could not be confirmed. Inspect current state before acting again.')
   return (
-    <Alert role="status" className={cn('flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 font-sans text-xs', kind === 'unknown' || kind === 'stale' ? 'border-warning/30 bg-warning/[0.06]' : 'bg-card', className)}>
+    <Alert role="status" className={cn('flex flex-wrap items-center gap-2 rounded-xl px-3.5 py-2.5 font-sans text-sm', kind === 'unknown' || kind === 'stale' ? 'border-warning/30 bg-warning/[0.06]' : 'bg-card', className)}>
       <AlertTitle className="sr-only">{t('Connection and data status')}</AlertTitle>
-      <AlertDescription className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground">
+      <AlertDescription className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground">
         <span className="flex items-center gap-1.5">
           {kind === 'reconnecting' ? <Spinner aria-hidden="true" className="size-3.5" /> : <TriangleAlert aria-hidden="true" className="size-3.5 text-warning" />}
           <span>{label}</span>

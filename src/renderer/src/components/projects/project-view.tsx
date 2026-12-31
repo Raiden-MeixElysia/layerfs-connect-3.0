@@ -95,7 +95,7 @@ export function ProjectView({
   const [ownTab, setTab] = useState<ProjectTab>(() => askedTab(initialTab) ?? (initialCommit ? 'history' : 'files'))
   const [branch, setBranch] = useState<string>(initialBranch ?? 'main')
   const [historyFocus, setHistoryFocus] = useState<{ kind: 'commit' | 'layer'; id: string } | undefined>(() =>
-    initialCommit ? { kind: 'commit', id: initialCommit } : undefined)
+    initialCommit ? { kind: initialCommit.startsWith('32') ? 'layer' : 'commit', id: initialCommit } : undefined)
   const [historyView, setHistoryView] = useState<HistoryView>(initialTab === 'map' ? 'map' : 'lineage')
   const urlCommitRef = useRef<string | undefined>(initialCommit)
   const lastViewedCommitRef = useRef<string | undefined>(initialCommit)
@@ -117,7 +117,7 @@ export function ProjectView({
     urlCommitRef.current = initialCommit
     lastViewedCommitRef.current = initialCommit
     if (initialCommit) {
-      setHistoryFocus({ kind: 'commit', id: initialCommit })
+      setHistoryFocus({ kind: initialCommit.startsWith('32') ? 'layer' : 'commit', id: initialCommit })
       setTab('history')
     } else {
       setHistoryFocus(undefined)
@@ -168,7 +168,7 @@ export function ProjectView({
     const nextTab = askedTab(next) ?? 'files'
     const commit = nextTab === 'history' ? lastViewedCommitRef.current : undefined
     urlCommitRef.current = commit
-    if (nextTab === 'history') setHistoryFocus(commit ? { kind: 'commit', id: commit } : undefined)
+    if (nextTab === 'history') setHistoryFocus(commit ? { kind: commit.startsWith('32') ? 'layer' : 'commit', id: commit } : undefined)
     setTab(nextTab)
     onLocationChange?.({ tab: nextTab, branch, commit })
   }
@@ -184,12 +184,12 @@ export function ProjectView({
     setBranch(targetBranch)
     urlCommitRef.current = commitId
     lastViewedCommitRef.current = commitId
-    setHistoryFocus({ kind: 'commit', id: commitId })
+    setHistoryFocus({ kind: commitId.startsWith('32') ? 'layer' : 'commit', id: commitId })
     setHistoryView('lineage')
     setTab('history')
     onLocationChange?.({ tab: 'history', branch: targetBranch, commit: commitId })
   }
-  const startStoreMachine = (machine: string) => host.startMachine(machine).then(refresh, refresh)
+  const startStoreMachine = (machine: string) => host.startMachine(machine).then(refresh, (err) => { refresh(); throw err })
 
   const filesView = s ? (
     s.project.storeState === 'down' ? (
@@ -229,7 +229,7 @@ export function ProjectView({
       onItemChange={(item) => {
         urlCommitRef.current = item?.id
         lastViewedCommitRef.current = item?.id
-        onLocationChange?.({ tab: 'history', branch, commit: item?.id })
+        onLocationChange?.({ tab: 'history', commit: item?.id })
       }}
       initialView={historyView}
       initialItem={historyFocus}
@@ -242,13 +242,13 @@ export function ProjectView({
   )
 
   const contextFacts = (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 font-sans text-xs text-muted-foreground">
-      <code className="max-w-52 truncate font-mono text-xs text-muted-foreground" title={project}>{project}</code>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1.5 font-sans text-sm text-muted-foreground">
+      <code className="max-w-56 truncate font-mono text-sm text-muted-foreground" title={project}>{project}</code>
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <GitBranch aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="sr-only">{t('Current Branch')}</span>
         <Select value={branch} onValueChange={changeBranch}>
-          <SelectTrigger size="sm" aria-label={t('Current Branch')} title={branchHead ?? branch} className="h-7 w-auto max-w-48 rounded-lg font-mono text-xs">
+          <SelectTrigger size="sm" aria-label={t('Current Branch')} title={branchHead ?? branch} className="w-auto max-w-48 font-mono text-sm">
             <SelectValue>{branch}</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -258,8 +258,8 @@ export function ProjectView({
                 const info = s?.branches.find((b) => b.name === name)
                 return (
                   <SelectItem key={name} value={name}>
-                    <span className="font-mono text-xs">{name}</span>
-                    {info?.head && <span className="font-mono text-[11px] text-muted-foreground">{shortId(info.head)}</span>}
+                    <span className="font-mono text-sm">{name}</span>
+                    {info?.head && <span className="font-mono text-sm text-muted-foreground">{shortId(info.head)}</span>}
                   </SelectItem>
                 )
               })}
@@ -274,7 +274,7 @@ export function ProjectView({
           <button
             type="button"
             onClick={() => select('workspaces')}
-            className="max-w-36 truncate rounded font-mono text-xs text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            className="max-w-36 truncate rounded font-mono text-sm text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             {workspaceLabel}
           </button>
@@ -285,7 +285,7 @@ export function ProjectView({
       <span className="inline-flex min-w-0 items-center gap-1">
         <Cpu aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="shrink-0">{t('Machine')}:</span>
-        <span className="max-w-32 truncate font-mono text-xs text-foreground" title={machineName ?? undefined}>{machineName ?? '—'}</span>
+        <span className="max-w-32 truncate font-mono text-sm text-foreground" title={machineName ?? undefined}>{machineName ?? '—'}</span>
       </span>
       <span className="inline-flex min-w-0 max-w-72 items-center gap-1" title={recentCommit ? `${recentCommit.id}${recentCommit.message ? ` · ${recentCommit.message}` : ''}` : undefined}>
         <span className="shrink-0">{t('Recent commit')}:</span>
@@ -294,12 +294,11 @@ export function ProjectView({
             <button
               type="button"
               onClick={() => openCommit(branch, recentCommit.id)}
-              className="shrink-0 rounded font-mono text-xs text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              className="shrink-0 rounded font-mono text-sm text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             >
               {shortId(recentCommit.id)}
             </button>
-            {recentCommit.message && <span className="min-w-0 truncate text-muted-foreground">{recentCommit.message}</span>}
-            {recentCommit.at !== null && <span className="shrink-0 text-[11px] text-muted-foreground" title={new Date(recentCommit.at).toLocaleString()}>{ago(recentCommit.at)}</span>}
+            {recentCommit.at !== null && <span className="shrink-0 text-sm text-muted-foreground" title={new Date(recentCommit.at).toLocaleString()}>{ago(recentCommit.at)}</span>}
           </>
         ) : (
           <span className="text-muted-foreground">{recentQ.error ? t('Unknown') : t('No Commits yet')}</span>
@@ -307,7 +306,7 @@ export function ProjectView({
       </span>
       {storeName && (
         <button type="button" onClick={() => go.store(storeName)} className="inline-flex min-w-0 items-center gap-1 rounded text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-          {t('Store')}: <span className="max-w-28 truncate font-mono text-[11.5px]">{storeName}</span>
+          {t('Store')}: <span className="max-w-28 truncate font-mono text-sm">{storeName}</span>
         </button>
       )}
     </div>
@@ -362,25 +361,25 @@ export function ProjectView({
         tabs={
           <TabsList variant="line" aria-label={t('Project views')} className="h-9 w-full justify-start gap-1 overflow-x-auto rounded-none px-0">
             {PROJECT_TABS.map((item) => (
-              <TabsTrigger key={item.id} value={item.id} className="h-8 flex-none px-3 text-xs font-medium">
+              <TabsTrigger key={item.id} value={item.id} className="h-8 flex-none px-3 text-sm font-medium">
                 {t(item.label)}
               </TabsTrigger>
             ))}
           </TabsList>
         }
       />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full w-full min-w-0 flex-col gap-3 px-6 pt-3 pb-6 @min-[56rem]/workspace:px-8">
+      <div className={cn('min-h-0 flex-1 overflow-y-auto', (tab === 'files' || tab === 'history') && 'flex flex-col')}>
+        <div className={cn('mx-auto flex w-full min-w-0 flex-col gap-4 px-6 pt-3 pb-6 @min-[56rem]/workspace:px-8', tab === 'files' || tab === 'history' ? 'min-h-0 flex-1' : 'min-h-full')}>
           {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
           {s && state.error && <AsyncBanner kind="stale" detail={state.error.message} action={<Button variant="outline" size="sm" onClick={refresh}>{t('Retry')}</Button>} />}
           {s && <StoreBanner state={s} onStart={(machine) => startStoreMachine(machine)} />}
           {!s && state.error && tab !== 'files' && tab !== 'history' && tab !== 'trajectory' && tab !== 'activity' && (
             <LoadError error={state.error} what={label} onRetry={refresh} />
           )}
-          <TabsContent value="files" className={cn('mt-0 flex min-h-[24rem] flex-1 flex-col outline-none')}>
+          <TabsContent value="files" className={cn('mt-0 flex min-h-0 flex-1 flex-col outline-none')}>
             {filesView}
           </TabsContent>
-          <TabsContent value="history" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">
+          <TabsContent value="history" className="mt-0 flex min-h-0 flex-1 flex-col outline-none">
             {historyViewNode}
           </TabsContent>
           <TabsContent value="trajectory" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">

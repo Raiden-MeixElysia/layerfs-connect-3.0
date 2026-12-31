@@ -36,7 +36,8 @@ export const localeTag = () => current === 'en' ? 'en-US' : 'zh-CN'
 /** Only explicitly marked interface strings pass through this dictionary. */
 export function translate(locale: Locale, source: string, values?: TranslationValues): string {
   const template = locale === 'zh-CN' ? chinese[source] ?? source : english[source] ?? source
-  return template.replace(/\{(\w+)\}/g, (match, key: string) => values?.[key] === undefined ? match : String(values[key]))
+  const text = template.replace(/\{(\w+)\}/g, (match, key: string) => values?.[key] === undefined ? match : String(values[key]))
+  return locale === 'zh-CN' ? text.replace(/([\u3400-\u9FFF]) +(?=[\u3400-\u9FFF])/g, '$1') : text
 }
 
 export const t = (source: string, values?: TranslationValues) => translate(current, source, values)

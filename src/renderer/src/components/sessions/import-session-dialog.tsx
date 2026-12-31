@@ -54,7 +54,7 @@ export function ImportSessionDialog({ project, open, onOpenChange, onImported }:
             <FolderInput aria-hidden="true" className="size-4 text-muted-foreground" />
             {t('Import session')}
           </DialogTitle>
-          <DialogDescription className="font-sans text-xs">
+          <DialogDescription className="font-sans text-sm">
             {t('Import a saved session branch from this project’s LayerFS session store to inspect its turns, tool calls and Commit attribution.')}
           </DialogDescription>
         </DialogHeader>
@@ -62,30 +62,30 @@ export function ImportSessionDialog({ project, open, onOpenChange, onImported }:
         <div className="flex max-h-[24rem] min-w-0 flex-col gap-2 overflow-y-auto">
           {importError && (
             <Alert variant="destructive" className="rounded-xl font-sans">
-              <AlertDescription className="font-sans text-xs break-words">{importError.message}</AlertDescription>
+              <AlertDescription className="font-sans text-sm break-words">{importError.message}</AlertDescription>
             </Alert>
           )}
           {query.loading && !query.data ? (
-            <div role="status" className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
+            <div role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
               <Spinner aria-hidden="true" className="motion-reduce:animate-none" />
               <span>{t('Loading…')}</span>
             </div>
           ) : query.error && !query.data ? (
             <LoadError error={query.error} what={t('Sessions')} onRetry={query.reload} />
           ) : items.length === 0 ? (
-            <p className="py-4 text-center font-sans text-xs text-muted-foreground">{t('No saved session branches found in this project')}</p>
+            <p className="py-4 text-center font-sans text-sm text-muted-foreground">{t('No saved session branches found in this project')}</p>
           ) : (
             items.map((item) => {
               const title = item.manifest?.title || item.session_id
               return (
-                <div key={item.session_id} className="flex min-w-0 items-center justify-between gap-3 rounded-xl border px-3 py-2">
+                <div key={item.session_id} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-muted/30 px-3 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-medium text-foreground" title={title}>{title}</p>
-                    <p className="truncate font-mono text-[11px] text-muted-foreground" title={`${item.session_id} · ${item.branch}`}>
+                    <p className="truncate text-sm font-medium text-foreground" title={title}>{title}</p>
+                    <p className="truncate font-mono text-sm text-muted-foreground" title={`${item.session_id} · ${item.branch}`}>
                       {item.session_id} · {item.branch}
                     </p>
                     {!item.valid && item.problem && (
-                      <p className="mt-1 font-sans text-[11px] text-destructive">{item.problem}</p>
+                      <p className="mt-1 font-sans text-sm text-destructive">{item.problem}</p>
                     )}
                   </div>
                   {item.local ? (

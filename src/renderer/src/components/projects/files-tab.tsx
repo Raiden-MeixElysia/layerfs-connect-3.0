@@ -2,12 +2,13 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, CheckCircle2, ChevronRight, FileCode, FileMinus, FilePen, FilePlus, FileQuestion, FileText, Folder, FolderOpen, GitCompareArrows, HelpCircle, Link2, RotateCw, X } from 'lucide-react'
 import type { BranchInfo, FsEntry } from '@shared/host-api'
 import { CodeView } from '@/components/projects/code-view'
-import { CommitDiffSection } from '@/components/shared/commit-diff-view'
-import { Empty, LoadError, Loading, explain } from '@/components/projects/states'
+import { FileDiffSection } from '@/components/shared/commit-diff-view'
+import { Empty, LoadError, Loading } from '@/components/projects/states'
 import { SearchField } from '@/components/projects/history/parts'
 import { Badge } from '@/components/ui/badge'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { shortId, bytes } from '@/data/format'
 import { host } from '@/host/client'
@@ -29,8 +30,9 @@ const STATUS_LOOK: Record<ChangeKind, { icon: typeof FilePen; label: string; cls
   clean: { icon: CheckCircle2, label: 'Clean', cls: 'text-muted-foreground' },
   unknown: { icon: HelpCircle, label: 'Status unknown', cls: 'text-muted-foreground' },
 }
-function StatusBadge({ status, loading }: { status: ChangeKind; loading?: boolean }) {
+function StatusBadge({ status, loading }: { status: ChangeKind | null; loading?: boolean }) {
   const { t } = useI18n()
+  if (!status) return null
   const look = STATUS_LOOK[status] ?? STATUS_LOOK.unknown
   const Icon = look.icon
   return (
@@ -55,7 +57,7 @@ function FileBadge({ entry }: { entry: Pick<FsEntry, 'name' | 'kind'> }) {
       : ['', '']
   if (!text) return <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
   return (
-    <span aria-hidden="true" className={cn('flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-0.5 font-mono text-[8.5px] font-semibold', tone)}>
+    <span aria-hidden="true" className={cn('flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md px-1 font-mono text-sm leading-none font-semibold', tone)}>
       {text}
     </span>
   )
@@ -93,6 +95,7 @@ interface TreeProps {
   onToggle: (path: string) => void
   onOpenFile: (entry: FsEntry) => void
   onNodeKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>, path: string) => void
+  onRetryDir: (path: string) => void
 }
 function Tree(props: TreeProps) {
   const { t } = useI18n()
@@ -100,12 +103,12 @@ function Tree(props: TreeProps) {
   const dir = dirs.get(path)
   const pad = { paddingLeft: `${0.5 + depth * 0.9}rem` }
   if (dir === undefined || dir === 'loading')
-    return <p role="status" style={pad} className="flex items-center gap-2 py-1.5 pr-3 font-sans text-xs text-muted-foreground">{t('Reading…')}</p>
+    return <p role="status" style={pad} className="flex items-center gap-2 py-1.5 pr-3 font-sans text-sm text-muted-foreground">{t('Reading…')}</p>
   if (dir instanceof Error)
-    return <p style={pad} className="py-1.5 pr-3 font-sans text-xs text-destructive" title={dir.message}>{explain(dir, 'this folder').title}</p>
+    return <div style={pad} className="min-w-0 py-1.5 pr-2.5"><LoadError error={dir} what={t('this folder')} onRetry={() => props.onRetryDir(path)} className="px-3 py-2.5" /></div>
   const nodes = [...dir].sort(byKind).filter((n) => !onlyDirs || n.kind === 'dir')
   if (nodes.length === 0)
-    return <p style={pad} className="py-1 pr-2 font-sans text-xs text-muted-foreground italic">{onlyDirs ? t('No subfolders') : t('Empty folder')}</p>
+    return <p style={pad} className="py-1 pr-2 font-sans text-sm text-muted-foreground italic">{onlyDirs ? t('No subfolders') : t('Empty folder')}</p>
   return (
     <ul role={depth === 0 ? 'tree' : 'group'} aria-label={depth === 0 ? t('Files') : undefined}>
       {nodes.map((n) => {
@@ -130,7 +133,7 @@ function Tree(props: TreeProps) {
               title={n.kind === 'dir' ? n.path : `${n.path} · ${bytes(n.size)}`}
               style={{ paddingLeft: `${0.5 + depth * 0.9}rem` }}
               className={cn(
-                'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md pr-2.5 text-left font-sans text-[13px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-lg pr-2.5 text-left font-sans text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                 on ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-muted/70',
               )}
             >
@@ -148,7 +151,7 @@ function Tree(props: TreeProps) {
               <span className="min-w-0 flex-1 truncate">{n.name}</span>
               {mark && (
                 <span
-                  className={cn('shrink-0 font-mono text-[10.5px] font-semibold', mark === 'A' ? 'text-success' : mark === 'D' ? 'text-destructive' : 'text-warning')}
+                  className={cn('shrink-0 font-mono text-sm font-semibold', mark === 'A' ? 'text-success' : mark === 'D' ? 'text-destructive' : 'text-warning')}
                   title={t(STATUS_LOOK[change!].label)}
                   aria-label={t(STATUS_LOOK[change!].label)}
                 >
@@ -164,14 +167,15 @@ function Tree(props: TreeProps) {
     </ul>
   )
 }
-function FileBody({ project, branch, head, baseCommit, path, tick, status, statusLoading, onOpenCommit }: {
+function FileBody({ project, branch, head, baseCommit, baseBranchName, path, tick, status, statusLoading, onOpenCommit }: {
   project: string
   branch: string
   head: string | null | undefined
   baseCommit?: string | null
+  baseBranchName: string
   path: string
   tick: number
-  status: ChangeKind
+  status: ChangeKind | null
   statusLoading: boolean
   onOpenCommit?: (branch: string, commitId: string) => void
 }) {
@@ -179,30 +183,37 @@ function FileBody({ project, branch, head, baseCommit, path, tick, status, statu
   const q = useHostQuery(() => host.file(project, branch, path), [project, branch, path, tick])
   const data = q.data?.path === path ? q.data : undefined
   const [view, setView] = useState<'content' | 'diff'>('content')
-  const [rev, setRev] = useState<{ commitId: string | null; failed: boolean }>({ commitId: null, failed: false })
+  const nonText = data?.text === null
+  const effView = nonText ? 'content' : view
+  const [rev, setRev] = useState<{ commitId: string | null; comparedTo: string | null; comparedToBranch: string | null; failed: boolean }>({ commitId: null, comparedTo: null, comparedToBranch: null, failed: false })
   useEffect(() => {
     let cancelled = false
-    setRev({ commitId: null, failed: false })
+    setRev({ commitId: null, comparedTo: null, comparedToBranch: null, failed: false })
     host.fileQuery(project, { kind: 'revisions', branch, path, size: 1, ...(head ? { pin: head } : {}) }).then(
       (res) => {
         if (cancelled) return
         const list = Array.isArray(res) ? res : Array.isArray(res?.items) ? (res.items as Record<string, unknown>[]) : []
         const first = (list[0] ?? null) as Record<string, unknown> | null
         const id = (first?.id ?? first?.commit_id ?? (first?.commit as { id?: string } | undefined)?.id ?? (first?.ref as { id?: string } | undefined)?.id) as string | undefined
-        setRev({ commitId: typeof id === 'string' && id ? id : null, failed: false })
+        const rawCt = first?.compared_to
+        const ctObj = rawCt && typeof rawCt === 'object' ? (rawCt as { id?: unknown; branch?: unknown }) : null
+        const comparedTo = typeof rawCt === 'string' && rawCt ? rawCt : ctObj && typeof ctObj.id === 'string' && ctObj.id ? ctObj.id : null
+        const comparedToBranch = ctObj && typeof ctObj.branch === 'string' && ctObj.branch ? ctObj.branch : null
+        setRev({ commitId: typeof id === 'string' && id ? id : null, comparedTo, comparedToBranch, failed: false })
       },
-      () => { if (!cancelled) setRev({ commitId: null, failed: true }) },
+      () => { if (!cancelled) setRev({ commitId: null, comparedTo: null, comparedToBranch: null, failed: true }) },
     )
     return () => { cancelled = true }
   }, [project, branch, path, head, tick])
+  const diffLeft = baseCommit ?? rev.comparedTo
   const segments = path.split('/').filter(Boolean)
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 font-sans text-xs">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3.5 py-2.5 font-sans text-sm">
         <Breadcrumb className="min-w-0 max-w-full">
-          <BreadcrumbList className="min-w-0 flex-wrap gap-1 text-xs">
+          <BreadcrumbList className="min-w-0 flex-wrap gap-1 text-sm">
             <BreadcrumbItem>
-              <BreadcrumbPage className="font-mono text-[11px] text-muted-foreground">/</BreadcrumbPage>
+              <BreadcrumbPage className="font-mono text-sm text-muted-foreground">/</BreadcrumbPage>
             </BreadcrumbItem>
             {segments.map((part, i) => {
               const full = '/' + segments.slice(0, i + 1).join('/')
@@ -211,7 +222,7 @@ function FileBody({ project, branch, head, baseCommit, path, tick, status, statu
                 <Fragment key={full}>
                   <BreadcrumbSeparator />
                   <BreadcrumbItem className="min-w-0">
-                    {last ? <BreadcrumbPage className="max-w-48 truncate font-mono text-xs font-medium text-foreground">{part}</BreadcrumbPage> : <span className="font-mono text-xs text-muted-foreground">{part}</span>}
+                    {last ? <BreadcrumbPage className="max-w-48 truncate font-mono text-sm font-medium text-foreground">{part}</BreadcrumbPage> : <span className="font-mono text-sm text-muted-foreground">{part}</span>}
                   </BreadcrumbItem>
                 </Fragment>
               )
@@ -220,11 +231,10 @@ function FileBody({ project, branch, head, baseCommit, path, tick, status, statu
         </Breadcrumb>
         <StatusBadge status={status} loading={statusLoading} />
         <div className="ml-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-          <span>{t('Branch')} <code className="font-mono text-xs text-foreground">{branch}</code></span>
           {head && (
             <span className="inline-flex items-center gap-1">
               {t('Head')}
-              <button type="button" disabled={!onOpenCommit} onClick={() => onOpenCommit?.(branch, head)} className="rounded font-mono text-xs text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline" title={head}>
+              <button type="button" disabled={!onOpenCommit} onClick={() => onOpenCommit?.(branch, head)} className="rounded font-mono text-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline" title={head}>
                 {shortId(head)}
               </button>
             </span>
@@ -232,34 +242,34 @@ function FileBody({ project, branch, head, baseCommit, path, tick, status, statu
           <span className="inline-flex items-center gap-1">
             {t('Last change')}
             {rev.commitId ? (
-              <button type="button" disabled={!onOpenCommit} onClick={() => onOpenCommit?.(branch, rev.commitId!)} className="rounded font-mono text-xs text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline" title={rev.commitId}>
+              <button type="button" disabled={!onOpenCommit} onClick={() => onOpenCommit?.(branch, rev.commitId!)} className="rounded font-mono text-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline" title={rev.commitId}>
                 {shortId(rev.commitId)}
               </button>
             ) : <span className="font-sans text-muted-foreground">{rev.failed ? t('Unknown') : '—'}</span>}
           </span>
           {data && <span className="tabular-nums">{data.text !== null ? `${data.text.split('\n').length - (data.text.endsWith('\n') ? 1 : 0)} lines · ` : ''}{bytes(data.size)}</span>}
-          <div role="group" aria-label={t('File view')} className="inline-flex items-center gap-1 rounded-lg border bg-muted/30 p-0.5">
-            <Button type="button" size="sm" variant={view === 'content' ? 'secondary' : 'ghost'} aria-pressed={view === 'content'} onClick={() => setView('content')} className="h-6 rounded-md px-2 text-xs">
+          <div role="group" aria-label={t('File view')} className="inline-flex items-center gap-1 rounded-full bg-muted p-1">
+            <Button type="button" size="sm" variant="ghost" aria-pressed={effView === 'content'} onClick={() => setView('content')} className={cn('px-2.5', effView === 'content' ? 'bg-card text-foreground shadow-xs hover:bg-card' : 'text-muted-foreground hover:text-foreground')}>
               <FileCode data-icon="inline-start" />{t('Content')}
             </Button>
-            <Button type="button" size="sm" variant={view === 'diff' ? 'secondary' : 'ghost'} aria-pressed={view === 'diff'} onClick={() => setView('diff')} className="h-6 rounded-md px-2 text-xs">
+            <Button type="button" size="sm" variant="ghost" aria-pressed={effView === 'diff'} disabled={nonText} onClick={() => setView('diff')} className={cn('px-2.5', effView === 'diff' ? 'bg-card text-foreground shadow-xs hover:bg-card' : 'text-muted-foreground hover:text-foreground')}>
               <GitCompareArrows data-icon="inline-start" />{t('Diff')}
             </Button>
           </div>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
-        {view === 'diff' ? (
+        {effView === 'diff' ? (
           <div className="h-full overflow-y-auto p-3">
-            <CommitDiffSection project={project} branch={branch} commitId={head} from={baseCommit} pathFilter={path} compact />
+            <FileDiffSection project={project} branch={branch} path={path} head={head} left={diffLeft} leftBranch={baseCommit ? baseBranchName : (rev.comparedToBranch ?? branch)} compact />
           </div>
         ) : !data ? (
           q.error ? <LoadError error={q.error} what={path} onRetry={q.reload} className="m-4" /> : <Loading label={t('Reading the file')} />
         ) : data.text !== null ? (
           <div key={path} className="h-full min-h-0"><CodeView path={path} text={data.text} /></div>
         ) : (
-          <Empty icon={FileQuestion} title={data.binary ? t('A binary file') : t('Too large to show')} className="m-6">
-            {bytes(data.size)} {data.binary ? t('; only text files open here.') : t('; files over 1 MiB open only their size.')}
+          <Empty icon={FileQuestion} title={data.binary ? t('A binary file') : t('Too large to show')} className="m-0 flex-1 justify-center rounded-none bg-transparent ring-0">
+            {data.binary ? t('{size}; only text files open here.', { size: bytes(data.size) }) : t('{size}; files over 1 MiB open only their size.', { size: bytes(data.size) })}
           </Empty>
         )}
       </div>
@@ -321,18 +331,20 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
   const branch = branches.find((b) => b.name === ref)
   const baseBranchName = ref === 'main' ? 'main' : branch?.parent && branches.some((b) => b.name === branch.parent) ? branch.parent : 'main'
   const leftPin = baseCommit ?? (ref !== 'main' ? branches.find((b) => b.name === baseBranchName)?.head ?? undefined : undefined)
+  const headPin = branch?.head ?? undefined
+  const compared = !!(leftPin && headPin)
   useEffect(() => {
     let cancelled = false
     setStatusLoading(true)
     setStatusError(null)
-    if (!leftPin || !branch?.head) {
+    if (!leftPin || !headPin) {
       setStatuses({})
       setChangedFiles([])
-      setStatusError(new Error('No base Commit pin available to compare this Branch against.'))
+      setStatusError(null)
       setStatusLoading(false)
-      return
+      return () => { cancelled = true }
     }
-    host.fileQuery(project, { kind: 'branch-diff', branch: ref, rightBranch: baseBranchName, path: '/', left: leftPin, pin: branch.head, size: 1000 }).then(
+    host.fileQuery(project, { kind: 'branch-diff', branch: ref, rightBranch: baseBranchName, path: '/', left: leftPin, pin: headPin, size: 1000 }).then(
       (res) => {
         if (cancelled) return
         const rawList = Array.isArray(res) ? res : Array.isArray(res?.items) ? (res.items as Record<string, unknown>[]) : []
@@ -360,7 +372,7 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
       },
     )
     return () => { cancelled = true }
-  }, [project, ref, baseBranchName, leftPin, branch?.head, tick, localTick])
+  }, [project, ref, baseBranchName, leftPin, headPin, tick, localTick])
   const root = dirs.get('/')
   const greeted = useRef(false)
   useEffect(() => {
@@ -458,12 +470,13 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
       }
     }
   }
-  const statusOfPath = (path: string): ChangeKind => {
+  const statusOfPath = (path: string): ChangeKind | null => {
+    if (!compared) return null
     const hit = changedFiles.find((c) => c.path === path)
     if (hit) return hit.kind
-    return statusError ? 'unknown' : 'clean'
+    return statusError ? null : 'clean'
   }
-  const renderFlatList = (list: FsEntry[], label: string, statusFor?: (p: string) => ChangeKind) => (
+  const renderFlatList = (list: FsEntry[], label: string, statusFor?: (p: string) => ChangeKind | null) => (
     <ul role="tree" aria-label={label} className="flex flex-col gap-0.5 py-1">
       {list.map((n) => {
         const on = n.path === active
@@ -481,11 +494,11 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
               onKeyDown={(e) => onNodeKeyDown(e, n.path)}
               onClick={() => openFile(n)}
               title={n.path}
-              className={cn('flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left font-sans text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', on ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/70')}
+              className={cn('flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left font-sans text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', on ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/70')}
             >
               <FileBadge entry={n} />
-              <span className="min-w-0 flex-1 truncate font-mono text-xs">{n.path}</span>
-              {st && st !== 'clean' && st !== 'unknown' && <span className="shrink-0 font-sans text-[10.5px] text-muted-foreground">{t(STATUS_LOOK[st].label)}</span>}
+              <span className="min-w-0 flex-1 truncate font-mono text-sm">{n.path}</span>
+              {st && st !== 'clean' && st !== 'unknown' && <span className="shrink-0 font-sans text-sm text-muted-foreground">{t(STATUS_LOOK[st].label)}</span>}
               {on && <Check aria-hidden="true" className="size-3.5 shrink-0 text-primary" />}
             </button>
           </li>
@@ -496,16 +509,17 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
   const others = branches.filter((b) => b.name !== 'main')
   const branchMissing = !branches.some((b) => b.name === ref)
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2 font-sans text-xs">
-        <Button type="button" variant="outline" size="sm" className="h-7 rounded-lg" disabled={!active && backStack.length === 0} onClick={goBack} aria-label={t('Back to previous file')}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+      <Card size="sm" className="shrink-0 py-0">
+        <CardContent className="flex min-w-0 flex-wrap items-center gap-2.5 p-2.5 font-sans text-sm">
+        <Button type="button" variant="outline" size="sm" disabled={!active && backStack.length === 0} onClick={goBack} aria-label={t('Back to previous file')}>
           <ArrowLeft data-icon="inline-start" />{t('Back')}
         </Button>
         <Breadcrumb className="min-w-0 flex-1">
-          <BreadcrumbList className="min-w-0 flex-wrap gap-1 text-xs">
+          <BreadcrumbList className="min-w-0 flex-wrap gap-1 text-sm">
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <button type="button" onClick={() => { setFilter('all'); setQuery(''); focusAt(activeNodes[0]?.path ?? '') }} className="rounded px-1 font-mono text-xs outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                <button type="button" onClick={() => { setFilter('all'); setQuery(''); focusAt(activeNodes[0]?.path ?? '') }} className="rounded px-1 font-mono text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
                   {t('Root')}
                 </button>
               </BreadcrumbLink>
@@ -518,10 +532,10 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
                   <BreadcrumbSeparator />
                   <BreadcrumbItem className="min-w-0">
                     {isLast ? (
-                      <BreadcrumbPage className="max-w-40 truncate font-mono text-xs">{part}</BreadcrumbPage>
+                      <BreadcrumbPage className="max-w-40 truncate font-mono text-sm">{part}</BreadcrumbPage>
                     ) : (
                       <BreadcrumbLink asChild>
-                        <button type="button" onClick={() => openFolderFromBreadcrumb(folderPath)} className="max-w-32 truncate rounded font-mono text-xs hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <button type="button" onClick={() => openFolderFromBreadcrumb(folderPath)} className="max-w-32 truncate rounded font-mono text-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                           {part}
                         </button>
                       </BreadcrumbLink>
@@ -533,21 +547,22 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
           </BreadcrumbList>
         </Breadcrumb>
         <span className="text-muted-foreground">
-          {t('Branch status')}: {statusLoading ? t('reading…') : statusError ? <span title={statusError.message}>{t('Unknown')}</span> : t('{n} changed', { n: changedFiles.length })}
+          {t('Branch status')}: {!compared ? '—' : statusLoading ? t('reading…') : statusError ? <span title={statusError.message}>{t('Unknown')}</span> : t('{n} changed', { n: changedFiles.length })}
         </span>
-        <Button type="button" variant="ghost" size="sm" className="h-7 rounded-lg" aria-label={t('Refresh files and status')} onClick={() => { for (const path of ['/', ...openRef.current]) load(path, true); setLocalTick((n) => n + 1) }}>
+        <Button type="button" variant="ghost" size="sm" aria-label={t('Refresh files and status')} onClick={() => { for (const path of ['/', ...openRef.current]) load(path, true); setLocalTick((n) => n + 1) }}>
           <RotateCw data-icon="inline-start" />{t('Refresh')}
         </Button>
-      </div>
-      <div className="hist-frame grid h-0 min-h-[24rem] flex-1 grid-cols-1 overflow-hidden rounded-2xl sm:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[15rem_minmax(0,1fr)]">
+        </CardContent>
+      </Card>
+      <div className="hist-frame grid h-0 min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] overflow-hidden rounded-2xl sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)] lg:grid-cols-[15rem_minmax(0,1fr)]">
         <aside aria-label={t('Files')} className="hist-side flex min-h-0 flex-col border-b sm:border-r sm:border-b-0">
           <div className="flex flex-col gap-2 border-b p-2.5">
-            <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>{t('Branch')}</span>
-              {branch?.head && <code className="font-mono text-[11px]" title={branch.head}>{shortId(branch.head)}</code>}
+            <div className="flex min-w-0 items-center justify-between gap-2 text-sm text-foreground">
+              <span className="font-medium">{t('Branch')}</span>
+              {branch?.head && <code className="font-mono text-sm text-muted-foreground" title={branch.head}>{shortId(branch.head)}</code>}
             </div>
             <Select value={ref} onValueChange={setBranch}>
-              <SelectTrigger aria-label={t('Branch')} title={branch?.head ?? undefined} className="w-full rounded-lg font-mono text-xs">
+              <SelectTrigger aria-label={t('Branch')} title={branch?.head ?? undefined} className="w-full font-mono text-sm">
                 <SelectValue>{ref}</SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -555,7 +570,7 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
                   <SelectLabel>{t('Published')}</SelectLabel>
                   <SelectItem value="main">
                     <span className="font-medium">{t('main')}</span>
-                    <span className="font-mono text-xs text-muted-foreground">{shortId(branches.find((b) => b.name === 'main')?.head)}</span>
+                    <span className="font-mono text-sm text-muted-foreground">{shortId(branches.find((b) => b.name === 'main')?.head)}</span>
                   </SelectItem>
                   {branchMissing && <SelectItem value={ref}>{ref}</SelectItem>}
                 </SelectGroup>
@@ -565,7 +580,7 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
                     {others.map((b) => (
                       <SelectItem key={b.name} value={b.name}>
                         <span className={cn('font-medium', b.state === 'merged' && 'text-muted-foreground')}>{b.name}</span>
-                        <span className="font-mono text-xs text-muted-foreground">
+                        <span className="font-mono text-sm text-muted-foreground">
                           {shortId(b.head)} · {b.state === 'open' ? (b.commits == null ? '—' : `+${b.commits}`) : t(b.state)}
                         </span>
                       </SelectItem>
@@ -576,7 +591,7 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
             </Select>
             <SearchField label={t('Find in opened folders')} value={query} onChange={setQuery} size="sm" />
             <Select value={filter} onValueChange={(value) => setFilter(value as FileFilter)}>
-              <SelectTrigger size="sm" aria-label={t('Filter files')} className="w-full rounded-lg text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger size="sm" aria-label={t('Filter files')} className="w-full text-sm"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectGroup>
                   <SelectItem value="all">{t('All files and folders')}</SelectItem>
@@ -588,25 +603,24 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
             {q ? (
-              matches.length === 0 ? <p className="px-3 py-3 font-sans text-xs text-muted-foreground">{t('No file in the opened folders matches.')}</p> : renderFlatList(matches, t('Matching files'))
+              matches.length === 0 ? <p className="px-3 py-3 font-sans text-sm text-muted-foreground">{t('No file in the opened folders matches.')}</p> : renderFlatList(matches, t('Matching files'))
             ) : filter === 'changed' ? (
               statusError ? (
-                <div className="p-2 font-sans text-xs text-muted-foreground">
+                <div className="p-2 font-sans text-sm text-muted-foreground">
                   <p className="mb-2">{t('File change status is unknown: {reason}', { reason: statusError.message })}</p>
                   <StatusBadge status="unknown" />
                 </div>
               ) : changedEntries.length === 0 ? (
-                <p className="px-3 py-3 font-sans text-xs text-muted-foreground">{t('No changed files against the base Commit.')}</p>
-              ) : renderFlatList(changedEntries, t('Changed files'), (p) => changedFiles.find((c) => c.path === p)?.kind ?? 'unknown')
+                <p className="px-3 py-3 font-sans text-sm text-muted-foreground">{t('No changed files against the base Commit.')}</p>
+              ) : renderFlatList(changedEntries, t('Changed files'), (p) => changedFiles.find((c) => c.path === p)?.kind ?? null)
             ) : (
-              <Tree path="/" depth={0} dirs={dirs} open={open} selected={active} onlyDirs={onlyDirs} focusPath={effectiveFocus} statuses={statuses} buttonRefs={buttonRefs} onFocusPath={setFocusPath} onToggle={toggleDir} onOpenFile={openFile} onNodeKeyDown={onNodeKeyDown} />
+              <Tree path="/" depth={0} dirs={dirs} open={open} selected={active} onlyDirs={onlyDirs} focusPath={effectiveFocus} statuses={statuses} buttonRefs={buttonRefs} onFocusPath={setFocusPath} onToggle={toggleDir} onOpenFile={openFile} onNodeKeyDown={onNodeKeyDown} onRetryDir={(path) => load(path)} />
             )}
           </div>
-          <div className="border-t px-2.5 py-1.5 font-sans text-[11px] text-muted-foreground">{t('Keys: ↑↓ move · → expand · ← collapse · Enter open')}</div>
         </aside>
         <section className="flex min-h-0 min-w-0 flex-col">
           {tabs.length > 0 && (
-            <div role="tablist" aria-label={t('Open files')} className="relative flex h-9 shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-muted/25 px-1.5">
+            <div role="tablist" aria-label={t('Open files')} className="relative flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b bg-muted/25 px-2">
               {tabs.map((p) => {
                 const name = p.split('/').pop() ?? p
                 const on = p === active
@@ -614,7 +628,7 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
                   <div
                     key={p}
                     role="presentation"
-                    className={cn('group flex h-7 shrink-0 items-center gap-1 rounded-md pr-1 pl-2 text-[13px] transition-colors duration-150', on ? 'bg-card text-foreground ring-1 ring-foreground/10' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')}
+                    className={cn('group flex h-8 shrink-0 items-center gap-1 rounded-lg pr-1.5 pl-2.5 text-sm transition-colors duration-150', on ? 'bg-card text-foreground ring-1 ring-foreground/10' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')}
                   >
                     <button
                       ref={(el) => { if (el) openTabRefs.current.set(p, el); else openTabRefs.current.delete(p) }}
@@ -637,12 +651,12 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
                         else if (e.key === 'Home') move(tabs[0])
                         else if (e.key === 'End') move(tabs[tabs.length - 1])
                       }}
-                      className="flex items-center gap-1.5 rounded font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex items-center gap-1.5 rounded font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <FileBadge entry={{ name, kind: 'file' }} />
                       {name}
                     </button>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Close {path}', { path: p })} onClick={() => closeFile(p)} className={cn('size-5 rounded text-muted-foreground hover:text-foreground', !on && 'opacity-60 group-hover:opacity-100')}>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Close {path}', { path: p })} onClick={() => closeFile(p)} className={cn('size-6 text-muted-foreground hover:text-foreground', !on && 'opacity-60 group-hover:opacity-100')}>
                       <X className="size-3" />
                     </Button>
                   </div>
@@ -651,9 +665,9 @@ export function FilesTab({ project, branches, tick = 0, initialBranch, branch: c
             </div>
           )}
           {active ? (
-            <FileBody project={project} branch={ref} head={branch?.head} baseCommit={leftPin} path={active} tick={tick + localTick} status={statusOfPath(active)} statusLoading={statusLoading} onOpenCommit={onOpenCommit} />
+            <FileBody project={project} branch={ref} head={headPin} baseCommit={baseCommit} baseBranchName={baseBranchName} path={active} tick={tick + localTick} status={statusOfPath(active)} statusLoading={statusLoading} onOpenCommit={onOpenCommit} />
           ) : (
-            <Empty icon={FileText} title={t('Open a file from the tree')} className="m-6 flex-1 justify-center">
+            <Empty icon={FileText} title={t('Open a file from the tree')} className="m-0 flex-1 justify-center rounded-none bg-transparent ring-0">
               {t('Select a file to read its content, modification state, Commit link, or Diff.')}
             </Empty>
           )}

@@ -149,19 +149,25 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
       : path.map((b) => ({ b }))
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-col border-r">
+    <section className="@container/lineage flex min-h-0 min-w-0 flex-col border-r">
       <header className="hist-pane-head flex flex-col gap-2 px-4 py-2.5">
-        <nav aria-label={t("Fork ancestry")} className="flex min-w-0 items-center gap-1 text-[13px]">
+        <nav aria-label={t("Fork ancestry")} className="flex min-w-0 items-center gap-1 text-sm">
           {crumbs.map(({ b, folded }, i) => (
-            <span key={b?.name ?? 'folded'} className={cn('flex items-center gap-1', i === crumbs.length - 1 ? 'min-w-0' : 'min-w-0 shrink')}>
+            <span
+              key={b?.name ?? 'folded'}
+              className={cn(
+                'flex items-center gap-1',
+                i === 0 || folded ? 'shrink-0' : 'min-w-0 shrink overflow-hidden',
+              )}
+            >
               {i > 0 && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-faint" />}
               {folded ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     aria-label={t("{value1} more ancestors", {value1: folded.length})}
-                    className="flex h-5 items-center rounded px-1 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex h-6 shrink-0 items-center rounded-md px-1.5 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <Ellipsis className="size-4" />
+                    <Ellipsis className="size-4 shrink-0" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
                     <DropdownMenuGroup>
@@ -174,22 +180,24 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : !b ? null : i === crumbs.length - 1 ? (
-                <span aria-current="page" className="flex min-w-0 items-center gap-1.5 font-semibold">
-                  <span className="truncate">{b.name}</span>
+                <span aria-current="page" aria-label={b.name} title={b.name} className="flex min-w-0 items-center font-semibold">
+                  <span className="truncate">{b.name.slice(b.name.lastIndexOf('/') + 1)}</span>
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={() => onFocus(b.name)}
-                  className="flex min-w-0 items-center gap-1.5 rounded px-0.5 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={b.name}
+                  title={b.name}
+                  className="flex min-w-0 items-center rounded px-0.5 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="truncate">{b.name}</span>
+                  <span className="truncate">{b.name.slice(b.name.lastIndexOf('/') + 1)}</span>
                 </button>
               )}
             </span>
           ))}
         </nav>
-        <p title={branch.forkedFrom ? t("Forked from {value1} at {value2}", {value1: parent?.name, value2: branch.forkedFrom.id}) : undefined} className="text-xs text-muted-foreground tabular-nums">
+        <p title={branch.forkedFrom ? t("Forked from {value1} at {value2}", {value1: parent?.name, value2: branch.forkedFrom.id}) : undefined} className="text-sm text-muted-foreground tabular-nums">
           {branch.name === 'main'
             ? t('{count} entries', { count: tree.layers.length + branch.commits.length })
             : t(branch.commits.length === 1 ? '{count} Commit' : '{count} Commits', { count: branch.commits.length })}
@@ -204,7 +212,7 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
         onKeyDown={onKeyDown}
         className="relative min-h-0 flex-1 overflow-y-auto"
       >
-        {rows.length === 0 && <p className="px-4 py-6 text-xs text-faint">{t("No Commits or Layers yet.")}</p>}
+        {rows.length === 0 && <p className="px-4 py-6 text-sm text-muted-foreground">{t("No Commits or Layers yet.")}</p>}
         {/* One stable list with a quiet selection highlight. */}
         <div key={branch.name} className="relative isolate" style={{ height: rows.length * ROW + 8 }}>
           <svg aria-hidden="true" width={width} height={rows.length * ROW} className="absolute top-0 left-0 overflow-visible">
@@ -338,7 +346,7 @@ function RowLine({ row, rowIndex, top, indent, tree, selected, label, onSelect, 
   const style = { top, height: ROW, paddingLeft: indent + 6 }
   if (row.kind === 'earlier' || row.kind === 'empty')
     return (
-      <div className="absolute inset-x-0 flex items-center pr-4 text-xs text-faint" style={style}>
+      <div className="absolute inset-x-0 flex items-center pr-4 text-sm text-muted-foreground" style={style}>
         <span className="rounded-md border border-dashed px-2 py-0.5">
           {row.kind === 'earlier' ? t("{value1} earlier {value2}", {value1: row.count, value2: t(row.of)}) : t("No Commits yet")}
         </span>
@@ -351,9 +359,11 @@ function RowLine({ row, rowIndex, top, indent, tree, selected, label, onSelect, 
   const at = row.kind === 'commit' ? row.commit.at : row.layer.at
   const dim = row.kind === 'layer' && row.dim
   const shownForks = row.forks.slice(0, 1)
+  const hasLabel = Boolean(label && label.name !== 'main')
+  const hasChips = hasLabel || shownForks.length > 0
 
   return (
-    <div className="absolute inset-x-0 flex items-center gap-2 pr-3" style={{ top, height: ROW, paddingLeft: indent }}>
+    <div className="absolute inset-x-0 flex min-w-0 items-center gap-2 pr-3" style={{ top, height: ROW, paddingLeft: indent }}>
       <button
         type="button"
         data-lineage-option=""
@@ -364,33 +374,39 @@ function RowLine({ row, rowIndex, top, indent, tree, selected, label, onSelect, 
         data-active={selected}
         tabIndex={selected ? 0 : -1}
         onClick={() => onSelect({ kind: row.kind, id })}
-        title={message}
+        title={`${message} · ${when(at)}`}
         className={cn(
-          'flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left outline-none transition-colors duration-(--dur-fast) focus-visible:ring-2 focus-visible:ring-ring',
+          'flex h-[34px] min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-lg px-2 text-left outline-none transition-colors duration-(--dur-fast) focus-visible:ring-2 focus-visible:ring-ring',
           selected ? 'hist-row-indicator text-foreground' : 'hover:bg-muted/60',
         )}
       >
-        <HashChip id={id} dim={dim} className="w-[4.75rem] shrink-0 justify-center" />
-        <span className={cn('min-w-0 flex-1 truncate text-[13px]', dim && 'text-faint')}>{message}</span>
-        <span title={when(at)} className="shrink-0 text-right text-xs whitespace-nowrap text-faint">
-          {age.replace(' ago', '')}
-        </span>
+        <HashChip id={id} dim={dim} className="shrink-0 justify-center" />
+        <span className={cn('min-w-0 flex-1 truncate text-sm', dim && 'text-faint')}>{message}</span>
+        {hasChips ? (
+          <span title={when(at)} className="hidden shrink-0 text-right text-sm whitespace-nowrap text-muted-foreground @min-[24rem]/lineage:block">
+            {age.replace(' ago', '')}
+          </span>
+        ) : (
+          <span title={when(at)} className="shrink-0 text-right text-sm whitespace-nowrap text-muted-foreground">
+            {age.replace(' ago', '')}
+          </span>
+        )}
       </button>
-      {label && label.name !== 'main' && (
-        <button
-          type="button"
-          tabIndex={-1}
-          onClick={() => onFocus(label.name)}
-          title={t('Open {name}', { name: label.name })}
-          aria-label={t('Open {name}', { name: label.name })}
-          className="lane-chip max-w-[7.5rem] shrink-0 truncate rounded px-1.5 py-px text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          style={{ '--lane': laneColor(label.depth) } as CSSProperties}
-        >
-          {label.name}
-        </button>
-      )}
-      {shownForks.length > 0 && (
-        <span className="flex shrink-0 items-center gap-1">
+      {hasChips && (
+        <span className="flex max-w-[44%] shrink-0 items-center justify-end gap-1.5 overflow-hidden">
+          {label && label.name !== 'main' && (
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => onFocus(label.name)}
+              title={t('Open {name}', { name: label.name })}
+              aria-label={t('Open {name}', { name: label.name })}
+              className="lane-chip min-w-0 shrink truncate rounded-lg px-2 py-0.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              style={{ '--lane': laneColor(label.depth) } as CSSProperties}
+            >
+              {label.name}
+            </button>
+          )}
           {shownForks.map((name) => {
             const kid = tree.branches.get(name)
             return (
@@ -400,17 +416,18 @@ function RowLine({ row, rowIndex, top, indent, tree, selected, label, onSelect, 
                 tabIndex={-1}
                 onClick={() => onFocus(name)}
                 title={t("Open {value1}, forked here", {value1: name})}
+                aria-label={t("Open {value1}, forked here", {value1: name})}
                 className={cn(
-                  'flex max-w-[7.5rem] items-center gap-1 rounded-md border bg-card px-1.5 py-0.5 text-[11px] shadow-[var(--highlight)] transition-colors hover:bg-muted hover:text-foreground',
+                  'flex min-w-0 shrink items-center gap-1 rounded-lg border bg-card px-2 py-0.5 text-sm transition-colors hover:bg-muted hover:text-foreground',
                   kid?.state === 'merged' ? 'text-faint' : 'text-muted-foreground',
                 )}
               >
                 <CornerDownRight aria-hidden="true" className="size-3 shrink-0" style={{ color: kid ? laneColor(kid.depth) : undefined }} />
-                <span className="truncate">{name}</span>
+                <span className="min-w-0 truncate">{name}</span>
               </button>
             )
           })}
-          {row.forks.length > 1 && <span title={row.forks.slice(1).join(', ')} className="text-[11px] text-faint">+{row.forks.length - 1}</span>}
+          {row.forks.length > 1 && <span title={row.forks.slice(1).join(', ')} className="shrink-0 text-sm text-muted-foreground">+{row.forks.length - 1}</span>}
         </span>
       )}
     </div>

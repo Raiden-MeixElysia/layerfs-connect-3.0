@@ -63,7 +63,7 @@ export function FormSheet({ open, onClose, icon, mark, title, description, actio
         >
           {children}
           {error !== undefined && <Refusal error={error} className="rounded-xl bg-destructive/[0.06] px-3.5 py-3 text-destructive" />}
-          {hint && <p className="text-[11.5px] text-muted-foreground">{hint}</p>}
+          {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
           <SheetFooter left={left}>
             <Button type="button" variant="outline" size="sm" className={BTN} onClick={onClose} disabled={busy}>
               {t('Cancel')}
@@ -83,7 +83,7 @@ export function TextField({ label, value, onChange, hint, placeholder, autoFocus
   const id = useId()
   return (
     <Field id={id} label={label} hint={hint}>
-      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus={autoFocus} autoComplete="off" spellCheck={false} className={`rounded-xl text-[13px] ${mono ? 'font-mono' : ''}`} />
+      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus={autoFocus} autoComplete="off" spellCheck={false} className={`text-sm ${mono ? 'font-mono' : ''}`} />
     </Field>
   )
 }
@@ -93,7 +93,7 @@ export function Choice({ label, value, onChange, options, hint }: { label: strin
   return (
     <Field id={id} label={label} hint={hint}>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="rounded-xl text-[13px]">
+        <SelectTrigger id={id} className="text-sm">
           <SelectValue placeholder={t('Choose')} />
         </SelectTrigger>
         <SelectContent>
@@ -184,27 +184,27 @@ function PlaceSheet({ dialog, onClose, done }: { dialog: { kind: 'push' | 'move'
       }
       action={t(push ? 'Push' : 'Move')}
       valid={!!target}
-      submit={() => (push ? host.pushStore(s.name, target) : host.moveStore(s.name, target)).then(done)}
+      submit={() => { setStartError(null); return (push ? host.pushStore(s.name, target) : host.moveStore(s.name, target)).then(done) }}
     >
       <Choice
         label={t('Machine')}
         value={target}
-        onChange={setTarget}
+        onChange={(value) => { setTarget(value); setStartError(null) }}
         options={targets.map((m) => ({ value: m.name, label: `${m.name} (${m.platform}) · ${t(m.state)}` }))}
         hint={machines.loading && !view ? t('Reading the machines…') : undefined}
       />
       {chosen && (
-        <p className="text-[11.5px] leading-relaxed text-muted-foreground tabular-nums">
+        <p className="text-sm leading-relaxed text-muted-foreground tabular-nums">
           {free !== null ? t('{free} free on {machine}; the Store is {size}.', { free: bytes(free), machine: chosen.name, size: size !== null ? bytes(size) : t('of unknown size') }) : t('{machine}’s free disk is not known until it runs.', { machine: chosen.name })}{' '}
           {chosen.state !== 'running' && t('{machine} is {state}: nothing starts it for you.', { machine: chosen.name, state: t(chosen.state) })}
         </p>
       )}
       {chosen?.state === 'stopped' && (
-        <Button type="button" size="sm" variant="outline" className="h-7 self-start rounded-xl px-2.5 text-xs" disabled={starting} onClick={() => { setStarting(true); host.startMachine(chosen.name).then(machines.reload, (e: unknown) => setStartError(e)).finally(() => setStarting(false)) }}>
+        <Button type="button" size="sm" variant="outline" className="self-start px-2.5" disabled={starting} onClick={() => { setStartError(null); setStarting(true); host.startMachine(chosen.name).then(machines.reload, (e: unknown) => setStartError(e)).finally(() => setStarting(false)) }}>
           {starting ? <LoaderCircle className="size-3.5 animate-spin" /> : <Power className="size-3.5" />} {t('Start {machine}', { machine: chosen.name })}
         </Button>
       )}
-      {startError !== null && <Refusal error={startError} className="text-destructive" />}
+      {startError !== null && <Refusal error={startError} className="rounded-xl bg-destructive/[0.06] px-3.5 py-3 text-destructive" />}
       {(s.holders > 0 || sandboxes.length > 0) && (
         <Notice tone="warning" icon={TriangleAlert} title={t('Held now: the push is refused while these remain')}>
           {[s.holders > 0 && t(s.holders === 1 ? '1 process has it open' : '{n} processes have it open', { n: s.holders }), ...sandboxes.map((b) => t('Sandbox {name} ({project})', { name: b.name, project: b.project ?? '' }))].filter(Boolean).join(' · ')}
@@ -218,9 +218,9 @@ export function TileChoice<T extends string>({ label, value, onChange, options }
   return (
     <div role="radiogroup" aria-label={label} className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)} className={`flex min-w-0 items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-colors ${value === o.value ? 'border-primary/40 bg-primary/[0.04] shadow-xs' : 'border-foreground/[0.08] bg-background/40 hover:bg-foreground/[0.03]'}`}>
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)} className={`flex min-w-0 items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${value === o.value ? 'border-primary/40 bg-primary/[0.04]' : 'border-foreground/[0.08] bg-background/40 hover:bg-foreground/[0.03]'}`}>
           {o.mark}
-          <span className="min-w-0 truncate text-[13px] font-semibold">{o.label}</span>
+          <span className="min-w-0 truncate text-sm font-medium">{o.label}</span>
         </button>
       ))}
     </div>

@@ -111,7 +111,7 @@ export function BranchTree({ tree, focus, onFocus, expanded, onToggle, query, fi
       </div>
       {empty && (
         <div className="hist-swap mx-1.5 mt-3 flex flex-col items-start gap-2 rounded-lg border border-dashed px-3 py-3">
-          <p className="text-xs text-muted-foreground">{t("No Branch or Commit matches.")}</p>
+          <p className="text-sm text-muted-foreground">{t("No Branch or Commit matches.")}</p>
           {onClear && (
             <Button variant="outline" size="xs" onClick={onClear}>{t("Show all Branches")}</Button>
           )}
@@ -144,6 +144,7 @@ function Node(props: NodeProps) {
   const open = isOpen(name)
   const quiet = b.state === 'merged' || (narrowing && name !== 'main' && !direct.has(name))
   const selected = name === focus
+  const label = name.includes('/') ? name.slice(name.lastIndexOf('/') + 1) : name
   const origin = b.forkedFrom ? t('forked from {parent} at {id}', { parent: b.parent ?? 'main', id: shortId(b.forkedFrom.id) }) : t('the published line')
 
   return (
@@ -151,7 +152,7 @@ function Node(props: NodeProps) {
       <div
         data-active={selected}
         className={cn(
-          'group flex h-9 items-center gap-1 rounded-lg pr-1.5 text-[13px] transition-colors duration-(--dur-fast)',
+          'group flex h-9 items-center gap-1 rounded-lg pr-1.5 text-sm transition-colors duration-(--dur-fast)',
           selected ? 'hist-row-indicator text-accent-foreground' : 'hover:bg-muted/70',
         )}
       >
@@ -173,15 +174,16 @@ function Node(props: NodeProps) {
           type="button"
           id={treeRowId(name)}
           tabIndex={selected ? 0 : -1}
+          aria-label={name}
           title={t("{value1} · {value2}", {value1: name, value2: origin})}
           onClick={() => onFocus(name)}
           className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <GitBranch aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground', quiet && 'opacity-40')} />
-          <span className={cn('min-w-0 flex-1 truncate', name === 'main' && 'font-semibold', quiet && 'text-faint')}>
-            {name}
+          <span className={cn('min-w-0 flex-1 truncate', name === 'main' && 'font-semibold', quiet && 'text-faint')} title={name}>
+            {label}
           </span>
-          <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+          <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
             {name === 'main'
               ? t("{value1} L", {value1: tree.layers.length})
               : b.state === 'merged'

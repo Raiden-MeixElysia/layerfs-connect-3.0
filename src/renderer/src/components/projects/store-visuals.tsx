@@ -58,7 +58,7 @@ function useWidth<T extends HTMLElement>() {
 }
 
 /** A tooltip over a chart: a raised, frosted layer. */
-const TIP = 'pointer-events-none absolute bottom-full z-10 mb-2 rounded-lg border bg-popover/95 px-3 py-2 text-xs shadow-elev-3 backdrop-blur-md animate-in fade-in zoom-in-95 duration-150'
+const TIP = 'pointer-events-none absolute bottom-full z-10 mb-2 rounded-xl bg-popover px-3 py-2 text-sm shadow-elev-3 ring-1 ring-foreground/10 animate-in fade-in zoom-in-95 duration-150'
 
 // ---------- saved ----------
 
@@ -94,8 +94,8 @@ export function SavedRing({ saved, wait = 0 }: { saved: number; wait?: number })
         />
       </svg>
       <span className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <span className="text-[15px] font-semibold tabular-nums">{Math.round(shown ?? 0)}%</span>
-        <span className="mt-0.5 text-[10px] text-faint">{tr("saved")}</span>
+        <span className="text-base font-semibold tabular-nums">{Math.round(shown ?? 0)}%</span>
+        <span className="mt-0.5 text-sm text-muted-foreground">{tr("saved")}</span>
       </span>
     </div>
   )
@@ -157,12 +157,12 @@ export function DiskFlow({ t, onDisk }: { t: StoreStats; onDisk: number }) {
       <div className="grid grid-cols-4 text-center">
         {stages.map((s, i) => (
           <div key={s.label} className="sc-fade flex flex-col items-center px-1" style={delay(at(i))}>
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: s.color }} />
               {tr(s.label)}
             </span>
             <CountBytes value={s.value} wait={at(i)} className="mt-1 text-xl font-semibold tracking-[-0.02em]" />
-            <span className="text-[11px] text-faint tabular-nums">
+            <span className="text-sm text-muted-foreground tabular-nums">
               {tr(s.sub)}
               {i > 0 && t.logical > 0 && <> · {pct(s.value / t.logical)}</>}
             </span>
@@ -225,7 +225,7 @@ export function DiskFlow({ t, onDisk }: { t: StoreStats; onDisk: number }) {
           steps.map(([n, what], i) => (
             <span
               key={what}
-              className="sc-pop absolute top-1/2 flex items-baseline gap-1 rounded-full border bg-card/90 px-2.5 py-1 text-[11px] whitespace-nowrap shadow-elev-2 backdrop-blur-sm tabular-nums"
+              className="sc-pop absolute top-1/2 flex items-baseline gap-1 rounded-full bg-card px-2.5 py-1 text-sm whitespace-nowrap ring-1 ring-foreground/10 tabular-nums"
               style={delay(at(i) + 420, { left: (cx(i) + cx(i + 1)) / 2, transform: 'translate(-50%, -50%)' })}
             >
               <span className="font-semibold text-foreground">{n}</span>
@@ -286,7 +286,7 @@ export function GrowthChart({ t }: { t: StoreStats }) {
 
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
         {series.map((s) => (
           <span key={s.key} className="flex items-center gap-1.5">
             <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
@@ -297,7 +297,7 @@ export function GrowthChart({ t }: { t: StoreStats }) {
         <span className="ml-auto text-faint">{t.partial ? tr("first Commit read → newest") : t.commits.length ? tr("Init → newest Commit") : tr("only Init so far")}</span>
       </div>
       <div ref={ref} className="relative" style={{ height: H }} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
-        <span className="pointer-events-none absolute top-0 left-0 font-mono text-[10px] text-faint">{bytes(top)}</span>
+        <span className="pointer-events-none absolute top-0 left-0 font-mono text-sm text-muted-foreground">{bytes(top)}</span>
         {width > 0 && (
           <svg width={width} height={H} className="absolute inset-0 overflow-visible" role="img" aria-label={tr("Raw history and compressed content over the Commits")}>
             <defs>
@@ -357,7 +357,7 @@ export function GrowthChart({ t }: { t: StoreStats }) {
         {picked && (
           <div className={cn(TIP, 'w-64')} style={{ left: Math.min(Math.max(0, x(hover!) - 128), Math.max(0, width - 256)) }}>
             <p className="truncate font-medium">{picked.commit ? picked.commit.message || shortId(picked.commit.id) : tr(t.partial ? "Before these Commits" : "Init and the Layers")}</p>
-            {picked.commit && <p className="truncate font-mono text-[11px] text-faint">{picked.commit.branch}</p>}
+            {picked.commit && <p className="truncate font-mono text-sm text-muted-foreground">{picked.commit.branch}</p>}
             <dl className="mt-1.5 grid grid-cols-2 gap-2">
               {series.map((s) => (
                 <div key={s.key}>
@@ -458,7 +458,7 @@ export function CommitBars({ commits }: { commits: CommitStorage[] }) {
           </div>
         )}
       </div>
-      <p className="mt-2 text-[11px] text-faint">{shown.length < commits.length ? tr("Newest {value1}, ", {value1: shown.length}) : ''}{tr("oldest left · hover a bar for its Commit")}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{shown.length < commits.length ? tr("Newest {value1}, ", {value1: shown.length}) : ''}{tr("oldest left · hover a bar for its Commit")}</p>
     </div>
   )
 }
@@ -494,7 +494,7 @@ export function CommitKinds({ commits }: { commits: CommitStorage[] }) {
           />
         ))}
       </div>
-      <ul className="mt-2.5 flex flex-col gap-1.5 text-xs">
+      <ul className="mt-2.5 flex flex-col gap-1.5 text-sm">
         {kinds.map((k, i) => (
           <li key={k.kind} className="sc-fade flex min-w-0 items-baseline gap-1.5" style={delay(600 + i * 160)}>
             <span className="size-2 shrink-0 translate-y-px rounded-[2px]" style={{ background: k.color }} />

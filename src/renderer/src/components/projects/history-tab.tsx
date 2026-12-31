@@ -122,7 +122,7 @@ export function HistoryTab({ project, tick = 0, state: given, onOpenSession, ...
     }
     const extraLayers: LayerInfo[] = extra
       .filter(isLayerItem)
-      .map((c) => ({ id: c.id, message: c.message, at: c.at, from: c.branch !== 'main' ? c.branch : null }))
+      .map((c) => ({ id: c.id, message: c.message, at: c.at, from: (c as CommitInfo & { sourceBranch?: string | null }).sourceBranch ?? (c.branch !== 'main' ? c.branch : null) }))
     const state: ProjectState = {
       ...q.data.state,
       layers: [...extraLayers, ...q.data.state.layers.filter((l) => !extraLayers.some((e) => e.id === l.id))],
@@ -132,7 +132,7 @@ export function HistoryTab({ project, tick = 0, state: given, onOpenSession, ...
 
   const readMissing = async (branchName: string, commitId: string) => {
     const res = await host.history(project, { branch: branchName, commit: commitId })
-    if (res.item) setExtra((all) => [...all.filter((c) => c.id !== res.item!.id), { ...res.item!, branch: res.item!.branch || branchName }])
+    if (res.item) setExtra((all) => [...all.filter((c) => c.id !== res.item!.id), { ...res.item!, changes: res.changes ?? res.item!.changes ?? [], branch: res.item!.branch || branchName }])
     else throw new Error(t('LayerFS returned no Commit for this id on Branch {branch}.', { branch: branchName }))
   }
 
@@ -165,10 +165,14 @@ export function HistoryTab({ project, tick = 0, state: given, onOpenSession, ...
   )
 }
 
+const normItem = (tree: ForkTree, item: HistoryItem): HistoryItem =>
+  item.kind === 'layer' || tree.layers.some((l) => l.id === item.id) ? { kind: 'layer', id: item.id } : { kind: 'commit', id: item.id }
+
 function branchOf(tree: ForkTree, item?: HistoryItem): string | null {
   if (!item) return null
-  if (item.kind === 'commit') return tree.commits.get(item.id)?.branch ?? null
-  return tree.layers.some((l) => l.id === item.id) ? 'main' : null
+  const norm = normItem(tree, item)
+  if (norm.kind === 'layer') return tree.layers.some((l) => l.id === norm.id) ? 'main' : null
+  return tree.commits.get(norm.id)?.branch ?? null
 }
 
 interface HistoryBodyProps {
@@ -200,14 +204,15 @@ function HistoryBody({ project, tree, branch, onBranchChange, onItemChange, init
   }
   const [focusState, setFocusState] = useState(firstFocus)
   const focus = tree.branches.has(focusState) ? focusState : 'main'
-  const [picked, setSelected] = useState<HistoryItem | undefined>(() => (branchOf(tree, initialItem) ? initialItem : undefined))
-  const [missing, setMissing] = useState<HistoryItem | undefined>(() => (initialItem && !branchOf(tree, initialItem) ? initialItem : undefined))
+  const [picked, setSelected] = useState<HistoryItem | undefined>(() => (branchOf(tree, initialItem) ? normItem(tree, initialItem!) : undefined))
+  const [missing, setMissing] = useState<HistoryItem | undefined>(() => (initialItem && !branchOf(tree, initialItem) ? normItem(tree, initialItem) : undefined))
   const [missingError, setMissingError] = useState<string | null>(null)
   const [missingBusy, setMissingBusy] = useState(false)
   const [view, setView] = useState<HistoryView>(initialItem ? 'lineage' : initialView)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<BranchFilter>('all')
   const [detailOpen, setDetailOpen] = useState(false)
+  const fullDetailsTriggerRef = useRef<HTMLButtonElement>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     const keep = new Set(ancestry(tree, focus).map((b) => b.name))
     return new Set(tree.order.filter((n) => tree.branches.get(n)?.state === 'merged' && !keep.has(n)))
@@ -239,7 +244,7 @@ function HistoryBody({ project, tree, branch, onBranchChange, onItemChange, init
 
   const found = branchOf(tree, missing)
   useEffect(() => {
-    if (found && missing) setFocus(found, missing)
+    if (found && missing) setFocus(found, normItem(tree, missing))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found])
 
@@ -250,14 +255,11 @@ function HistoryBody({ project, tree, branch, onBranchChange, onItemChange, init
     setView('lineage')
   }
   const selectNode = (item: HistoryItem) => {
-    setSelected(item)
+    const next = normItem(tree, item)
+    setSelected(next)
     setMissing(undefined)
-    const b = branchOf(tree, item)
-    if (b) {
-      setFocusState(b)
-      onBranchChange?.(b)
-    }
-    onItemChange?.(item)
+    setMissingError(null)
+    onItemChange?.(next)
   }
   const readMissingById = async () => {
     if (!missing || missingBusy) return
@@ -273,40 +275,42 @@ function HistoryBody({ project, tree, branch, onBranchChange, onItemChange, init
   }
 
   const filters = sortByLabelLength(FILTERS.map((f) => ({ value: f.id, label: t(f.label) })))
-  const views = sortByLabelLength(VIEWS.map((option) => ({ ...option, label: t(option.label) })))
+  const views = VIEWS.map((option) => ({ ...option, label: t(option.label) }))
   const detailPanel = (inSheet: boolean) => (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PaneHead label={missing ? t('Commit not loaded') : selected ? t(kind) : t('Detail')}>
-        {!inSheet && (
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Open full details and diff')} title={t('Full details & diff')} onClick={() => setDetailOpen(true)} className="size-6">
-            <PanelRightOpen aria-hidden="true" />
-          </Button>
-        )}
-      </PaneHead>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {!inSheet && (
+        <PaneHead label={missing ? t('Commit not loaded') : selected ? t(kind) : t('Detail')}>
+          {!missing && (
+            <Button ref={fullDetailsTriggerRef} type="button" variant="ghost" size="icon-sm" aria-label={t('Open full details and diff')} title={t('Full details & diff')} onClick={() => setDetailOpen(true)}>
+              <PanelRightOpen aria-hidden="true" />
+            </Button>
+          )}
+        </PaneHead>
+      )}
+      <div className="@container/cdetail min-h-0 flex-1 overflow-y-auto">
         {missing ? (
-          <div className="flex flex-col gap-3 p-4 font-sans text-xs">
-            <Alert role="status" className="rounded-xl border-warning/30 bg-warning/[0.06]">
+          <div className="flex min-w-0 flex-col gap-3 p-4 font-sans text-sm">
+            <Alert role="status" className="min-w-0 rounded-xl border-warning/30 bg-warning/[0.06]">
               <CircleAlert aria-hidden="true" className="size-4 text-warning" />
-              <AlertDescription className="font-sans text-xs text-foreground">
-                {missing.kind === 'layer' ? t('Layer') : t('Commit')} <code className="font-mono text-[11px]">{missing.id}</code> {t('is not in the loaded Branch history. It is not swapped for another Branch’s head.')}
+              <AlertDescription className="min-w-0 font-sans text-sm text-foreground">
+                {missing.kind === 'layer' ? t('Layer') : t('Commit')} <code className="font-mono text-sm break-all">{missing.id}</code> {t('is not in the loaded Branch history. It is not swapped for another Branch’s head.')}
               </AlertDescription>
             </Alert>
             <Button type="button" variant="outline" size="sm" disabled={missingBusy} onClick={() => void readMissingById()} className="self-start rounded-lg">
               {missingBusy ? t('Reading…') : t('Read Commit by id on {branch}', { branch: focus })}
             </Button>
-            {missingError && <p className="font-sans text-xs break-words text-destructive">{missingError}</p>}
+            {missingError && <p className="font-sans text-sm break-words text-destructive">{missingError}</p>}
           </div>
         ) : (
-          <CommitDetail tree={tree} project={project} item={selected} onFocus={setFocus} onOpenSession={onOpenSession} />
+          <CommitDetail tree={tree} project={project} item={selected} onFocus={setFocus} onOpenSession={onOpenSession} inSheet={inSheet} />
         )}
       </div>
     </div>
   )
 
   return (
-    <div className="hist-frame hist-history @container/history flex h-0 min-h-[22rem] flex-1 flex-col overflow-hidden rounded-2xl">
-      <div className="hist-toolbar flex-wrap">
+    <div className="hist-frame hist-history @container/history flex h-0 min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+      <div className="hist-toolbar shrink-0 flex-wrap">
         <SearchField label={t('Search branches or commits')} value={query} onChange={setQuery} className="min-w-40 flex-1 basis-52" />
         <Segmented aria-label={t('Show Branches')} value={filter} onChange={setFilter} options={filters} />
         <Segmented aria-label={t('View')} value={view} onChange={setView} options={views} />
@@ -314,7 +318,7 @@ function HistoryBody({ project, tree, branch, onBranchChange, onItemChange, init
       {missing && <MissingNote item={missing} onDismiss={() => setMissing(undefined)} />}
 
       {view === 'lineage' ? (
-        <div key="lineage" className="hist-swap grid min-h-0 flex-1 grid-cols-[10rem_minmax(0,1fr)] grid-rows-[minmax(12rem,1fr)_14rem] @min-[58rem]/history:grid-cols-[12rem_minmax(0,1fr)_19rem] @min-[58rem]/history:grid-rows-1">
+        <div key="lineage" className="hist-swap grid min-h-0 flex-1 grid-cols-[13.5rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_minmax(0,1fr)] @min-[50rem]/history:grid-cols-[13.5rem_minmax(0,1fr)_16rem] @min-[50rem]/history:grid-rows-[minmax(0,1fr)]">
           <aside aria-label={t('Branches')} className="hist-side flex min-h-0 flex-col border-r">
             <PaneHead label={t('Branches')} count={shown.size} />
             <BranchTree
@@ -339,7 +343,7 @@ function HistoryBody({ project, tree, branch, onBranchChange, onItemChange, init
             />
           </aside>
           <LineageGraph tree={tree} focus={focus} onFocus={(name) => setFocus(name)} selected={selected} onSelect={selectNode} />
-          <section aria-label={t('{value1} detail', { value1: t(kind) })} className="hist-side col-span-2 flex min-h-0 flex-col overflow-hidden border-t @min-[58rem]/history:col-span-1 @min-[58rem]/history:border-t-0">
+          <section aria-label={t('{value1} detail', { value1: t(kind) })} className="hist-side col-span-2 flex min-h-0 flex-col overflow-hidden border-t @min-[50rem]/history:col-span-1 @min-[50rem]/history:border-t-0">
             <div key={selected ? `${selected.kind}:${selected.id}` : missing ? `missing:${missing.id}` : 'none'} className="hist-swap flex min-h-0 flex-1 flex-col">
               {detailPanel(false)}
             </div>
@@ -352,10 +356,10 @@ function HistoryBody({ project, tree, branch, onBranchChange, onItemChange, init
       )}
 
       <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
-        <SheetContent side="right" className="w-full max-w-none gap-0 overflow-hidden sm:max-w-2xl">
-          <SheetHeader className="sr-only">
-            <SheetTitle>{selected ? t('{value1} details', { value1: t(kind) }) : t('Commit details')}</SheetTitle>
-            <SheetDescription>{selected ? `${project} · ${shortId(selected.id)}` : project}</SheetDescription>
+        <SheetContent side="right" className="w-full max-w-none gap-0 overflow-hidden sm:max-w-2xl" onCloseAutoFocus={(e) => { e.preventDefault(); fullDetailsTriggerRef.current?.focus() }}>
+          <SheetHeader className="shrink-0 border-b pr-12">
+            <SheetTitle className="font-sans text-base font-medium">{selected ? t('{value1} details', { value1: t(kind) }) : t('Commit details')}</SheetTitle>
+            <SheetDescription className="font-mono text-sm break-all">{selected ? `${project} · ${shortId(selected.id)}` : project}</SheetDescription>
           </SheetHeader>
           {detailOpen && detailPanel(true)}
         </SheetContent>
@@ -368,12 +372,12 @@ function MissingNote({ item, onDismiss }: { item: HistoryItem; onDismiss: () => 
   useI18n()
   const kind = item.kind === 'layer' ? 'Layer' : 'Commit'
   return (
-    <Alert role="status" className={cn('flex flex-row items-center gap-2 rounded-none border-0 border-b border-warning/25 bg-warning/[0.06] px-3 py-1.5 font-sans text-xs text-foreground')}>
+    <Alert role="status" className={cn('flex flex-row items-center gap-2 rounded-none border-0 border-b border-warning/25 bg-warning/[0.06] px-3 py-2 font-sans text-sm text-foreground')}>
       <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" />
-      <AlertDescription className="min-w-0 flex-1 font-sans text-xs text-foreground">
-        {kind} <HashChip id={item.id} className="mx-0.5 text-[11px]" />{t('is not available in this history.')}
+      <AlertDescription className="min-w-0 flex-1 font-sans text-sm text-foreground">
+        {kind} <HashChip id={item.id} className="mx-0.5" />{t('is not available in this history.')}
       </AlertDescription>
-      <Button type="button" variant="ghost" size="icon-sm" onClick={onDismiss} aria-label={t('Dismiss')} className="size-6 shrink-0">
+      <Button type="button" variant="ghost" size="icon-sm" onClick={onDismiss} aria-label={t('Dismiss')} className="shrink-0">
         <X aria-hidden="true" />
       </Button>
     </Alert>

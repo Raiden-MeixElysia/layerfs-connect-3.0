@@ -21,6 +21,7 @@ import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/st
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -69,6 +70,16 @@ interface ActivityResult {
 }
 
 const CLI_EXPANDED_ACTIONS = 40
+
+function OperationMeta({ row }: { row: ActivityRow }) {
+  const parts = [row.turnId, row.toolCallId, row.duration !== null ? durationLabel(row.duration) : null].filter((part): part is string => Boolean(part))
+  if (parts.length === 0) return null
+  return (
+    <span className="block truncate font-sans text-sm text-muted-foreground" title={`${row.label} · Turn ${row.turnId ?? '—'} · Tool ${row.toolCallId ?? '—'}`}>
+      {parts.join(' · ')}
+    </span>
+  )
+}
 
 function errorText(reason: unknown): string {
   if (reason instanceof Error) return reason.message
@@ -266,7 +277,16 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
         const value: ActivityResult = {
           rows: result.items.map(journalToRow),
           total: result.total,
-          errors: result.errors.map((item) => `${shortRef(item.sessionId, 8)}: ${item.code}`),
+          errors: (result.errors as unknown[]).map((item) => {
+            if (typeof item === 'string') return item.trim() || null
+            if (item && typeof item === 'object') {
+              const rec = item as { sessionId?: unknown; code?: unknown; message?: unknown }
+              const sid = typeof rec.sessionId === 'string' && rec.sessionId ? shortRef(rec.sessionId, 8) : null
+              const what = typeof rec.code === 'string' && rec.code ? rec.code : typeof rec.message === 'string' && rec.message ? rec.message : null
+              return [sid, what].filter(Boolean).join(': ') || null
+            }
+            return item == null ? null : String(item)
+          }).filter((s): s is string => !!s),
           warning: null,
         }
         return { sig: currentSig, value }
@@ -310,7 +330,8 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
   }
 
   const filters = (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
+    <Card size="sm" className="py-0">
+      <CardContent className="flex min-w-0 flex-wrap items-center gap-2.5 p-3">
       <div className="relative min-w-44 flex-1 basis-56">
         <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -318,11 +339,11 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
           placeholder={t('Search session, tool, branch, commit…')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="h-8 rounded-lg pl-8 text-xs"
+          className="pl-8 text-sm"
         />
       </div>
       <Select value={source} onValueChange={(next) => setSource(next as DataSource)}>
-        <SelectTrigger size="sm" aria-label={t('Activity source')} className="h-8 w-auto min-w-36 rounded-lg text-xs">
+        <SelectTrigger size="sm" aria-label={t('Activity source')} className="w-auto min-w-36 text-sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -334,7 +355,7 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
       </Select>
       {source === 'cli' && (
         <Select value={origin} onValueChange={setOrigin}>
-          <SelectTrigger size="sm" aria-label={t('Source')} className="h-8 w-auto min-w-28 rounded-lg text-xs">
+          <SelectTrigger size="sm" aria-label={t('Source')} className="w-auto min-w-28 text-sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -347,7 +368,7 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
         </Select>
       )}
       <Select value={outcome} onValueChange={setOutcome}>
-        <SelectTrigger size="sm" aria-label={t('Outcome filter')} className="h-8 w-auto min-w-32 rounded-lg text-xs">
+        <SelectTrigger size="sm" aria-label={t('Outcome filter')} className="w-auto min-w-32 text-sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -363,15 +384,16 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
         </SelectContent>
       </Select>
       <AttributionLegendButton />
-      <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg" disabled={page.loading} onClick={page.reload}>
+      <Button type="button" variant="outline" size="sm" disabled={page.loading} onClick={page.reload}>
         <RotateCw data-icon="inline-start" className={page.loading ? 'animate-spin motion-reduce:animate-none' : ''} />
         {t('Refresh')}
       </Button>
-    </div>
+      </CardContent>
+    </Card>
   )
 
   return (
-    <div className={embedded ? 'flex min-w-0 flex-col gap-3' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
+    <div className={embedded ? 'flex min-w-0 flex-col gap-4' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
       {!embedded ? (
         <PageHeader
           size="lg"
@@ -384,14 +406,10 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
             </Badge>
           }
         />
-      ) : (
-        value && <div className="flex flex-wrap items-center justify-end gap-2 font-sans text-xs text-muted-foreground">
-          <span>{t('{shown} of {total} entries', { shown: rows.length, total: value.total })}</span>
-        </div>
-      )}
+      ) : null}
 
-      <div className={embedded ? 'flex min-w-0 flex-col gap-3' : 'min-h-0 flex-1 overflow-y-auto'}>
-        <div className={embedded ? 'flex min-w-0 flex-col gap-3' : 'mx-auto flex w-full min-w-0 flex-col gap-3 px-6 pt-1 pb-8 @min-[56rem]/workspace:px-8'}>
+      <div className={embedded ? 'flex min-w-0 flex-col gap-4' : 'min-h-0 flex-1 overflow-y-auto'}>
+        <div className={embedded ? 'flex min-w-0 flex-col gap-4' : 'mx-auto flex w-full min-w-0 flex-col gap-4 px-6 pt-2 pb-8 @min-[56rem]/workspace:px-8'}>
           {filters}
 
           {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
@@ -399,8 +417,8 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
           {value && value.warning && (
             <Alert role="status" className="rounded-xl font-sans">
               <TriangleAlert aria-hidden="true" />
-              <AlertTitle className="text-xs font-medium">{t('CLI activity index notice')}</AlertTitle>
-              <AlertDescription className="font-sans text-xs break-words">{value.warning}</AlertDescription>
+              <AlertTitle className="text-sm font-medium">{t('CLI activity index notice')}</AlertTitle>
+              <AlertDescription className="font-sans text-sm break-words">{value.warning}</AlertDescription>
             </Alert>
           )}
           {value && value.errors.length > 0 && (
@@ -409,37 +427,54 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
           {source === 'cli' && value && (value.actionCount ?? 0) > (value.expandedActions ?? 0) && (
             <Alert role="status" className="rounded-xl font-sans">
               <Terminal aria-hidden="true" />
-              <AlertDescription className="font-sans text-xs">
+              <AlertDescription className="font-sans text-sm">
                 {t('Showing every CLI invocation from the newest {n} matching actions ({total} actions match). Narrow the search or origin to inspect older actions.', { n: value.expandedActions ?? 0, total: value.actionCount ?? 0 })}
               </AlertDescription>
             </Alert>
           )}
 
-          {!value && page.error ? (
-            <LoadError error={page.error} what={t('Activity')} onRetry={page.reload} />
-          ) : !value ? (
-            <Loading label={t('Reading activity…')} />
-          ) : rows.length === 0 ? (
-            <Empty
-              icon={Workflow}
-              title={query || outcome !== 'all' || origin !== 'all' ? t('No activity matches these filters') : source === 'journal' ? t('No session operations recorded yet') : t('No CLI calls recorded yet')}
-              action={
-                query || outcome !== 'all' || origin !== 'all'
-                  ? <Button variant="outline" size="sm" onClick={() => { setQuery(''); setOutcome('all'); setOrigin('all') }}>{t('Clear filters')}</Button>
-                  : source === 'journal'
-                    ? <Button variant="outline" size="sm" onClick={() => { setSource('cli'); setOutcome('all') }}>{t('Check LayerFS CLI calls')}</Button>
-                    : undefined
-              }
-            >
-              {query || outcome !== 'all' || origin !== 'all'
-                ? t('Clear a filter or broaden the search. Unknown outcomes are never counted as success.')
-                : source === 'journal'
-                  ? t('Agent tool calls that reach LayerFS appear here with Session, Turn, Tool call, Branch, Workspace, Commit and outcome.')
-                  : t('Real LayerFS CLI invocations appear here. Actions that never launched a CLI are shown separately as No CLI launched.')}
-            </Empty>
-          ) : (
-            <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-              <Table className="min-w-[88rem] text-xs" aria-label={t('Activity')}>
+          <Card className="gap-0 overflow-hidden py-0">
+            <CardHeader className="border-b px-4 py-3">
+              <CardTitle className="flex items-center gap-2">
+                {source === 'journal' ? t('Session operation journal') : t('LayerFS CLI calls')}
+                {value && <Badge variant="secondary" className="font-normal tabular-nums">{rows.length}</Badge>}
+              </CardTitle>
+              {embedded && value && (
+                <CardAction className="self-center">
+                  <span className="text-sm font-normal text-muted-foreground tabular-nums">
+                    {t('{shown} of {total} entries', { shown: rows.length, total: value.total })}
+                  </span>
+                </CardAction>
+              )}
+            </CardHeader>
+            {!value && page.error ? (
+              <CardContent className="p-4"><LoadError error={page.error} what={t('Activity')} onRetry={page.reload} /></CardContent>
+            ) : !value ? (
+              <CardContent className="p-0"><Loading label={t('Reading activity…')} /></CardContent>
+            ) : rows.length === 0 ? (
+              <CardContent className="p-0">
+                <Empty
+                  icon={Workflow}
+                  className="rounded-none bg-transparent ring-0"
+                  title={query || outcome !== 'all' || origin !== 'all' ? t('No activity matches these filters') : source === 'journal' ? t('No session operations recorded yet') : t('No CLI calls recorded yet')}
+                  action={
+                    query || outcome !== 'all' || origin !== 'all'
+                      ? <Button variant="outline" size="sm" onClick={() => { setQuery(''); setOutcome('all'); setOrigin('all') }}>{t('Clear filters')}</Button>
+                      : source === 'journal'
+                        ? <Button variant="outline" size="sm" onClick={() => { setSource('cli'); setOutcome('all') }}>{t('Check LayerFS CLI calls')}</Button>
+                        : undefined
+                  }
+                >
+                  {query || outcome !== 'all' || origin !== 'all'
+                    ? t('Clear a filter or broaden the search. Unknown outcomes are never counted as success.')
+                    : source === 'journal'
+                      ? t('Agent tool calls that reach LayerFS appear here with Session, Turn, Tool call, Branch, Workspace, Commit and outcome.')
+                      : t('Real LayerFS CLI invocations appear here. Actions that never launched a CLI are shown separately as No CLI launched.')}
+                </Empty>
+              </CardContent>
+            ) : (
+              <CardContent className="p-0">
+              <Table className="min-w-[88rem] text-sm" aria-label={t('Activity')}>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="whitespace-nowrap">{t('Time')}</TableHead>
@@ -470,9 +505,8 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
                       }}
                       className="cursor-pointer align-top outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                     >
-                      <TableCell className="whitespace-nowrap py-2.5 font-sans text-xs text-muted-foreground" title={when(row.at)}>
+                      <TableCell className="whitespace-nowrap py-2.5 font-sans text-sm text-muted-foreground" title={when(row.at)}>
                         <span className="block text-foreground">{ago(row.at)}</span>
-                        <span className="block text-[11px] tabular-nums">{row.at ? new Date(row.at).toLocaleTimeString() : t('Unknown time')}</span>
                       </TableCell>
                       <TableCell className="max-w-40 py-2.5" onClick={(event) => event.stopPropagation()}>
                         {row.sessionId ? (
@@ -483,32 +517,27 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
                             disabled={!onOpenSession}
                             onClick={() => onOpenSession?.(row.sessionId!)}
                             title={row.sessionId}
-                            className="h-auto max-w-full justify-start px-0 py-0 font-mono text-xs font-normal text-primary"
+                            className="h-auto max-w-full justify-start px-0 py-0 font-mono text-sm font-normal text-primary"
                           >
-                            <span className="truncate">{shortRef(row.sessionId, 12)}</span>
+                            <span className="truncate">{row.sessionId}</span>
                           </Button>
                         ) : <span className="font-sans text-muted-foreground">{t('None recorded')}</span>}
-                        {row.sessionTitle && <span className="block max-w-36 truncate font-sans text-[11px] text-muted-foreground" title={row.sessionTitle}>{row.sessionTitle}</span>}
+                        {row.sessionTitle && <span className="block max-w-36 truncate font-sans text-sm text-muted-foreground" title={row.sessionTitle}>{row.sessionTitle}</span>}
                       </TableCell>
-                      <TableCell className="max-w-28 py-2.5 font-mono text-xs" title={row.agent ?? undefined}>
+                      <TableCell className="max-w-28 py-2.5 font-mono text-sm" title={row.agent ?? undefined}>
                         <span className="block truncate">{row.agent ?? '—'}</span>
                       </TableCell>
                       <TableCell className="max-w-52 py-2.5">
-                        <code className="block truncate font-mono text-xs text-foreground" title={row.operation}>{row.operation}</code>
-                        <span className="block truncate font-sans text-[11px] text-muted-foreground" title={`${row.label} · Turn ${row.turnId ?? '—'} · Tool ${row.toolCallId ?? '—'}`}>
-                          <span className="font-mono text-[10.5px]">{shortRef(row.turnId, 8)}</span>
-                          {' · '}
-                          <span className="font-mono text-[10.5px]">{shortRef(row.toolCallId, 8)}</span>
-                          {row.duration !== null && ` · ${durationLabel(row.duration)}`}
-                        </span>
+                        <code className="block truncate font-mono text-sm text-foreground" title={row.operation}>{row.operation}</code>
+                        <OperationMeta row={row} />
                       </TableCell>
-                      <TableCell className="max-w-36 py-2.5 font-mono text-[11px] break-all" title={row.project ?? undefined}>{row.project ?? '—'}</TableCell>
-                      <TableCell className="max-w-32 py-2.5 font-mono text-xs break-all" title={row.branch ?? undefined}>{row.branch ?? '—'}</TableCell>
-                      <TableCell className="max-w-36 py-2.5 font-mono text-[11px] break-all" title={row.workspace ?? undefined}>{row.workspace ?? '—'}</TableCell>
+                      <TableCell className="max-w-36 truncate py-2.5 font-mono text-sm" title={row.project ?? undefined}>{row.project ?? '—'}</TableCell>
+                      <TableCell className="max-w-32 truncate py-2.5 font-mono text-sm" title={row.branch ?? undefined}>{row.branch ?? '—'}</TableCell>
+                      <TableCell className="max-w-36 truncate py-2.5 font-mono text-sm" title={row.workspace ?? undefined}>{row.workspace ?? '—'}</TableCell>
                       <TableCell className="py-2.5" onClick={(event) => event.stopPropagation()}>
                         <div className="flex flex-col items-start gap-1">
                           <OutcomeBadge outcome={row.outcome} errorCode={row.errorCode} />
-                          {row.outcome === 'unknown' && row.incompleteNote && <span className="max-w-40 font-sans text-[10.5px] text-muted-foreground">{t('Unconfirmed invocation result')}</span>}
+                          {row.outcome === 'unknown' && row.incompleteNote && <span className="max-w-40 font-sans text-sm text-muted-foreground">{t('Unconfirmed invocation result')}</span>}
                         </div>
                       </TableCell>
                       <TableCell className="py-2.5" onClick={(event) => event.stopPropagation()}>
@@ -520,11 +549,11 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
                               size="sm"
                               onClick={() => openCommitOf(row)}
                               title={`${row.commitId} · ${t('Open in History')}`}
-                              className="h-auto px-0 py-0 font-mono text-xs text-primary"
+                              className="h-auto px-0 py-0 font-mono text-sm text-primary"
                             >
                               {shortId(row.commitId)}
                             </Button>
-                          ) : <code className="font-mono text-xs" title={row.commitId}>{shortId(row.commitId)}</code>
+                          ) : <code className="font-mono text-sm" title={row.commitId}>{shortId(row.commitId)}</code>
                         ) : <span className="font-sans text-muted-foreground">—</span>}
                       </TableCell>
                       <TableCell className="py-2.5">
@@ -534,8 +563,9 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
                   ))}
                 </TableBody>
               </Table>
-            </div>
-          )}
+              </CardContent>
+            )}
+          </Card>
         </div>
       </div>
 
@@ -549,24 +579,23 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
                   <Badge variant="outline" className="font-normal">
                     {activeDetail.sourceKind === 'journal' ? t('Session journal') : t('CLI invocation')}
                   </Badge>
+                  <AttributionBadge type={activeDetail.attribution.type} source={activeDetail.attribution.source} evidence={activeDetail.attribution.evidence} />
                 </div>
-                <SheetTitle className="font-mono text-sm">{activeDetail.operation}</SheetTitle>
-                <SheetDescription className="font-sans text-xs">
+                <SheetTitle className="font-mono">{activeDetail.operation}</SheetTitle>
+                <SheetDescription className="font-sans text-sm">
                   {activeDetail.label} · {activeDetail.at ? when(activeDetail.at) : t('Time not recorded')}
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="flex flex-col gap-4 px-4 pb-6 font-sans text-xs">
-                <AttributionBadge type={activeDetail.attribution.type} source={activeDetail.attribution.source} evidence={activeDetail.attribution.evidence} />
-
+              <div className="flex flex-col gap-4 px-4 pb-6 font-sans text-sm">
                 {(activeDetail.errorMessage || (activeDetail.errorCode && activeDetail.outcome !== 'success')) && (
                   <Alert variant={activeDetail.outcome === 'failed' || activeDetail.outcome === 'refused' ? 'destructive' : 'default'} className="rounded-xl font-sans">
                     <TriangleAlert aria-hidden="true" />
-                    <AlertTitle className="flex flex-wrap items-center gap-2 font-sans text-xs font-medium">
+                    <AlertTitle className="flex flex-wrap items-center gap-2 font-sans text-sm font-medium">
                       <span>{t('Operation error or refusal')}</span>
                       {activeDetail.errorCode && <Badge variant="outline" className="font-sans font-normal">{activeDetail.errorCode}</Badge>}
                     </AlertTitle>
-                    <AlertDescription className="font-sans text-xs leading-relaxed break-words">
+                    <AlertDescription className="font-sans text-sm leading-relaxed break-words">
                       {activeDetail.errorMessage ?? t('No error message was recorded; the outcome is not shown as success.')}
                     </AlertDescription>
                   </Alert>
@@ -574,13 +603,13 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
 
                 {activeDetail.incompleteNote && (
                   <Alert role="status" className="rounded-xl font-sans">
-                    <AlertDescription className="font-sans text-xs">{activeDetail.incompleteNote}</AlertDescription>
+                    <AlertDescription className="font-sans text-sm">{activeDetail.incompleteNote}</AlertDescription>
                   </Alert>
                 )}
 
-                <section className="flex flex-col gap-2">
+                <section className="flex flex-col gap-2.5 border-t pt-4">
                   <h3 className="text-sm font-medium text-foreground">{t('Operation context')}</h3>
-                  <dl className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-xl border bg-card p-3 text-xs">
+                  <dl className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-xl bg-muted/30 p-3.5 text-sm">
                     <Fact label={t('Session')} value={activeDetail.sessionId} mono />
                     <Fact label={t('Turn')} value={activeDetail.turnId} mono />
                     <Fact label={t('Tool call')} value={activeDetail.toolCallId} mono />
@@ -596,20 +625,20 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
                 </section>
 
                 {activeDetail.argv && (
-                  <section className="flex flex-col gap-1.5">
+                  <section className="flex flex-col gap-2 border-t pt-4">
                     <h3 className="text-sm font-medium text-foreground">{t('Command arguments (redacted)')}</h3>
-                    <div className="max-h-36 overflow-auto rounded-xl border bg-(--code-background) p-3 font-mono text-xs whitespace-pre-wrap break-all">
+                    <div className="max-h-36 overflow-auto rounded-xl bg-muted/30 p-3.5 font-mono text-sm whitespace-pre-wrap break-all">
                       {activeDetail.argv.join(' ')}
                     </div>
                   </section>
                 )}
 
-                <section className="flex flex-col gap-1.5">
+                <section className="flex flex-col gap-2 border-t pt-4">
                   <h3 className="text-sm font-medium text-foreground">
                     {activeDetail.sourceKind === 'journal' ? t('Recorded file paths') : t('Commit file changes')}
                   </h3>
                   {activeDetail.paths.length > 0 ? (
-                    <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-xl border bg-card p-3 font-mono text-xs">
+                    <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-xl bg-muted/30 p-3.5 font-mono text-sm">
                       {activeDetail.paths.map((file) => <li key={file} className="break-all">{file}</li>)}
                     </ul>
                   ) : (
@@ -621,9 +650,9 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
                   )}
                 </section>
 
-                <section className="flex flex-col gap-1.5">
+                <section className="flex flex-col gap-2 border-t pt-4">
                   <h3 className="text-sm font-medium text-foreground">{t('Attribution evidence')} · {t(attributionLook(activeDetail.attribution.type).label)}</h3>
-                  <ul className="list-disc pl-4 font-sans text-xs text-muted-foreground">
+                  <ul className="list-disc pl-4 font-sans text-sm text-muted-foreground">
                     {activeDetail.attribution.evidence.map((item) => <li key={item} className="font-sans leading-relaxed">{item}</li>)}
                   </ul>
                 </section>
@@ -653,7 +682,7 @@ function Fact({ label, value, mono }: { label: string; value: string | null; mon
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={mono ? 'font-mono text-xs break-all' : 'font-sans break-words'}>{value ?? '—'}</dd>
+      <dd className={mono ? 'font-mono text-sm break-all' : 'font-sans break-words'}>{value ?? '—'}</dd>
     </>
   )
 }

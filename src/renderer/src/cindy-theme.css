@@ -65,10 +65,9 @@ body { isolation: isolate; background: var(--background); }
 /* Cindy keeps operational headers and tabs subordinate to their content. */
 :root .page-header[data-size='lg'] > div { padding-top: 20px; padding-bottom: 16px; }
 :root .page-header[data-size='lg'] h1 { font-size: 20px; line-height: 28px; font-weight: 500; }
-:root .glass, :root .glass-liquid, :root .surface { border-radius: var(--radius-composer); }
 :root .card-hover:hover, :root .card-hover:active { transform: none; box-shadow: none; border-color: var(--border); }
 :root .view-nav:not(.view-nav-line) .view-button {
-  min-height: 32px; padding: 6px 10px; border-radius: 6px;
+  min-height: 32px; padding: 6px 10px; border-radius: var(--radius-composer);
   background: transparent; font-weight: 400;
 }
 :root .view-nav:not(.view-nav-line) .view-button:hover { background: var(--surface-hover); }

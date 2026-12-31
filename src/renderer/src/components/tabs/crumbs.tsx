@@ -35,7 +35,7 @@ export function Crumbs({ items, back, className }: { items: Crumb[]; back?: { la
         </Tooltip>
       )}
       <nav aria-label={t('Breadcrumb')} className="min-w-0">
-        <ol className="flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground">
+        <ol className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
           {items.map((c, i) => {
             const last = i === items.length - 1
             return (

@@ -69,7 +69,7 @@ export function DiskGauge({
   return (
     <div className="reveal min-w-0 flex flex-col justify-between" style={{ '--i': index } as CSSProperties}>
       <div>
-        <dt className="flex items-center justify-between gap-2 text-xs">
+        <dt className="flex items-center justify-between gap-2 text-sm">
           <span className="font-medium text-foreground">{label}</span>
           {free !== null && (
             <Badge
@@ -93,7 +93,7 @@ export function DiskGauge({
                 <CountBytes value={free} />
               )}
             </span>
-            {free !== null && <span className="text-xs text-muted-foreground font-medium">{t("available")}</span>}
+            {free !== null && <span className="text-sm text-muted-foreground font-medium">{t("available")}</span>}
           </div>
           <div className="relative mt-3">
             <Bar share={free === null ? 0 : free / GAUGE_TOP} tone={low ? 'warning' : 'brand'} wait={200 + index * 120} className="h-2" />
@@ -105,9 +105,9 @@ export function DiskGauge({
               style={{ left: `${(LOW_DISK / GAUGE_TOP) * 100}%` }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-sm text-muted-foreground tabular-nums">
             <span>{t("0 GB")}</span>
-            <span className="text-[10.5px] font-medium text-muted-foreground">
+            <span className="text-sm font-medium text-muted-foreground">
               {free !== null ? t("{value1}% of 100 GB scale", {value1: percent}) : t("Offline")}
             </span>
             <span>{t("100 GB+")}</span>

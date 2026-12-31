@@ -32,13 +32,13 @@ export function Chip({ tone, icon: Icon, dashed, spin, className, title, childre
       variant={tone === 'neutral' ? 'secondary' : tone === 'danger' ? 'destructive' : 'outline'}
       title={title}
       className={cn(
-        'h-[22px] gap-1.5 px-2.5 text-xs font-medium tracking-normal',
+        'min-h-6 gap-1.5 px-2.5 text-sm font-medium tracking-normal',
         TONE[tone],
         dashed && 'border border-dashed border-current/45 bg-transparent',
         className,
       )}
     >
-      {Icon && <Icon aria-hidden="true" className={cn('size-3', spin && 'motion-safe:animate-spin')} strokeWidth={2.5} />}
+      {Icon && <Icon aria-hidden="true" className={cn('size-3.5', spin && 'motion-safe:animate-spin')} strokeWidth={2.5} />}
       {children}
     </Badge>
   )

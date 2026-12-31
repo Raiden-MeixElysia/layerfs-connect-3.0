@@ -14,9 +14,9 @@ import { cn } from '@/lib/utils'
 export function PaneHead({ label, count, children, className }: { label: string; count?: ReactNode; children?: ReactNode; className?: string }) {
   useI18n()
   return (
-    <div className={cn('hist-pane-head flex h-10 shrink-0 items-center gap-2 px-3', className)}>
+    <div className={cn('hist-pane-head flex h-11 shrink-0 items-center gap-2 px-3', className)}>
       <span className="hist-eyebrow">{label}</span>
-      {count !== undefined && <span className="text-[11px] text-faint tabular-nums">{count}</span>}
+      {count !== undefined && <span className="text-sm text-muted-foreground tabular-nums">{count}</span>}
       {children && <div className="ml-auto flex min-w-0 items-center gap-1.5">{children}</div>}
     </div>
   )
@@ -47,14 +47,14 @@ export function SearchField({ label, value, onChange, className, size = 'md' }: 
             onChange('')
           }
         }}
-        className={cn('pr-7 pl-7 text-[13px] shadow-[var(--highlight)]', size === 'sm' ? 'h-7' : 'h-8')}
+        className={cn('pr-8 pl-7 text-sm shadow-none', size === 'sm' ? 'h-8' : 'h-8')}
       />
       {value && (
         <button
           type="button"
           aria-label={t("Clear")}
           onClick={() => onChange('')}
-          className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-faint outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="size-3" />
         </button>

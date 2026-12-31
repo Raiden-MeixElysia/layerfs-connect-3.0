@@ -255,3 +255,51 @@ test('the coding agent harness, Chat page, model settings and machine/backup API
   assert.equal(settingsPage.includes('agentHost') || settingsPage.includes('Models') || settingsPage.includes('Extensions'), false)
   assert.equal(existsSync(join(componentsDir, 'sessions/import-session-dialog.tsx')), true, 'saved session import dialog exists')
 })
+
+test('UI keeps 14px minimum text, restored rounded radii and shadcn Card partitions', () => {
+  const styles = readFileSync(join(root, 'src/renderer/src/styles.css'), 'utf8')
+  assert.match(styles, /font-size:\s*0\.875rem/)
+  assert.ok(styles.includes('[class*="text-xs"]'))
+  const tokens = readFileSync(join(root, 'src/renderer/src/tokens.css'), 'utf8')
+  assert.match(tokens, /--radius-control:\s*9999px;/)
+  assert.match(tokens, /--radius-composer:\s*12px;/)
+  assert.match(tokens, /--radius-panel:\s*16px;/)
+  const readComponent = (rel) => readFileSync(join(componentsDir, rel), 'utf8')
+  assert.ok(readComponent('ui/card.tsx').includes('rounded-2xl'))
+  assert.ok(readComponent('ui/button.tsx').includes('rounded-full'))
+  assert.ok(readComponent('projects/code-view.tsx').includes("fontSize: '14px'"))
+  assert.equal(readComponent('projects/code-view.tsx').includes('11.5px'), false)
+  for (const rel of ['projects/history/history.css', 'motion/tabs.css']) {
+    assert.doesNotMatch(readComponent(rel), /font-size:\s*(?:1[0-3](?:\.\d+)?|[0-9](?:\.\d+)?)px/)
+  }
+  for (const file of walk(componentsDir, false)) {
+    const src = readFileSync(file, 'utf8')
+    assert.equal(/\b(?:[a-z]+:)?text-xs\b|text-\[(?:[0-9]|1[0-3])(?:\.\d+)?px\]/.test(src), false, `${relative(root, file)} still uses a sub-14px text class`)
+  }
+})
+
+test('Select popovers, table cells and compact attribution stay contained and clean', () => {
+  const readComponent = (rel) => readFileSync(join(componentsDir, rel), 'utf8')
+  const select = readComponent('ui/select.tsx')
+  assert.ok(select.includes('position = "popper"'), 'SelectContent defaults to popper below trigger')
+  assert.equal(select.includes('data-[position=popper]:h-'), false, 'popper viewport must not be pinned to trigger height')
+
+  const styles = readFileSync(join(root, 'src/renderer/src/styles.css'), 'utf8')
+  const brandBlock = styles.match(/\.text-brand\s*\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(brandBlock && !brandBlock.includes('background-clip') && !brandBlock.includes('gradient'), '.text-brand must not clip gradient text')
+
+  const attribution = readComponent('shared/attribution-badge.tsx')
+  assert.ok(attribution.includes('compact = false') && attribution.includes('originText && !compact'), 'AttributionBadge honors compact')
+
+  assert.ok(readComponent('projects/files-tab.tsx').includes('grid-rows-[minmax(0,1fr)_minmax(0,1fr)]'))
+  assert.ok(readComponent('projects/history-tab.tsx').includes('@min-[50rem]/history:grid-rows-[minmax(0,1fr)]'))
+  assert.ok(readComponent('shared/attribution-badge.tsx').includes('max-h-(--radix-popover-content-available-height)'), 'Attribution legend popover is bounded to Radix available height')
+  const lineageGraph = readComponent('projects/history/lineage-graph.tsx')
+  assert.ok(lineageGraph.includes('@container/lineage') && lineageGraph.includes('max-w-[44%]'), 'Lineage rows bound branch chips and size age to the pane container')
+  assert.ok(lineageGraph.includes("i === 0 || folded ? 'shrink-0' : 'min-w-0 shrink overflow-hidden'"), 'Lineage breadcrumbs keep root and folded trigger non-shrinking')
+  assert.ok(readComponent('projects/history/commit-detail.tsx').includes('@min-[20rem]/cdetail:grid-cols-[7rem_minmax(0,1fr)]'), 'Commit facts stack label and value in narrow panes')
+  assert.ok(readComponent('projects/home/project-table.tsx').includes('role="heading" aria-level={2}'), 'Grouped project tables expose CardTitle as level-2 headings')
+  for (const rel of ['activity/activity-page.tsx', 'sessions/session-page.tsx', 'projects/trajectory-tab.tsx', 'projects/workspaces-tab.tsx']) {
+    assert.doesNotMatch(readComponent(rel), /className="max-w-[^"]*break-all/, `${rel} keeps nowrap TableCell text truncated instead of spilling`)
+  }
+})

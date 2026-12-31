@@ -33,7 +33,7 @@ export class TabErrorBoundary extends Component<Props, State> {
       <div className="flex h-full flex-col items-center justify-center px-6">
         <Alert variant="destructive" className="max-w-lg flex-col items-center text-center">
           <AlertTitle className="text-sm font-medium text-foreground">{t('This page hit an error.')}</AlertTitle>
-          <AlertDescription className="max-w-md text-xs text-muted-foreground">{error.message}</AlertDescription>
+          <AlertDescription className="max-w-md text-sm text-muted-foreground">{error.message}</AlertDescription>
           <div className="mt-3 flex justify-center">
         <Button variant="outline" size="sm" onClick={() => this.setState({ error: null })}>
           <RotateCw data-icon="inline-start" />

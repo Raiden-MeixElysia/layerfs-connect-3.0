@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bot,
   CheckCircle2,
@@ -30,7 +30,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Spinner } from '@/components/ui/spinner'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -106,22 +105,32 @@ export function SessionPage({ sessionId, onBack, onOpenProject, onOpenCommit }: 
     return { id: sessionId, settled }
   }, [sessionId])
 
-  const session = query.data?.id === sessionId && query.data.settled[0].status === 'fulfilled' ? query.data.settled[0].value : undefined
+  const currentGood = query.data?.id === sessionId && query.data.settled[0].status === 'fulfilled' ? query.data : undefined
+  const lastGoodRef = useRef<typeof query.data | null>(null)
+  useEffect(() => {
+    if (currentGood) lastGoodRef.current = currentGood
+  }, [currentGood])
+  const shownData = currentGood ?? (lastGoodRef.current?.id === sessionId ? lastGoodRef.current : undefined)
+  const session = shownData && shownData.settled[0].status === 'fulfilled' ? shownData.settled[0].value : undefined
   usePoll(query.reload, 5000, session?.state === 'running')
 
-  if (query.data?.id === sessionId && query.data.settled[0].status === 'rejected') {
+  if (!shownData && query.data?.id === sessionId && query.data.settled[0].status === 'rejected') {
     const error = reasonError(query.data.settled[0].reason)
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto">
           <PageHeader sticky motion={false} size="md" width="max-w-3xl" title={t('Session')} />
-          <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-3 px-6 py-4 @min-[56rem]/workspace:px-8">
-            <LoadError error={error} what={t('Session')} onRetry={query.reload} />
-            {onBack && (
-              <Button variant="outline" size="sm" className="w-fit rounded-lg" onClick={onBack}>
-                {t('Back')}
-              </Button>
-            )}
+          <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-4 px-6 py-4 @min-[56rem]/workspace:px-8">
+            <Card className="py-0">
+              <CardContent className="flex flex-col items-start gap-3 p-4">
+                <LoadError error={error} what={t('Session')} onRetry={query.reload} className="w-full" />
+                {onBack && (
+                  <Button variant="outline" size="sm" onClick={onBack}>
+                    {t('Back')}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
           </div>
         </div>
       </div>
@@ -133,16 +142,16 @@ export function SessionPage({ sessionId, onBack, onOpenProject, onOpenCommit }: 
         <div className="min-h-0 flex-1 overflow-y-auto">
           <PageHeader sticky motion={false} size="md" width="max-w-3xl" title={t('Session')} />
           <div className="mx-auto w-full min-w-0 max-w-3xl px-6 py-4 @min-[56rem]/workspace:px-8">
-            <Loading label={t('Reading Session…')} />
+            <Card className="py-0"><CardContent className="p-0"><Loading label={t('Reading Session…')} /></CardContent></Card>
           </div>
         </div>
       </div>
     )
   }
 
-  const traceResult = query.data?.id === sessionId ? query.data.settled[1] : undefined
-  const journalResult = query.data?.id === sessionId ? query.data.settled[2] : undefined
-  const persistenceResult = query.data?.id === sessionId ? query.data.settled[3] : undefined
+  const traceResult = shownData?.id === sessionId ? shownData.settled[1] : undefined
+  const journalResult = shownData?.id === sessionId ? shownData.settled[2] : undefined
+  const persistenceResult = shownData?.id === sessionId ? shownData.settled[3] : undefined
   const trace: TracePage | undefined = traceResult?.status === 'fulfilled' ? traceResult.value : undefined
   const journal: JournalPage | undefined = journalResult?.status === 'fulfilled' ? journalResult.value : undefined
   const persistence: SessionPersistence | undefined = persistenceResult?.status === 'fulfilled' ? persistenceResult.value : undefined
@@ -164,7 +173,7 @@ export function SessionPage({ sessionId, onBack, onOpenProject, onOpenCommit }: 
       partialErrors={partialErrors}
       loading={query.loading}
       reconnecting={bridge.state === 'reconnecting'}
-      stale={query.error}
+      stale={!currentGood && query.data?.id === sessionId && query.data.settled[0].status === 'rejected' ? reasonError(query.data.settled[0].reason) : query.error}
       busyAction={busyAction}
       actionError={actionError}
       selectedCommitId={selectedCommitId}
@@ -331,8 +340,8 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
           title={session.title || t('Untitled session')}
           badges={stateBadge}
           description={
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs text-muted-foreground">
-              <span className="font-mono text-xs" title={session.id}>{shortRef(session.id, 18)}</span>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1 font-sans text-sm text-muted-foreground">
+              <span className="font-mono text-sm" title={session.id}>{shortRef(session.id, 18)}</span>
               {project && (
                 <Button
                   type="button"
@@ -340,14 +349,14 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                   size="sm"
                   disabled={!onOpenProject}
                   onClick={() => onOpenProject?.(project)}
-                  className="h-auto px-0 py-0 font-mono text-xs"
+                  className="h-auto px-0 py-0 font-mono text-sm"
                 >
                   {project}
                 </Button>
               )}
               <span className="inline-flex items-center gap-1">
                 <GitBranch className="size-3.5" aria-hidden="true" />
-                <span className="font-mono text-xs text-foreground">{branch ?? t('No Branch')}</span>
+                <span className="font-mono text-sm text-foreground">{branch ?? t('No Branch')}</span>
               </span>
               <span>{t('Last activity')} · {ago(session.updated)}</span>
             </div>
@@ -375,51 +384,40 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
           {linkFailures > 0 && (
             <AsyncBanner kind="partial" detail={t('{n} Commit version-link lookups failed; attribution falls back to session journal/trace evidence.', { n: linkFailures })} />
           )}
-          {actionError && (
-            <LoadError
-              error={actionError.error}
-              what={t('Session persistence')}
-              title={actionError.uncertain ? t('Persistence result is unknown') : t('Persistence action failed')}
-              uncertain={actionError.uncertain}
-              onRetry={() => onPersistenceAction(actionError.action)}
-            />
-          )}
-          {actionError?.uncertain && <AsyncBanner kind="unknown" />}
-
-          <Card size="sm" className="gap-3 py-3 ring-foreground/10">
-            <CardHeader className="px-4 pb-0">
-              <CardTitle className="text-base font-medium">{t('Session summary')}</CardTitle>
+          <Card className="gap-0 py-0">
+            <CardHeader className="border-b px-4 py-3">
+              <CardTitle>{t('Session summary')}</CardTitle>
             </CardHeader>
-            <CardContent className="px-4">
+            <CardContent className="p-4">
               <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
                 <SummaryFact label={t('Agent')}>
-                  <span className="text-xs font-medium">{session.provider ?? t('Unknown')}</span>
-                  <span className="block font-mono text-xs text-muted-foreground">{session.modelId ?? t('Unknown')}</span>
-                  <span className="block text-[11px] text-muted-foreground">{t('Root agent')}: <span className="font-mono">{rootAgent}</span></span>
+                  <span className="text-sm font-medium">{session.provider ?? t('Unknown')}</span>
+                  <span className="block font-mono text-sm text-muted-foreground">{session.modelId ?? t('Unknown')}</span>
+                  <span className="block text-sm text-muted-foreground">{t('Root agent')}: <span className="font-mono">{rootAgent}</span></span>
                 </SummaryFact>
                 <SummaryFact label={t('Started')}>
-                  <span className="font-sans text-xs tabular-nums">{when(session.created)}</span>
-                  <span className="block text-[11px] text-muted-foreground">{ago(session.created)}</span>
+                  <span className="font-sans text-sm tabular-nums">{when(session.created)}</span>
+                  <span className="block text-sm text-muted-foreground">{ago(session.created)}</span>
                 </SummaryFact>
                 <SummaryFact label={t('Ended')}>
                   {session.state === 'running' ? (
                     <Badge variant="outline" className="border-info/30 font-normal text-info"><Spinner aria-hidden="true" className="motion-reduce:animate-none" />{t('Running (not ended)')}</Badge>
                   ) : traceEnd !== null ? (
                     <>
-                      <span className="font-sans text-xs tabular-nums">{when(traceEnd)}</span>
-                      <span className="block text-[11px] text-muted-foreground">{t('End of last recorded trace')}</span>
+                      <span className="font-sans text-sm tabular-nums">{when(traceEnd)}</span>
+                      <span className="block text-sm text-muted-foreground">{t('End of last recorded trace')}</span>
                     </>
                   ) : (
                     <>
-                      <span className="font-sans text-xs tabular-nums">{when(session.updated)}</span>
-                      <span className="block text-[11px] text-muted-foreground">{t('Last activity (trace unavailable)')}</span>
+                      <span className="font-sans text-sm tabular-nums">{when(session.updated)}</span>
+                      <span className="block text-sm text-muted-foreground">{t('Last activity (trace unavailable)')}</span>
                     </>
                   )}
                 </SummaryFact>
                 <SummaryFact label={t('Recent activity')}>
-                  <span className="font-sans text-xs">{ago(session.updated)}</span>
-                  <span className="block font-sans text-[11px] text-muted-foreground" title={when(session.updated)}>{when(session.updated)}</span>
-                  <span className="block text-[11px] text-muted-foreground">{t('Phase')}: <span className="font-mono">{session.execution?.phase ?? 'idle'}</span></span>
+                  <span className="font-sans text-sm">{ago(session.updated)}</span>
+                  <span className="block font-sans text-sm text-muted-foreground" title={when(session.updated)}>{when(session.updated)}</span>
+                  <span className="block text-sm text-muted-foreground">{t('Phase')}: <span className="font-mono">{session.execution?.phase ?? 'idle'}</span></span>
                 </SummaryFact>
                 <SummaryFact label={t('Turns')}>
                   <span className="font-sans text-base font-medium tabular-nums">{turns}</span>
@@ -431,20 +429,20 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                   {session.workspace ? (
                     <>
                       <Badge variant="outline" className="font-normal">{workspaceStateIcon(session.workspace.state)}{workspaceStateLabel(session.workspace.state, t)}</Badge>
-                      <span className="mt-1 block font-mono text-[11px] leading-relaxed break-all text-muted-foreground" title={session.workspace.path ?? undefined}>
+                      <span className="mt-1 block font-mono text-sm leading-relaxed break-all text-muted-foreground" title={session.workspace.path ?? undefined}>
                         {session.workspace.path ?? session.workspace.sandbox ?? t('Path not reported')}
                       </span>
                     </>
-                  ) : <span className="font-sans text-xs text-muted-foreground">{t('No Workspace attached')}</span>}
+                  ) : <span className="font-sans text-sm text-muted-foreground">{t('No Workspace attached')}</span>}
                 </SummaryFact>
                 <SummaryFact label={t('Branch and Workspace head')}>
-                  <span className="font-mono text-xs break-all">{branch ?? '—'}</span>
+                  <span className="font-mono text-sm break-all">{branch ?? '—'}</span>
                   {session.workspace?.head && (
                     <button
                       type="button"
                       onClick={() => onOpenCommitDetails(session.workspace!.head!)}
                       title={`${session.workspace.head} · ${t('View Commit details')}`}
-                      className="mt-1 block rounded font-mono text-xs text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      className="mt-1 block rounded font-mono text-sm text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {shortId(session.workspace.head)}{session.workspace.commitCount !== null ? ` · ${t('{n} commits', { n: session.workspace.commitCount })}` : ''}
                     </button>
@@ -454,7 +452,7 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
             </CardContent>
           </Card>
 
-          <Card className="gap-0 overflow-hidden py-0 ring-foreground/10">
+          <Card className="gap-0 overflow-hidden py-0">
             <CardHeader className="border-b px-4 py-3">
               <CardTitle className="flex flex-wrap items-center gap-2 text-base font-medium">
                 <GitCommitHorizontal className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -470,12 +468,12 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                 <div className="p-4"><LoadError error={journalError} what={t('Session Commit links')} onRetry={onReload} /></div>
               ) : enriched.length === 0 ? (
                 <div className="p-4">
-                  <Empty icon={GitCommitHorizontal} title={t('No Commits linked to this Session yet')}>
+                  <Empty icon={GitCommitHorizontal} title={t('No Commits linked to this Session yet')} className="rounded-none bg-transparent ring-0">
                     {t('Commits appear here when a LayerFS operation checkpoint, trace write, or Workspace head records a Commit id.')}
                   </Empty>
                 </div>
               ) : (
-                <Table className="min-w-[72rem] text-xs" aria-label={t('Session Commits')}>
+                <Table className="min-w-[72rem] text-sm" aria-label={t('Session Commits')}>
                   <TableHeader>
                     <TableRow>
                       <TableHead>{t('Commit')}</TableHead>
@@ -506,53 +504,59 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
           </Card>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Card size="sm" className="gap-3 py-3 ring-foreground/10">
-              <CardHeader className="px-4 pb-0">
-                <CardTitle className="text-base font-medium">{t('Errors and recovery')}</CardTitle>
+            <Card className="gap-0 py-0">
+              <CardHeader className="border-b px-4 py-3">
+                <CardTitle>{t('Errors and recovery')}</CardTitle>
               </CardHeader>
-              <CardContent className="flex flex-col gap-2.5 px-4 font-sans text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  {session.recovery?.required && (
-                    <Badge variant="outline" className="border-warning/35 bg-warning/[0.08] text-warning"><TriangleAlert aria-hidden="true" />{t('Recovery required')}</Badge>
-                  )}
-                </div>
-                {session.error && (
-                  <Alert variant="destructive" className="rounded-xl font-sans">
-                    <CircleAlert aria-hidden="true" />
-                    <AlertTitle className="font-sans text-xs font-medium">{t('Session error')}</AlertTitle>
-                    <AlertDescription className="font-sans text-xs leading-relaxed break-words">{session.error}</AlertDescription>
-                  </Alert>
-                )}
-                {session.workspace?.error && (
-                  <Alert variant="destructive" className="rounded-xl font-sans">
-                    <CircleAlert aria-hidden="true" />
-                    <AlertTitle className="font-sans text-xs font-medium">{t('Workspace error')}</AlertTitle>
-                    <AlertDescription className="font-sans text-xs leading-relaxed break-words">{session.workspace.error}</AlertDescription>
-                  </Alert>
-                )}
-                {(() => {
-                  const failed = records.filter((row) => row.status === 'failed' && row.error)
-                  return failed.length > 0 ? (
-                    <div className="rounded-xl border bg-muted/30 p-2.5">
-                      <p className="font-medium text-foreground">{t('{n} failed trace steps in loaded trace', { n: failed.length })}</p>
-                      <ul className="mt-1.5 flex flex-col gap-1 text-muted-foreground">
-                        {failed.slice(-4).reverse().map((row) => (
-                          <li key={row.id} className="font-sans text-xs break-words">
-                            <span className="text-foreground">Turn {row.turn} · {row.tool ?? row.kind}:</span> {row.error}
-                          </li>
-                        ))}
-                      </ul>
+              <CardContent className="flex flex-col gap-3 p-4 font-sans text-sm">
+                {session.recovery?.required || session.error || session.workspace?.error || records.some((row) => row.status === 'failed' && row.error) ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {session.recovery?.required && (
+                        <Badge variant="outline" className="border-warning/35 bg-warning/[0.08] text-warning"><TriangleAlert aria-hidden="true" />{t('Recovery required')}</Badge>
+                      )}
                     </div>
-                  ) : null
-                })()}
+                    {session.error && (
+                      <Alert variant="destructive" className="rounded-xl font-sans">
+                        <CircleAlert aria-hidden="true" />
+                        <AlertTitle className="font-sans text-sm font-medium">{t('Session error')}</AlertTitle>
+                        <AlertDescription className="font-sans text-sm leading-relaxed break-words">{session.error}</AlertDescription>
+                      </Alert>
+                    )}
+                    {session.workspace?.error && (
+                      <Alert variant="destructive" className="rounded-xl font-sans">
+                        <CircleAlert aria-hidden="true" />
+                        <AlertTitle className="font-sans text-sm font-medium">{t('Workspace error')}</AlertTitle>
+                        <AlertDescription className="font-sans text-sm leading-relaxed break-words">{session.workspace.error}</AlertDescription>
+                      </Alert>
+                    )}
+                    {(() => {
+                      const failed = records.filter((row) => row.status === 'failed' && row.error)
+                      return failed.length > 0 ? (
+                        <section className="rounded-xl bg-muted/30 p-3.5 text-sm">
+                          <p className="font-medium text-foreground">{t('{n} failed trace steps in loaded trace', { n: failed.length })}</p>
+                          <ul className="mt-1.5 flex flex-col gap-1 text-muted-foreground">
+                            {failed.slice(-4).reverse().map((row) => (
+                              <li key={row.id} className="font-sans text-sm break-words">
+                                <span className="text-foreground">Turn {row.turn} · {row.tool ?? row.kind}:</span> {row.error}
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      ) : null
+                    })()}
+                  </>
+                ) : (
+                  <p className="font-sans text-sm text-muted-foreground">{t('No errors or recovery actions recorded.')}</p>
+                )}
               </CardContent>
             </Card>
 
-            <Card size="sm" className="gap-3 py-3 ring-foreground/10">
-              <CardHeader className="px-4 pb-0">
-                <CardTitle className="text-base font-medium">{t('Recovery and persistence')}</CardTitle>
+            <Card className="gap-0 py-0">
+              <CardHeader className="border-b px-4 py-3">
+                <CardTitle>{t('Recovery and persistence')}</CardTitle>
               </CardHeader>
-              <CardContent className="flex flex-col gap-2.5 px-4 font-sans text-xs">
+              <CardContent className="flex flex-col gap-3 p-4 font-sans text-sm">
                 {persistenceError ? (
                   <LoadError error={persistenceError} what={t('Session persistence')} onRetry={onReload} />
                 ) : !persistence ? (
@@ -567,11 +571,11 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                     </div>
                     <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-1">
                       <dt className="text-muted-foreground">{t('Saved / last seq')}</dt>
-                      <dd className="font-mono text-xs tabular-nums">{persistence.saved_through} / {persistence.last_seq}</dd>
+                      <dd className="font-mono text-sm tabular-nums">{persistence.saved_through} / {persistence.last_seq}</dd>
                       <dt className="text-muted-foreground">{t('Pending events')}</dt>
-                      <dd className="font-sans text-xs tabular-nums">{persistence.pending}</dd>
+                      <dd className="font-sans text-sm tabular-nums">{persistence.pending}</dd>
                       <dt className="text-muted-foreground">{t('Session Branch')}</dt>
-                      <dd className="font-mono text-xs break-all">{persistence.branch ?? persistence.store?.branch ?? '—'}</dd>
+                      <dd className="font-mono text-sm break-all">{persistence.branch ?? persistence.store?.branch ?? '—'}</dd>
                       {persistence.local_only && (
                         <>
                           <dt className="text-muted-foreground">{t('Local-only reason')}</dt>
@@ -581,13 +585,23 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                     </dl>
                     {(messageOf(persistence.error) || messageOf(persistence.conflict)) && (
                       <Alert variant={persistence.state === 'conflict' ? 'default' : 'destructive'} className="rounded-xl font-sans">
-                        <AlertDescription className="font-sans text-xs leading-relaxed break-words">
+                        <AlertDescription className="font-sans text-sm leading-relaxed break-words">
                           {messageOf(persistence.error) ?? messageOf(persistence.conflict)}
                         </AlertDescription>
                       </Alert>
                     )}
                     {persistence.state === 'save-unknown' && <AsyncBanner kind="unknown" />}
-                    <div className="flex flex-wrap gap-2 pt-1">
+                    {actionError && (
+                      <LoadError
+                        error={actionError.error}
+                        what={t('Session persistence')}
+                        title={actionError.uncertain ? t('Persistence result is unknown') : t('Persistence action failed')}
+                        uncertain={actionError.uncertain} mutation
+                        onRetry={() => onPersistenceAction(actionError.action)}
+                        className="rounded-xl px-3 py-2.5"
+                      />
+                    )}
+                    <div className="flex flex-wrap gap-2 border-t pt-3">
                       <Button size="sm" variant="outline" className="rounded-lg" title={!persistence.portable ? t('Only Sessions attached to a project can be saved to a Session branch.') : undefined} disabled={busyAction !== null || !persistence.portable} onClick={() => onPersistenceAction('save')}>
                         {busyAction === 'save' ? <Spinner data-icon="inline-start" /> : <Save data-icon="inline-start" />}
                         {t('Save now')}
@@ -603,45 +617,45 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
             </Card>
           </div>
 
-          <Card size="sm" className="gap-3 py-3 ring-foreground/10">
-            <CardHeader className="px-4 pb-0">
-              <CardTitle className="flex items-center gap-2 text-base font-medium"><Workflow className="size-4 text-muted-foreground" aria-hidden="true" />{t('Recent activity')}</CardTitle>
+          <Card className="gap-0 py-0">
+            <CardHeader className="border-b px-4 py-3">
+              <CardTitle className="flex items-center gap-2"><Workflow className="size-4 text-muted-foreground" aria-hidden="true" />{t('Recent activity')}</CardTitle>
             </CardHeader>
-            <CardContent className="px-4">
+            <CardContent className="p-4">
               {journal && journal.items.length > 0 ? (
-                <ul className="divide-y rounded-xl border">
+                <ul className="divide-y">
                   {journal.items.slice(0, 6).map((row) => (
-                    <li key={`${row.sessionId}:${row.id}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                    <li key={`${row.sessionId}:${row.id}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2.5 text-sm first:pt-0 last:pb-0">
                       <div className="flex min-w-0 items-center gap-2">
                         <Bot className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        <code className="truncate font-mono text-xs" title={row.operation}>{row.operation}</code>
+                        <code className="truncate font-mono text-sm" title={row.operation}>{row.operation}</code>
                         {row.commitId && (
-                          <button type="button" onClick={() => onOpenCommitDetails(row.commitId!)} className="shrink-0 rounded font-mono text-xs text-primary underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                          <button type="button" onClick={() => onOpenCommitDetails(row.commitId!)} className="shrink-0 rounded font-mono text-sm text-primary underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                             {shortId(row.commitId)}
                           </button>
                         )}
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-sans text-[11px] text-muted-foreground" title={when(row.timestamp)}>{ago(row.timestamp)}</span>
+                        <span className="font-sans text-sm text-muted-foreground" title={when(row.timestamp)}>{ago(row.timestamp)}</span>
                         <OutcomeBadge outcome={row.outcome} errorCode={row.errorCode} />
                       </div>
                     </li>
                   ))}
                 </ul>
               ) : trace && records.length > 0 ? (
-                <ul className="divide-y rounded-xl border">
+                <ul className="divide-y">
                   {[...records].slice(-6).reverse().map((row) => (
-                    <li key={row.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                    <li key={row.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2.5 text-sm first:pt-0 last:pb-0">
                       <span className="min-w-0 truncate font-sans"><span className="text-muted-foreground">Turn {row.turn} · </span>{row.title}</span>
                       <div className="flex items-center gap-2">
-                        <span className="font-sans text-[11px] text-muted-foreground">{ago(row.start)}</span>
+                        <span className="font-sans text-sm text-muted-foreground">{ago(row.start)}</span>
                         <OutcomeBadge outcome={outcomeOfTrace(row.status)} />
                       </div>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="font-sans text-xs text-muted-foreground">{t('No Session operations or trace steps have been recorded yet.')}</p>
+                <p className="font-sans text-sm text-muted-foreground">{t('No Session operations or trace steps have been recorded yet.')}</p>
               )}
             </CardContent>
           </Card>
@@ -658,51 +672,51 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                   <AttributionBadge type={selectedCommit.attribution.type} source={selectedCommit.attribution.source} />
                 </div>
                 <SheetTitle className="font-mono text-sm break-all">{selectedCommit.id}</SheetTitle>
-                <SheetDescription className="font-sans text-xs">
+                <SheetDescription className="font-sans text-sm">
                   {selectedCommit.branch ?? t('Branch not recorded')} · {selectedCommit.at ? when(selectedCommit.at) : t('Time not recorded')}
                 </SheetDescription>
               </SheetHeader>
-              <div className="flex flex-col gap-4 px-4 pb-6 font-sans text-xs">
+              <div className="flex flex-col gap-4 px-4 pb-6 font-sans text-sm">
                 {selectedCommit.producerSessionId && selectedCommit.producerSessionId !== session.id && (
                   <Alert role="status" className="rounded-xl font-sans">
-                    <AlertDescription className="font-sans text-xs">
+                    <AlertDescription className="font-sans text-sm">
                       {t('This Commit was produced by Session {session}, not this Session; this Session references or holds it.', { session: selectedCommit.producerSessionId })}
                     </AlertDescription>
                   </Alert>
                 )}
-                <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-xl border bg-card p-3 text-xs">
+                <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-xl bg-muted/30 p-3.5 text-sm">
                   <dt className="text-muted-foreground">{t('Branch')}</dt>
-                  <dd className="font-mono text-xs break-all">{selectedCommit.branch ?? '—'}</dd>
+                  <dd className="font-mono text-sm break-all">{selectedCommit.branch ?? '—'}</dd>
                   <dt className="text-muted-foreground">{t('Workspace')}</dt>
-                  <dd className="font-mono text-xs break-all">{selectedCommit.workspace ?? '—'}</dd>
+                  <dd className="font-mono text-sm break-all">{selectedCommit.workspace ?? '—'}</dd>
                   <dt className="text-muted-foreground">{t('Project')}</dt>
-                  <dd className="font-mono text-xs break-all">{selectedCommit.project ?? '—'}</dd>
+                  <dd className="font-mono text-sm break-all">{selectedCommit.project ?? '—'}</dd>
                   <dt className="text-muted-foreground">{t('Operations')}</dt>
-                  <dd className="font-mono text-xs break-all">{selectedCommit.methods.join(', ') || '—'}</dd>
+                  <dd className="font-mono text-sm break-all">{selectedCommit.methods.join(', ') || '—'}</dd>
                   <dt className="text-muted-foreground">{t('Tool call')}</dt>
-                  <dd className="font-mono text-xs break-all">{selectedCommit.toolCallId ?? '—'}</dd>
+                  <dd className="font-mono text-sm break-all">{selectedCommit.toolCallId ?? '—'}</dd>
                   {selectedCommit.paths.length > 0 && (
                     <>
                       <dt className="text-muted-foreground">{t('Recorded paths')}</dt>
-                      <dd><ul className="flex flex-col gap-0.5 font-mono text-xs">{selectedCommit.paths.map((path) => <li key={path} className="break-all">{path}</li>)}</ul></dd>
+                      <dd><ul className="flex flex-col gap-0.5 font-mono text-sm">{selectedCommit.paths.map((path) => <li key={path} className="break-all">{path}</li>)}</ul></dd>
                     </>
                   )}
                 </dl>
 
-                <section className="flex flex-col gap-1.5">
+                <section className="flex flex-col gap-2 border-t pt-4">
                   <h3 className="text-sm font-medium text-foreground">{t('Attribution evidence')}</h3>
-                  <ul className="list-disc pl-4 text-xs text-muted-foreground">
+                  <ul className="list-disc pl-4 text-sm text-muted-foreground">
                     {selectedCommit.attribution.evidence.map((item) => <li key={item} className="font-sans leading-relaxed">{item}</li>)}
                   </ul>
                 </section>
 
-                <Separator />
-
-                {selectedCommit.branch && (selectedCommit.project ?? project) ? (
-                  <CommitDiffSection project={(selectedCommit.project ?? project)!} branch={selectedCommit.branch} commitId={selectedCommit.id} />
-                ) : (
-                  <p className="text-muted-foreground">{t('Project or Branch is not recorded for this Commit, so its diff cannot be read here. Open it in History to read by Commit id.')}</p>
-                )}
+                <section className="border-t pt-4">
+                  {selectedCommit.branch && (selectedCommit.project ?? project) ? (
+                    <CommitDiffSection project={(selectedCommit.project ?? project)!} branch={selectedCommit.branch} commitId={selectedCommit.id} />
+                  ) : (
+                    <p className="text-muted-foreground">{t('Project or Branch is not recorded for this Commit, so its diff cannot be read here. Open it in History to read by Commit id.')}</p>
+                  )}
+                </section>
 
                 <div className="flex flex-wrap gap-2">
                   {selectedCommit.project && (
@@ -852,18 +866,18 @@ function SessionCommitTableRow({ row, sessionId, canOpen, onDetails, onOpenHisto
       className="cursor-pointer align-top outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       <TableCell className="py-2.5" onClick={(event) => event.stopPropagation()}>
-        <button type="button" onClick={onDetails} title={row.id} className="rounded font-mono text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <button type="button" onClick={onDetails} title={row.id} className="rounded font-mono text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
           {shortId(row.id)}
         </button>
         {row.producerSessionId && row.producerSessionId !== sessionId && (
-          <span className="block max-w-40 truncate font-sans text-[10.5px] text-muted-foreground" title={row.producerSessionId}>{t('Other producer')}</span>
+          <span className="block max-w-40 truncate font-sans text-sm text-muted-foreground" title={row.producerSessionId}>{t('Other producer')}</span>
         )}
       </TableCell>
       <TableCell className="py-2.5"><RelationBadge relation={row.relation} /></TableCell>
-      <TableCell className="max-w-32 py-2.5 font-mono text-xs break-all" title={row.branch ?? undefined}>{row.branch ?? '—'}</TableCell>
+      <TableCell className="max-w-32 truncate py-2.5 font-mono text-sm" title={row.branch ?? undefined}>{row.branch ?? '—'}</TableCell>
       <TableCell className="max-w-52 py-2.5">
-        <code className="block truncate font-mono text-xs" title={row.methods.join(', ')}>{row.methods[0] ?? t('Workspace head')}</code>
-        {row.methods.length > 1 && <span className="font-sans text-[10.5px] text-muted-foreground">{t('+{n} more operations', { n: row.methods.length - 1 })}</span>}
+        <code className="block truncate font-mono text-sm" title={row.methods.join(', ')}>{row.methods[0] ?? t('Workspace head')}</code>
+        {row.methods.length > 1 && <span className="font-sans text-sm text-muted-foreground">{t('+{n} more operations', { n: row.methods.length - 1 })}</span>}
       </TableCell>
       <TableCell className="py-2.5">
         {row.headOnly && row.outcome === null
@@ -873,7 +887,7 @@ function SessionCommitTableRow({ row, sessionId, canOpen, onDetails, onOpenHisto
       <TableCell className="py-2.5">
         <AttributionBadge type={row.attribution.type} source={row.attribution.source} evidence={row.attribution.evidence} />
       </TableCell>
-      <TableCell className="whitespace-nowrap py-2.5 font-sans text-xs text-muted-foreground" title={when(row.at)}>{row.at ? ago(row.at) : '—'}</TableCell>
+      <TableCell className="whitespace-nowrap py-2.5 font-sans text-sm text-muted-foreground" title={when(row.at)}>{row.at ? ago(row.at) : '—'}</TableCell>
       <TableCell className="py-2.5" onClick={(event) => event.stopPropagation()}>
         <Button size="sm" variant="outline" className="rounded-lg" disabled={!canOpen} onClick={onOpenHistory}>
           {t('Open in History')}
@@ -904,7 +918,7 @@ function PersistenceBadge({ state }: { state: string }) {
 function SummaryFact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="mb-1 font-sans text-xs text-muted-foreground">{label}</dt>
+      <dt className="mb-1 font-sans text-sm text-muted-foreground">{label}</dt>
       <dd className="min-w-0 font-sans">{children}</dd>
     </div>
   )

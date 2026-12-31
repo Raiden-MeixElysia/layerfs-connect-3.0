@@ -48,7 +48,7 @@ export function OutcomeBadge({ outcome, errorCode, className }: { outcome: strin
         {icon}
         <span>{t(look.label)}</span>
       </Badge>
-      {errorCode && kind !== 'success' && <span className="font-sans text-[11px] font-normal break-all text-muted-foreground" title={errorCode}>{errorCode}</span>}
+      {errorCode && kind !== 'success' && <span className="font-sans text-sm font-normal break-all text-muted-foreground" title={errorCode}>{errorCode}</span>}
     </span>
   )
 }
