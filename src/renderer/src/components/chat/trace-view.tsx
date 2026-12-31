@@ -5,7 +5,7 @@
 // earlier" reads the page before. While the chat works, its events re-read
 // the loaded rows (at most once a second).
 import type { HostEvent, TracePage, TraceRecord, TraceWrite } from '@shared/host-api'
-import { ArrowUpRight, ChevronRight, CircleAlert, Flag, Layers, Search, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronRight, CircleAlert, Flag, Layers, Search, X } from 'lucide-react'
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { LfsBranch, LfsCommit, LfsFork, LfsLayer, LfsMerge, LfsProject, LfsWorkspace } from '@/components/lfs-icons'
@@ -712,8 +712,9 @@ function Detail({ r }: { r: TraceRecord }) {
       {r.checks && r.checks.length > 0 && (
         <Block label="Checks">
           {r.checks.map((c) => (
-            <div key={c.name} className={cn(!c.ok && 'text-destructive')}>
-              {c.ok ? '✓' : '✗'} {c.name}: {c.detail}
+            <div key={c.name} className={cn('flex items-start gap-1.5', !c.ok && 'text-destructive')}>
+              {c.ok ? <Check aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-success" /> : <X aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-destructive" />}
+              <span><span className="sr-only">{c.ok ? t('Passed') : t('Failed')}</span>{c.name}: {c.detail}</span>
             </div>
           ))}
         </Block>

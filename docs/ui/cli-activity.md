@@ -27,6 +27,8 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 | [2] | Filter controls | components/activity/activity-page.tsx:325 | Source select (journal / CLI calls), Outcome filter, Attribution legend, Refresh |
 | [3] | Activity Table | components/activity/activity-page.tsx:448 | Fixed 10 columns: Time, Session, Agent, Operation, Project, Branch, Workspace, Outcome, Commit, Attribution type |
 
+Standalone Activity PageHeader and body container share `w-full` and `px-6 @min-[56rem]/workspace:px-8` gutters (`project-view.tsx` embedded Activity tab keeps its compact flex gutters).
+
 ## Outcome and attribution semantics
 
 `OutcomeBadge` (`<OutcomeBadge outcome={row.outcome} errorCode={row.errorCode} />`) maps success -> `Success` (green check), failed/refused -> `Refused` / failure badge with `Denied` label when refused (`errorCode` preserved in detail Alert), unknown/interrupted -> `Unknown result` (never Success). `AttributionBadge` shows `Direct`, `Reconciled`, `Imported` (with `Legacy dsh-layerfs record` note when imported), `Manual`, or `Unknown`. `Outcome` and `Operation` use UI sans; `Branch`, `Commit`, `Workspace` path, session/turn/tool ids use mono.

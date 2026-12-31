@@ -45,9 +45,11 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 Branch and tab context are preserved across the five tabs via URL segments (`tab`, `branch`) and controlled state. Legacy aliases (`project-view.tsx`): `work`/`worktree`/`worktrees`/`sandboxes`/`storage` -> `workspaces`; `live`/`chats`/`sessions`/`runs` -> `trajectory`; `blame` -> `files`; `map` -> `history` (opens Map view inside History).
 
+Non-embedded ProjectView body and PageHeader share `w-full` and `px-6 @min-[56rem]/workspace:px-8` gutters; embedded Chat ProjectView keeps its own chat gutter.
+
 ## States
 
-Project loading: PageHeader skeleton and `aria-busy` panels. Project error / Store unavailable: inline Alert / Refusal with original error type and Retry. Files tree keeps `role="tree"` with empty folder message and file-level load errors in FileBody.
+Project loading: PageHeader skeleton and `aria-busy` panels. Project error / Store unavailable: inline Alert / Refusal with original error type and Retry. Files tree keeps `role="tree"` with empty folder message and file-level load errors in FileBody. StoreBanner unresolved renders shared `UnresolvedCalls` (sans labels, mono commands, copy buttons).
 
 ## Menus and dialogs
 

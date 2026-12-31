@@ -14,6 +14,7 @@ import { Archive, ArrowRightLeft, Database, Folder, FolderPlus, HardDrive, HardD
 import { type CSSProperties, type ReactNode, useState } from 'react'
 
 import { runsOn } from '@/components/projects/where-chips'
+import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { StateChip } from '@/components/state-chip'
 import { BACKUP } from '@/components/storage/bucket-card'
 import { Chip } from '@/components/storage/chips'
@@ -26,7 +27,6 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ago, bytes } from '@/data/format'
 import { jobOutcome, jobUncertain } from '@/data/job-progress'
-import { clearingCall } from '@/data/states'
 import { t, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { BackupFile, BucketRow, MachineSandbox, StorageJob, StorageView, StoreBackupLink, StoreRow } from '@shared/host-api'
@@ -299,7 +299,7 @@ export function StoreCard({ store: s, index, machine, buckets, job, sizeScaleByt
             ) : s.state === 'unresolved' ? (
               <div className="flex min-w-0 flex-col gap-1">
                 <p className="font-sans text-[11px] text-muted-foreground">{t('An earlier operation is unresolved. Check its status, then run the matching LayerFS command to resolve it.')}</p>
-                <code className="block font-mono text-[11px] leading-relaxed break-all text-foreground">{t('see {status} · clear: {clear}', clearingCall('store', s.name, s.op))}</code>
+                <UnresolvedCalls entity="store" name={s.name} op={s.op} className="mt-1" />
               </div>
             ) : null}
             {moves.length > 0 && (

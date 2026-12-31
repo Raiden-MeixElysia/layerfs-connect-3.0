@@ -108,3 +108,67 @@ test('settings dialogs and status chips use shared shadcn and non-colour-only st
   const badge = readFileSync(join(componentsDir, 'shared/attribution-badge.tsx'), 'utf8')
   for (const kind of ['direct', 'reconciled', 'imported', 'manual', 'unknown']) assert.ok(badge.includes(`${kind}:`), `AttributionBadge handles ${kind}`)
 })
+
+test('mx-auto max-width containers stretch w-full and align PageHeader gutters by workspace container', () => {
+  const offenders = []
+  for (const file of walk(componentsDir)) {
+    const src = readFileSync(file, 'utf8')
+    const classes = [...src.matchAll(/className="([^"]*mx-auto[^"]*max-w-[^"]*)"/g)].map((m) => m[1])
+    for (const cls of classes) {
+      if (!/(?:^|\s)w-full(?:\s|$)/.test(cls)) offenders.push(`${relative(root, file)}: missing w-full in "${cls}"`)
+      if (cls.includes('sm:px-')) offenders.push(`${relative(root, file)}: viewport sm:px instead of workspace gutter in "${cls}"`)
+    }
+  }
+  assert.deepEqual(offenders, [])
+
+  const headerBodyFiles = [
+    'compute/compute-page.tsx',
+    'storage/storage-page.tsx',
+    'sessions/session-page.tsx',
+    'projects/projects-home.tsx',
+    'activity/activity-page.tsx',
+    'settings/settings-dialog.tsx',
+  ]
+  for (const rel of headerBodyFiles) {
+    const src = readFileSync(join(componentsDir, rel), 'utf8')
+    for (const m of src.matchAll(/className="([^"]*mx-auto[^"]*max-w-[^"]*)"/g)) {
+      assert.ok(m[1].includes('px-6') && m[1].includes('@min-[56rem]/workspace:px-8'), `${rel} gutter matches PageHeader: ${m[1]}`)
+    }
+  }
+})
+
+test('skip link preserves hash route and targets a focusable main landmark', () => {
+  const app = readFileSync(join(root, 'src/renderer/src/App.tsx'), 'utf8')
+  assert.ok(app.includes('href="#main-content"'), 'skip link points at main-content')
+  assert.ok(app.includes('event.preventDefault()'), 'skip link prevents hash navigation')
+  assert.ok(app.includes('id="main-content"') && app.includes('tabIndex={-1}'), 'main landmark has matching id and tabindex -1')
+})
+
+test('flat primary button theme keeps a token focus-visible outline ring outside box-shadow', () => {
+  const theme = readFileSync(join(root, 'src/renderer/src/cindy-theme.css'), 'utf8')
+  assert.match(theme, /:root \.btn-primary:focus-visible\s*\{\s*outline:\s*2px solid var\(--ring\);\s*outline-offset:\s*2px;\s*\}/)
+})
+
+test('pressed shadow token is a valid box-shadow list item so Input ring-3 is not invalidated', () => {
+  const tokens = readFileSync(join(root, 'src/renderer/src/tokens.css'), 'utf8')
+  assert.doesNotMatch(tokens, /--pressed:\s*none\s*;/)
+  assert.match(tokens, /--pressed:\s*0 0 (?:transparent|#0000);/)
+})
+
+test('unresolved LayerFS commands use the shared sans-label / mono-command component everywhere', () => {
+  const users = [
+    'storage/store-card.tsx',
+    'storage/operations.tsx',
+    'storage/store-page.tsx',
+    'compute/compute-page.tsx',
+    'compute/machine-page.tsx',
+    'compute/machine-sandboxes.tsx',
+    'projects/store-banner.tsx',
+    'projects/sandbox-tiles.tsx',
+  ]
+  for (const rel of users) {
+    const src = readFileSync(join(componentsDir, rel), 'utf8')
+    assert.ok(src.includes('<UnresolvedCalls'), `${rel} renders UnresolvedCalls`)
+    assert.equal(src.includes('see {status} · clear: {clear}'), false, `${rel} no longer concatenates labels into mono text`)
+  }
+})

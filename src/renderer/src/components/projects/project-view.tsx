@@ -437,7 +437,7 @@ export function ProjectView({
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full w-full min-w-0 flex-col gap-3 px-4 pt-3 pb-6 sm:px-6">
+        <div className="mx-auto flex min-h-full w-full min-w-0 flex-col gap-3 px-6 pt-3 pb-6 @min-[56rem]/workspace:px-8">
           {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
           {s && state.error && <AsyncBanner kind="stale" detail={state.error.message} action={<Button variant="outline" size="sm" onClick={refresh}>{t('Retry')}</Button>} />}
           {s && <StoreBanner state={s} onStart={(machine) => startStoreMachine(machine)} />}

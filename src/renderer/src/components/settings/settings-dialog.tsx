@@ -86,7 +86,7 @@ export function SettingsView({ section, onSection, mode }: {
           description={t('Models, runs, agents, extensions, tools, and interface preferences.')}
         />
         <div className="@container/settings w-full flex-1">
-          <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 px-4 pb-12 @min-[44rem]/settings:grid-cols-[12rem_minmax(0,1fr)] @min-[44rem]/settings:items-start @min-[56rem]/workspace:px-8">
+          <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 px-6 pb-12 @min-[44rem]/settings:grid-cols-[12rem_minmax(0,1fr)] @min-[44rem]/settings:items-start @min-[56rem]/workspace:px-8">
             <nav aria-label={t('Settings sections')} className="flex min-w-0 flex-wrap gap-1 rounded-xl border bg-card/70 p-2 @min-[44rem]/settings:flex-col">
               {navButtons}
             </nav>

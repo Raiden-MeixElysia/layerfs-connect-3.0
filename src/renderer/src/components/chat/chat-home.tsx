@@ -1,5 +1,5 @@
 import { useI18n } from '@/i18n'
-import { Archive, ArchiveRestore, CircleHelp, Clipboard, CopyPlus, FileJson, FileText, LoaderCircle, MoreHorizontal, Pencil, Play, ShieldQuestion, WifiOff, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, CircleHelp, Clipboard, CopyPlus, FileJson, FileText, LoaderCircle, MoreHorizontal, Pencil, Play, ShieldQuestion, WifiOff, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { AgentModels, AgentSessionDetail, AgentSessionSummary, ChatScenario, ModelSelection } from '@shared/agent-api'
 import { projectKey, projectLabel, projectRef } from '@shared/host-api'
@@ -678,7 +678,7 @@ export function ChatHome({ projects, initialProject, initialSession, startNew, o
           {openChild
             ? <button type="button" onClick={() => setChildView(null)} className="min-w-0 max-w-[28%] truncate rounded-md text-[15px] font-medium tracking-tight text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">{session?.title ?? t("New chat")}</button>
             : !fresh ? <h1 className="min-w-0 flex-1 truncate text-xl leading-7 font-medium tracking-normal text-foreground">{session?.title ?? t("New chat")}</h1> : null}
-          {openChild && <><span aria-hidden="true" className="shrink-0 text-[15px] text-muted-foreground">›</span><h1 className="min-w-0 flex-1 truncate text-xl leading-7 font-medium tracking-normal text-foreground">{openChild.agent}</h1></>}
+          {openChild && <><ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><h1 className="min-w-0 flex-1 truncate text-xl leading-7 font-medium tracking-normal text-foreground">{openChild.agent}</h1></>}
           {session && <SubagentsMenu children={session.children} open={subagentsOpen} onOpenChange={setSubagentsOpen} current={childView} onOpen={(id) => { setChildView(id); setView('chat') }} />}
           {connection !== 'connected' && <span role="status" title={connection === 'reconnecting' ? t("Connection lost. Reconnecting to the host…") : t("Connecting to the host…")} className="order-2 inline-flex max-w-full items-center gap-1 text-[11px] text-muted-foreground @min-[42rem]/workspace:order-none"><WifiOff className="size-3 shrink-0" /><span>{connection === 'reconnecting' ? t("Reconnecting") : t("Connecting")}</span></span>}
           {running && connection === 'connected' && (

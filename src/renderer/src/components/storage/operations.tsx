@@ -5,13 +5,14 @@ import { CheckCircle2, CircleAlert, CircleHelp, HardDriveUpload, LoaderCircle } 
 import { useState } from 'react'
 
 import { Refusal } from '@/components/refusal'
+import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { StateChip } from '@/components/state-chip'
 import { Chip } from '@/components/storage/chips'
 import { Bar } from '@/components/storage/meters'
 import { Button } from '@/components/ui/button'
 import { ago, bytes } from '@/data/format'
 import { endedWords, jobOutcome, jobUncertain } from '@/data/job-progress'
-import { clearingCall, opWords } from '@/data/states'
+import { opWords } from '@/data/states'
 import { host } from '@/host/client'
 import { t, useI18n } from '@/i18n'
 import type { StorageJob, StoreRow } from '@shared/host-api'
@@ -53,10 +54,7 @@ function OpRow({ store: s }: { store: StoreRow }) {
         {s.op?.started && <span className="ml-auto text-muted-foreground">{t('started {when}', { when: ago(s.op.started) })}</span>}
       </div>
       {s.state === 'unresolved' && (
-        <div className="font-sans text-xs text-muted-foreground">
-          <span className="mr-2">{t('Unresolved operation — inspect status, then clear with:')}</span>
-          <code className="font-mono text-[11px] break-all text-foreground">{t('see {status} · clear: {clear}', clearingCall('store', s.name, s.op))}</code>
-        </div>
+        <UnresolvedCalls entity="store" name={s.name} op={s.op} className="text-xs" />
       )}
     </div>
   )

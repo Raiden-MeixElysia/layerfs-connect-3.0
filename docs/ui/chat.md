@@ -52,14 +52,14 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Session h1 and Conversation actions | components/chat/chat-home.tsx:694 | Title h1 (20px medium), SubagentsMenu and actions menu |
+| [1] | Session h1 and Conversation actions | components/chat/chat-home.tsx:694 | Title h1 (20px medium); subagent child view separates parent button and child h1 with Lucide ChevronRight |
 | [2] | WorkspaceStatus | components/chat/chat-home.tsx:767 | Branch and Workspace context for project chats |
 | [3] | TraceView (Trace view) | components/chat/chat-home.tsx:753 | Session trace timeline; opens checkpoints in Project History |
 | [4] | Composer | components/chat/composer.tsx:63 | Textarea, slash command listbox, attachment input, send/stop |
 
 ## States
 
-Loading: centered `role="status"` spinner with `Loading...`. Empty welcome: `chat-welcome-identity` h1 and Composer. Missing session / no project fallback: `shown` falls back to `chat` when `projectView` has no `activeProject` or `trace` has no `session`. Reconnecting / pending approvals render `role="status"` banners without covering Composer.
+Loading: centered `role="status"` spinner with `Loading...`. Empty welcome: `chat-welcome-identity` h1 and Composer. Missing session / no project fallback: `shown` falls back to `chat` when `projectView` has no `activeProject` or `trace` has no `session`. Reconnecting / pending approvals render `role="status"` banners without covering Composer. Trace Checks rows use Lucide `Check` / `X` icons with `sr-only` `Passed` / `Failed` text instead of Unicode check/cross glyphs.
 
 ## Menus and dialogs
 

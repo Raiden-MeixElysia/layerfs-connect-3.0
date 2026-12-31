@@ -4,7 +4,7 @@
 // side), what it is doing in words, its bytes, speed and time left; how it
 // ended (done for a minute, a failure until dismissed, with Try again). The
 // card's footer, a Store page's steps and activity, and a Machines tile's chip.
-import { Check, ChevronDown, CircleHelp, LoaderCircle, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, CircleHelp, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Refusal } from '@/components/refusal'
@@ -75,7 +75,7 @@ function Measures({ job: j }: { job: StorageJob }) {
   )
 }
 
-/** A move's halves in words: "Pull to Home ✓ ▸ Push to lima-dev". */
+/** A move's halves in words: Pull to Home (done check), then Push to target. */
 function Halves({ job: j }: { job: StorageJob }) {
   const half = halfOf(j)
   return (
@@ -84,7 +84,7 @@ function Halves({ job: j }: { job: StorageJob }) {
         {t('Pull to Home')}
         {half === 1 && <Check className="size-3 text-success" />}
       </span>
-      <span aria-hidden="true" className="text-faint">▸</span>
+      <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-faint" />
       <span className={cn('truncate', half === 1 && 'text-foreground/85')}>{t('Push to {place}', { place: place(j.target) })}</span>
     </span>
   )

@@ -8,9 +8,10 @@ import { CircleAlert, Clock, LoaderCircle, Power, TriangleAlert } from 'lucide-r
 import { useState } from 'react'
 
 import { Notice } from '@/components/storage/notice'
+import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { Refusal } from '@/components/refusal'
 import { Button } from '@/components/ui/button'
-import { clearingCall, opWords } from '@/data/states'
+import { opWords } from '@/data/states'
 import { t, useI18n } from '@/i18n'
 import type { ProjectState } from '@shared/host-api'
 
@@ -31,11 +32,10 @@ export function StoreBanner({ state, onStart }: { state: ProjectState; onStart?:
     )
   }
   if (p.storeState === 'unresolved') {
-    const calls = clearingCall('store', store, op)
     return (
       <Notice tone="danger" icon={TriangleAlert} title={t('Store {store} is unresolved: {op}', { store, op: opWords(op) ?? t('an operation') })}>
         {t('Its outcome was lost; Store calls are refused until the clearing call runs.')}
-        <span className="mt-1 block font-mono text-[11.5px]">{t('see {status} · clear: {clear}', calls)}</span>
+        <UnresolvedCalls entity="store" name={store} op={op} className="mt-1 text-xs" />
         {refused}
       </Notice>
     )

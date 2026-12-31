@@ -238,7 +238,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
           </div>
         }
       />
-      <div className="mx-auto flex w-full max-w-none flex-col gap-4 px-4 pt-1 pb-12 sm:px-6">
+      <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-4 px-6 pt-1 pb-12 @min-[56rem]/workspace:px-8">
         {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
         {data && error && <AsyncBanner kind="stale" detail={error.message} action={<Button variant="outline" size="sm" onClick={projects.reload}>{t('Retry')}</Button>} />}
         {data && failedDetails > 0 && (

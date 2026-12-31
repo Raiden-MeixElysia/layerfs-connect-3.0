@@ -117,7 +117,7 @@ export function SessionPage({ sessionId, onBack, onOpenChat, onOpenProject, onOp
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto">
           <PageHeader sticky motion={false} size="md" width="max-w-3xl" title={t('Session')} />
-          <div className="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-4">
+          <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-3 px-6 py-4 @min-[56rem]/workspace:px-8">
             <LoadError error={error} what={t('Session')} onRetry={query.reload} />
             {onBack && (
               <Button variant="outline" size="sm" className="w-fit rounded-lg" onClick={onBack}>
@@ -134,7 +134,7 @@ export function SessionPage({ sessionId, onBack, onOpenChat, onOpenProject, onOp
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto">
           <PageHeader sticky motion={false} size="md" width="max-w-3xl" title={t('Session')} />
-          <div className="mx-auto max-w-3xl px-6 py-4">
+          <div className="mx-auto w-full min-w-0 max-w-3xl px-6 py-4 @min-[56rem]/workspace:px-8">
             <Loading label={t('Reading Session…')} />
           </div>
         </div>
@@ -374,7 +374,7 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
           }
         />
 
-        <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4 px-6 pt-2 pb-10 sm:px-8">
+        <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4 px-6 pt-2 pb-10 @min-[56rem]/workspace:px-8">
           {reconnecting && <AsyncBanner kind="reconnecting" />}
           {stale && <AsyncBanner kind="stale" detail={stale.message} />}
           {partialErrors.length > 0 && <AsyncBanner kind="partial" detail={partialErrors.slice(0, 2).join(' · ')} />}
@@ -431,14 +431,16 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                 </SummaryFact>
                 <SummaryFact label={t('Turns')}>
                   <span className="font-sans text-base font-medium tabular-nums">{turns}</span>
-                  <span className="block text-[11px] text-muted-foreground">
-                    {turnsSource === 'trace' ? t('Counted from trace user turns') : turnsSource === 'trace-window' ? t('Counted in loaded trace window') : t('Current execution turns')}{session.execution && turnsSource !== 'execution' ? ` · ${t('exec')} ${session.execution.turns}` : ''}
+                  <span className="block font-sans text-[11px] text-muted-foreground">
+                    {turnsSource === 'trace' ? t('Counted from trace user turns') : turnsSource === 'trace-window' ? t('Counted in loaded trace window') : t('Current execution turns')}
+                    {session.execution && turnsSource !== 'execution' ? ` · ${t('Runtime total: {n}', { n: session.execution.turns })}` : ''}
                   </span>
                 </SummaryFact>
                 <SummaryFact label={t('Tool calls')}>
                   <span className="font-sans text-base font-medium tabular-nums">{toolCalls}</span>
-                  <span className="block text-[11px] text-muted-foreground">
-                    {toolCallsSource === 'trace' ? t('Counted from trace tool rows') : toolCallsSource === 'trace-window' ? t('Counted in loaded trace window') : t('Reported usage')}{session.usage && toolCallsSource !== 'usage' ? ` · ${t('usage')} ${session.usage.toolCalls}` : ''}
+                  <span className="block font-sans text-[11px] text-muted-foreground">
+                    {toolCallsSource === 'trace' ? t('Counted from trace tool rows') : toolCallsSource === 'trace-window' ? t('Counted in loaded trace window') : t('Reported usage')}
+                    {session.usage && toolCallsSource !== 'usage' ? ` · ${t('Reported total: {n}', { n: session.usage.toolCalls })}` : ''}
                   </span>
                 </SummaryFact>
                 <SummaryFact label={t('Workspace')}>

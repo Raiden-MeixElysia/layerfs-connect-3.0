@@ -26,6 +26,7 @@ body { isolation: isolate; background: var(--background); }
 }
 :root .btn-primary:hover:not(:disabled) { background: var(--primary-hover); box-shadow: none; }
 :root .btn-primary:active:not(:disabled) { background: var(--primary-pressed); box-shadow: none; }
+:root .btn-primary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 :root .text-brand { color: var(--foreground); background: none; }
 :root .bg-brand { background: var(--primary); }
 :root .page-header[data-stuck], :root .page-header.page-header-solid[data-stuck] {

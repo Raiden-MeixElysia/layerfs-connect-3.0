@@ -21,11 +21,11 @@ import { StateChip } from '@/components/state-chip'
 import { Bar } from '@/components/storage/meters'
 import { Card } from '@/components/storage/overview/row-parts'
 import { Crumbs } from '@/components/tabs/crumbs'
+import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { Button } from '@/components/ui/button'
 import { BUILT_IN, downReason, gib, inUse, kindLabel, machineState, type Os, sizeOf, storesOn } from '@/data/compute'
 import type { MachineAction } from '@/data/machine-actions'
 import { shortDigest } from '@/data/format'
-import { clearingCall } from '@/data/states'
 import { cn } from '@/lib/utils'
 import type { AgentSessionSummary } from '@shared/agent-api'
 import type { MachineSandbox, MachinesView } from '@shared/host-api'
@@ -83,7 +83,6 @@ export function MachinePage({ name, view, os, act, ops, chats, open, onToggle, o
   const disk = m.disk && live?.freeDisk != null ? Math.max(0, m.disk - live.freeDisk) / m.disk : null
   // the disk bar says what is free; the size line leaves it out then
   const size = sizeOf(m, os, disk !== null ? undefined : live)
-  const calls = clearingCall('machine', m.name, state.op)
 
   return (
     <div className="flex flex-col gap-6">
@@ -126,7 +125,7 @@ export function MachinePage({ name, view, os, act, ops, chats, open, onToggle, o
         {(reason || error !== null || state.state === 'unresolved') && (
           <div className={cn('flex flex-col gap-1 rounded-xl px-3.5 py-2.5 text-xs', attention === 'danger' ? 'bg-destructive/[0.06] text-destructive' : 'bg-muted/60')}>
             {reason && <p className="break-words">{reason}</p>}
-            {state.state === 'unresolved' && <p className="font-sans text-xs text-muted-foreground"><span className="mr-2">{t('Unresolved operation:')}</span><code className="font-mono text-[11px] break-all text-foreground">{t('see {status} · clear: {clear}', { status: calls.status, clear: calls.clear })}</code></p>}
+            {state.state === 'unresolved' && <UnresolvedCalls entity="machine" name={m.name} op={state.op} className="text-xs" />}
             {m.stores.length > 0 && attention === 'danger' && <p className="text-muted-foreground">{t(m.stores.length === 1 ? 'Its Store can’t be used until it answers.' : 'Its {n} Stores can’t be used until it answers.', { n: m.stores.length })}</p>}
             {error !== null && <Refusal error={error} />}
           </div>

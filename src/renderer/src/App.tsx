@@ -20,6 +20,7 @@ import { StoragePage } from '@/components/storage/storage-page'
 import { TabErrorBoundary } from '@/components/tabs/tab-error-boundary'
 import { setGo } from '@/components/tabs/go'
 import { sameTarget, useTabs, type ProjectLocation, type TabPlace, type TabTarget } from '@/components/tabs/use-tabs'
+import { Button } from '@/components/ui/button'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { UpgradeScreen, useConversion } from '@/components/upgrade-screen'
@@ -90,6 +91,7 @@ export function App() {
     },
   }))
   const projects = useProjects()
+  const mainRef = useRef<HTMLElement>(null)
 
   const desktopSidebarPref = useRef(readDesktopSidebarPreference())
   const [sidebarOpen, setSidebarOpen] = useState(() =>
@@ -262,6 +264,20 @@ export function App() {
   return (
     <SettingsContext.Provider value={settings}>
       <TooltipProvider>
+        <Button asChild className="fixed top-3 left-1/2 z-50 -translate-x-1/2 -translate-y-[200%] shadow-md focus-visible:translate-y-0 motion-reduce:transition-none">
+          <a
+            href="#main-content"
+            onClick={(event) => {
+              event.preventDefault()
+              const main = mainRef.current
+              if (!main) return
+              main.focus({ preventScroll: true })
+              main.scrollIntoView({ block: 'nearest' })
+            }}
+          >
+            {t('Skip to main content')}
+          </a>
+        </Button>
         <SidebarProvider open={sidebarOpen} onOpenChange={showSidebar} className="app-shell relative isolate h-svh min-h-0 w-full overflow-hidden">
           <AppSidebar
             selected={selected}
@@ -277,7 +293,7 @@ export function App() {
           />
           <div className="canvas relative z-10 flex h-svh min-w-0 flex-1 flex-col">
             <WindowBar />
-            <main className="vt-page tab-body @container/workspace relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <main ref={mainRef} id="main-content" tabIndex={-1} className="vt-page tab-body @container/workspace relative flex min-h-0 min-w-0 flex-1 flex-col outline-none">
               <TabErrorBoundary key={`${tab.id}:${selected.kind}:${selected.id}`}>
                 {page === 'chat' && (
                   <ChatHome

@@ -1,6 +1,6 @@
 # Machines
 
-Source: `src/renderer/src/components/compute/compute-page.tsx`, `src/renderer/src/components/compute/machine-card.tsx`, `src/renderer/src/components/compute/machine-page.tsx`, `src/renderer/src/components/compute/add-machine.tsx`     Opens from: sidebar Machines or `#/machines` (`#/compute` alias); detail `#/machines?focus=machine:<name>`
+Source: `src/renderer/src/components/compute/compute-page.tsx`, `src/renderer/src/components/compute/machine-card.tsx`, `src/renderer/src/components/compute/machine-page.tsx`, `src/renderer/src/components/compute/add-machine.tsx`, `src/renderer/src/components/shared/unresolved-calls.tsx`     Opens from: sidebar Machines or `#/machines` (`#/compute` alias); detail `#/machines?focus=machine:<name>`
 Legend file paths are relative to `src/renderer/src/`; sample names and values in diagrams are illustrative only.
 
 ## Machines board
@@ -29,11 +29,13 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | ComputePage PageHeader | components/compute/compute-page.tsx:70 | Machines header with New machine and Refresh |
-| [2] | LayerFS runtime card | components/compute/compute-page.tsx:143 | CLI configured/unavailable, mono CLI/home paths, daemon record fact |
-| [3] | Machines section grid | components/compute/compute-page.tsx:336 | Responsive grid of MachineTile and NewMachineTile |
+| [1] | ComputePage PageHeader | components/compute/compute-page.tsx:71 | Machines header with New machine and Refresh |
+| [2] | LayerFS runtime card | components/compute/compute-page.tsx:144 | CLI configured/unavailable, mono CLI/home paths, daemon record fact |
+| [3] | Machines section grid | components/compute/compute-page.tsx:334 | Responsive grid of MachineTile and NewMachineTile |
 | [4] | MachineTile | components/compute/machine-card.tsx:159 | Name stretch button opens detail; power button, store chips, menu |
 | [5] | MachineMenu MoreButton | components/compute/machine-card.tsx:70 | Dropdown menu with settings and remove actions |
+
+Machines PageHeader and `w-full` body containers share `max-w-5xl` and `px-6 @min-[56rem]/workspace:px-8` gutters so h1, actions, runtime card and grid align. Unresolved machine and sandbox blocks render `UnresolvedCalls` (sans `Status command:` / `Clear command:` labels, mono `code` commands with `break-words` word wrapping instead of `break-all`, and ghost `icon-xs` shadcn copy buttons with per-command `aria-label`, `Copied` state and unmount timer cleanup).
 
 ## Machine detail page
 
@@ -56,7 +58,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 ## States
 
-CLI `Unavailable`: runtime card shows `Unavailable` Badge and explanation in UI sans (path stays mono); machine actions that require CLI surface Host `Refusal` (`error !== null && <Refusal error={error} ... />`) with original error code. Daemon record `null` renders `Not reported` -- never claims daemon is running. Stopped / starting / stopping machines disable or spin buttons appropriately.
+CLI `Unavailable`: runtime card shows `Unavailable` Badge and explanation in UI sans (path stays mono); machine actions that require CLI surface Host `Refusal` (`error !== null && <Refusal error={error} ... />`) with original error code. Daemon record `null` renders `Not reported` -- never claims daemon is running. Stopped / starting / stopping machines disable or spin buttons appropriately. Machine detail unresolved notice and `machine-sandboxes.tsx` unresolved rows also use `UnresolvedCalls`.
 
 ## Menus and dialogs
 

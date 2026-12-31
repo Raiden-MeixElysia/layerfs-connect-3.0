@@ -244,7 +244,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   if (detail && view)
     return (
       <div className="@container/storage flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto flex min-w-0 max-w-5xl flex-col gap-4 px-4 pt-6 pb-12 @min-[30rem]/storage:px-6 @min-[56rem]/storage:px-8">
+        <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-6 pt-6 pb-12 @min-[56rem]/workspace:px-8">
           {bridgeBanners}
           {failed !== null && (
             <Notice tone="danger" icon={TriangleAlert} title={t('Refused')} actions={<Button size="sm" variant="ghost" className="h-7 rounded-xl px-2 text-xs" onClick={() => setFailed(null)}>{t('Dismiss')}</Button>}>
@@ -347,7 +347,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
           </div>
         }
       />
-      <div className="mx-auto flex min-w-0 max-w-5xl flex-col gap-3 px-4 pt-2 pb-12 @min-[30rem]/storage:px-6 @min-[56rem]/storage:px-8">
+      <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-3 px-6 pt-2 pb-12 @min-[56rem]/workspace:px-8">
         {bridgeBanners}
         {!view ? (
           storage.error ? <LoadError error={storage.error} what={t('Storage')} onRetry={storage.reload} /> : <Loading label={t('Reading the Stores')} />

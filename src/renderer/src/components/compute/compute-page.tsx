@@ -18,6 +18,7 @@ import { MachinePage } from '@/components/compute/machine-page'
 import type { SandboxOps } from '@/components/compute/machine-sandboxes'
 import { PageHeader } from '@/components/motion/page-header'
 import { HostStatusBadge, useHostBridgeState } from '@/components/shared/host-status-badge'
+import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
 import { Notice } from '@/components/storage/notice'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -25,7 +26,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Spinner } from '@/components/ui/spinner'
-import { clearingCall, opWords } from '@/data/states'
+import { opWords } from '@/data/states'
 import { ago } from '@/data/format'
 import { addable, downReason, factsOf, type MachineKey, machineOrder, machineState, type Os } from '@/data/compute'
 import type { MachineAction } from '@/data/machine-actions'
@@ -235,7 +236,7 @@ export function ComputePage({ onOpenProject, onOpenChat, focus, onOpenMachine, b
   if (detail && available)
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto flex min-w-0 max-w-5xl flex-col gap-4 px-4 pt-1.5 pb-12 @min-[30rem]/workspace:px-6 @min-[56rem]/workspace:px-8">
+        <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-6 pt-1.5 pb-12 @min-[56rem]/workspace:px-8">
           {bridgeBanners}
           {runtimeCard}
           <MachinePage key={`${detail}`} name={detail} view={available} os={os} act={act} ops={ops} chats={chats} open={open} onToggle={toggle} onBack={() => showMachine(null)} back={back} onOpenProject={onOpenProject} onOpenChat={onOpenChat} />
@@ -266,7 +267,7 @@ export function ComputePage({ onOpenProject, onOpenChat, focus, onOpenMachine, b
           </div>
         }
       />
-      <div className="mx-auto flex min-w-0 max-w-5xl flex-col gap-4 px-4 pt-2 pb-12 @min-[30rem]/workspace:px-6 @min-[56rem]/workspace:px-8">
+      <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-6 pt-2 pb-12 @min-[56rem]/workspace:px-8">
         {bridgeBanners}
         {runtimeCard}
         {!view ? (
@@ -309,7 +310,6 @@ export function ComputePage({ onOpenProject, onOpenChat, focus, onOpenMachine, b
 
             {down.map((m) => {
               const st = machineState(m, available.status[m.name])
-              const calls = clearingCall('machine', m.name, st.op)
               return (
               <Notice
                 key={m.name}
@@ -324,9 +324,7 @@ export function ComputePage({ onOpenProject, onOpenChat, focus, onOpenMachine, b
               >
                 {downReason(m, available.status[m.name]) && <span className="block break-words">{downReason(m, available.status[m.name])}</span>}
                 {st.state === 'unresolved' && (
-                  <span className="block font-mono text-[11.5px] text-muted-foreground">
-                    {t('see {status} · clear: {clear}', { status: calls.status, clear: calls.clear })}
-                  </span>
+                  <UnresolvedCalls entity="machine" name={m.name} op={st.op} className="mt-1 text-xs" />
                 )}
                 {m.stores.length > 0 && <span className="block text-muted-foreground">{t(m.stores.length === 1 ? 'Its Store can’t be used until it answers.' : 'Its {n} Stores can’t be used until it answers.', { n: m.stores.length })}</span>}
               </Notice>

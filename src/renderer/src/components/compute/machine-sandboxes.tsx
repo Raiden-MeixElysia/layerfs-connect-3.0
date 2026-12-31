@@ -16,6 +16,7 @@ import { Collapse } from '@/components/motion'
 import { StoreChip } from '@/components/projects/where-chips'
 import { Refusal } from '@/components/refusal'
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog'
+import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { uncertainError } from '@/components/projects/states'
 import { StateChip } from '@/components/state-chip'
 import { Bar } from '@/components/storage/meters'
@@ -25,7 +26,6 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { chatsOn } from '@/data/compute'
 import { shortDigest } from '@/data/format'
-import { clearingCall } from '@/data/states'
 import { chatLive } from '@/host/use-chat-sessions'
 import { useHostQuery } from '@/host/use-host'
 import { cn } from '@/lib/utils'
@@ -152,7 +152,7 @@ function SandboxPanel({ b, index, ops, machineImage, chats, expanded, onToggle, 
 
       {(b.state === 'unresolved' || closing.error !== null || (closing.unknown && closing.unknown.length > 0)) && (
         <div className="flex flex-col gap-0.5 px-3.5 pb-2.5 text-[11.5px] text-destructive">
-          {b.state === 'unresolved' && <p className="font-sans break-words">{t('see {status} · clear: {clear}', clearingCall('sandbox', b.name, b.op))}</p>}
+          {b.state === 'unresolved' && <UnresolvedCalls entity="sandbox" name={b.name} op={b.op} className="mb-1 text-xs" />}
           {closing.error !== null && <Refusal error={closing.error} compact />}
           {closing.unknown && closing.unknown.length > 0 && <span title={closing.unknown.join('\n')}>{t('Closed by force; Workspaces of unknown state: {list}', { list: closing.unknown.join(', ') })}</span>}
         </div>

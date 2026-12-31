@@ -30,6 +30,8 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 Eleven table columns in order (`project-table.tsx`): `Project`, `Project key`, `Branch`, `Workspace`, `Recent commit`, `Last activity`, `Machine`, `Store`, `Running agents`, `Recent session`, plus sr-only `Actions`. Group headings render `t('No grouping')` (`No grouping` (zh-CN translation)) when Group = No grouping. Wide table scrolls inside `table-container`; page itself never overflows horizontally.
 
+Projects PageHeader and body container both use `w-full` (`max-w-none`) and `px-6 @min-[56rem]/workspace:px-8` gutters so title, filter toolbar and table edges align at every workspace width.
+
 ## States
 
 Loading: `aria-busy="true"` `Loading projects` block. Empty: `states.tsx` empty state with explanation and New project action. Error / LayerFS unavailable: inline error / Unavailable notice with Retry; never a blank page.

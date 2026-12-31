@@ -393,7 +393,7 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
       )}
 
       <div className={embedded ? 'flex min-w-0 flex-col gap-3' : 'min-h-0 flex-1 overflow-y-auto'}>
-        <div className={embedded ? 'flex min-w-0 flex-col gap-3' : 'mx-auto flex w-full min-w-0 flex-col gap-3 px-6 pb-8 pt-1 sm:px-8'}>
+        <div className={embedded ? 'flex min-w-0 flex-col gap-3' : 'mx-auto flex w-full min-w-0 flex-col gap-3 px-6 pt-1 pb-8 @min-[56rem]/workspace:px-8'}>
           {filters}
 
           {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}

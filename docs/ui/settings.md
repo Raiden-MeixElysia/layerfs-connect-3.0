@@ -31,6 +31,8 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 | [3] | Section panel | components/settings/settings-dialog.tsx:93 | Active section body (SectionBody) inside labelled region |
 | [4] | Extension row + Switch | components/settings/extensions-section.tsx:15 | Switch changes open confirmation before mutating |
 
+Settings PageHeader and the section grid share `w-full` and `px-6 @min-[56rem]/workspace:px-8` gutters so the h1, section navigation and section panel left edges align at every workspace width.
+
 ## SettingsDialog (modal from Chat)
 
 `SettingsDialog` wraps the same section navigation and `SectionBody` inside shadcn `DialogContent` with an sr-only `DialogTitle` (`Settings`) and a Close icon button (`aria-label="Close"`). Opening and closing never mutates the route hash.

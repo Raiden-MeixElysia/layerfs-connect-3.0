@@ -5,9 +5,10 @@ import { useState } from 'react'
 
 import { go } from '@/components/tabs/go'
 import { LfsBranch, LfsSandbox, LfsWorkspace } from '@/components/lfs-icons'
+import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { StateChip } from '@/components/state-chip'
 import { Refusal } from '@/components/refusal'
-import { clearingCall, stateLook } from '@/data/states'
+import { stateLook } from '@/data/states'
 import { host } from '@/host/client'
 
 /** Closes a Sandbox; a refused close offers a forced one, which names the Workspaces of unknown state. */
@@ -122,7 +123,7 @@ function SandboxTile({ sandbox, branches, reading, unavailable, onBrowseFiles, o
     <ul className="flex flex-col mt-3 gap-1" aria-label={t('Mounted Workspaces')}>
       {sandbox.state === 'unresolved' && <li className="rounded-lg bg-destructive/5 px-3 py-2 font-sans text-xs leading-relaxed text-destructive">
         <span className="block">{t('An earlier Sandbox operation is unresolved. Check status and clear it with LayerFS.')}</span>
-        <code className="mt-1 block font-mono text-[11px] break-all text-foreground">{t('see {status} · clear: {clear}', clearingCall('sandbox', sandbox.name, sandbox.op))}</code>
+        <UnresolvedCalls entity="sandbox" name={sandbox.name} op={sandbox.op} className="mt-1" />
       </li>}
       {refusal ? <li className="rounded-lg bg-warning/5 px-3 py-2 text-xs break-words text-warning">
         <span className="font-semibold">{refusal.code}</span>: {refusal.message}

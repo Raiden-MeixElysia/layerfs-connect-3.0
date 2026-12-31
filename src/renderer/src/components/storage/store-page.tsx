@@ -17,6 +17,7 @@ import { SectionTitle } from '@/components/compute/target-parts'
 import { revealStyle } from '@/components/motion/reveal'
 import { Empty } from '@/components/projects/states'
 import { runsOn, RunsOnChips } from '@/components/projects/where-chips'
+import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { StateChip } from '@/components/state-chip'
 import { BACKUP } from '@/components/storage/bucket-card'
 import { Chip } from '@/components/storage/chips'
@@ -29,7 +30,6 @@ import { Crumbs } from '@/components/tabs/crumbs'
 import { go } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
 import { ago, bytes, when } from '@/data/format'
-import { clearingCall } from '@/data/states'
 import { chatLive, chatProject, useChatSessions } from '@/host/use-chat-sessions'
 import type { ProjectCatalog } from '@/host/use-projects'
 import { cn } from '@/lib/utils'
@@ -88,7 +88,6 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
   const native = s.machine === 'native'
   const machine = view.machines.find((m) => m.name === s.machine)
   const canAdd = canAddProject(s, on)
-  const calls = clearingCall('store', s.name, s.op)
   const stopped = machine?.state === 'stopped'
   const now = Date.now()
 
@@ -166,10 +165,10 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
             <div className="flex min-w-0 flex-col gap-1 font-sans">
               {s.down && <p className="break-words">{s.down}</p>}
               {s.state === 'unresolved' && (
-                <p className="flex flex-wrap items-center gap-1.5">
-                  <span>{t('Unresolved operation — inspect status, then clear with:')}</span>
-                  <code className="font-mono text-[11px] break-all text-foreground">{t('see {status} · clear: {clear}', calls)}</code>
-                </p>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <p className="font-sans text-xs text-muted-foreground">{t('Unresolved operation — inspect status, then clear with:')}</p>
+                  <UnresolvedCalls entity="store" name={s.name} op={s.op} />
+                </div>
               )}
               {stopped && !s.down && <p>{t('{machine} is stopped: nothing starts it for you.', { machine: s.machine ?? '' })}</p>}
             </div>

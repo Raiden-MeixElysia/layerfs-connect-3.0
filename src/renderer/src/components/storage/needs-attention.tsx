@@ -67,7 +67,12 @@ export function DoctorFindings({ read }: { read: Loaded<DoctorReport> }) {
               )}
             </span>
             <span className="text-xs break-words">{f.message}</span>
-            {f.fix && <span className="font-mono text-[11.5px] break-words text-muted-foreground">{t('fix: {call}', { call: f.fix })}</span>}
+            {f.fix && (
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 font-sans text-xs text-muted-foreground">
+                <span className="shrink-0">{t('Fix command:')}</span>
+                <code className="min-w-0 font-mono text-[11.5px] break-words text-foreground">{f.fix}</code>
+              </span>
+            )}
           </li>
         ))}
       </ul>

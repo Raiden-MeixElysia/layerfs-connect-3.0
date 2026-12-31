@@ -1,6 +1,6 @@
 # Storage
 
-Source: `src/renderer/src/components/storage/storage-page.tsx`, `src/renderer/src/components/storage/store-card.tsx`, `src/renderer/src/components/storage/store-page.tsx`, `src/renderer/src/components/storage/job-progress.tsx`, `src/renderer/src/components/storage/storage-dialogs.tsx`     Opens from: sidebar Storage or `#/storage`; Store detail via `#/storage?focus=store:<name>`
+Source: `src/renderer/src/components/storage/storage-page.tsx`, `src/renderer/src/components/storage/store-card.tsx`, `src/renderer/src/components/storage/store-page.tsx`, `src/renderer/src/components/storage/job-progress.tsx`, `src/renderer/src/components/storage/storage-dialogs.tsx`, `src/renderer/src/components/shared/unresolved-calls.tsx`, `src/renderer/src/components/storage/needs-attention.tsx`     Opens from: sidebar Storage or `#/storage`; Store detail via `#/storage?focus=store:<name>`
 Legend file paths are relative to `src/renderer/src/`; sample names and values in diagrams are illustrative only.
 
 ## Storage board (Stores and Backups)
@@ -27,6 +27,8 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 | [2] | JobsChip | components/storage/job-progress.tsx:338 | Header chip combines running, failed and unknown job counts |
 | [3] | StoreCard section | components/storage/store-card.tsx:182 | Card wrapper is a section without data-slot; stretch name button opens detail |
 
+Storage PageHeader and `w-full max-w-5xl` body use `px-6 @min-[56rem]/workspace:px-8` so the h1, segmented tabs and Store cards share one left edge (`mx-auto` flex children no longer shrink-to-fit without `w-full`).
+
 ## Storage job semantics (JobPanel)
 
 ```text
@@ -45,9 +47,11 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 |---|---|---|---|
 | [1] | JobPanel | components/storage/job-progress.tsx:102 | Four outcome branches; unknown/interrupted never render Success or check icon |
 
+Unresolved Store commands on cards, Store detail, operations rows and banners share `UnresolvedCalls` (`components/shared/unresolved-calls.tsx`): sans labels above mono commands that wrap at word boundaries, plus a copy Button per command. Doctor findings (`needs-attention.tsx`) render a sans `Fix command:` label beside the mono command; `Halves` uses a Lucide `ChevronRight` separator instead of a Unicode triangle.
+
 ## Store detail page
 
-`StorePage` renders an `h1` with the Store name (`font-sans text-xl font-medium`), `focus=store:<name>` opens it and external hash navigation back to `#/storage` clears `focus`. Projects table inside Store detail uses `role="table"` with `aria-label="Projects in {store}"`; each project button (`Open {name}`) opens the project.
+`StorePage` renders an `h1` with the Store name (`font-sans text-xl font-medium`), keeps its sans `Unresolved operation` explanation `p` above `UnresolvedCalls`, and `focus=store:<name>` opens it (external hash navigation back to `#/storage` clears `focus`). Projects table inside Store detail uses `role="table"` with `aria-label="Projects in {store}"`; each project button (`Open {name}`) opens the project.
 
 ## States
 
