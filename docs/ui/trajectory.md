@@ -6,96 +6,89 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 ## Trajectory board
 
 ```text
-+-[1] Filter toolbar (flex-wrap) --------------------------------------------------------------+
-| [Search trajectory______] [v All callers] [v All kinds] [v All outcomes]                     |
-| Buttons: [Import session]  [Refresh]                                                         |
-| Caller: All callers / Agent / Host / Background                                              |
-| Operation kind: All kinds / File / Branch / Commit / Workspace / Sandbox / Other             |
-+----------------------------------------------------------------------------------------------+
-+-[2] AsyncBanner stack (conditional, above table) --------------------------------------------+
-| reconnecting (bridge) | stale (detail) | partial (errors) | unknown (hasUnknown)             |
-+----------------------------------------------------------------------------------------------+
-+-[3] Trajectory Table (min-w-[88rem], inner horizontal scroll) -------------------------------+
-| 15 headers: sr-only Expand plus 14 visible columns (lines 202-216):                          |
-| Time, Session, Turn, Tool call, Caller, Category, Operation,                                 |
-| Project, Branch, Workspace, Outcome, Commit, Changed files, Duration                         |
-| Row: Session link button, mono Operation, OutcomeBadge, Commit button; click expands         |
-+----------------------------------------------------------------------------------------------+
++-[1] Filter Card (<Card size="sm">, CardContent flex-wrap p-3) ----------------------------+
+| [Search trajectory________] [v All callers] [v All kinds] [v All outcomes]                |
+| [Import session]  [Refresh]                                                               |
++-------------------------------------------------------------------------------------------+
+| AsyncBanner stack (conditional, outside Cards): reconnecting | stale | partial | unknown  |
++-[2] Trajectory Card (<Card className="gap-0 overflow-hidden py-0">) ----------------------+
+| CardHeader (border-b): CardTitle "Trajectory" + count Badge                               |
+| CardContent states: LoadError | Loading | Empty | table scroller                           |
+| Table min-w-[88rem] text-sm (15 TableHeads: sr-only Expand + 14 visible columns):         |
+| Time, Session, Turn, Tool call, Caller, Category, Operation, Project, Branch, Workspace,  |
+| Outcome (OutcomeBadge + compact AttributionBadge side by side), Commit, Changed files,    |
+| Duration                                                                                  |
++-------------------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Filter toolbar + Import session | components/projects/trajectory-tab.tsx:94 | Search Input (`:97`), Caller Select (`:105`, options `:111-114`), Operation kind Select (`:118`, options `:124-130`), Outcome Select (`:134`), `Import session` outline Button (`:149-152`) and `Refresh` (`:153`) |
-| [2] | AsyncBanner stack | components/projects/trajectory-tab.tsx:169 | `reconnecting` (`:169`), `stale` with error detail (`:170`), `partial` listing failing session refs/codes (`:171-176`) and `unknown` when any shown row has `outcome === 'unknown'` (`:177`, `hasUnknown` at `:90`) |
-| [3] | Trajectory Table | components/projects/trajectory-tab.tsx:199 | `<Table aria-label={t('Agent operation trajectory')}>` (`:199`, `min-w-[88rem] text-xs`) with 15 `TableHead`s (`:202-216`: sr-only `Expand` plus 14 visible columns including `Category` badge column) |
+| [1] | Filter Card | components/projects/trajectory-tab.tsx:95 | `<Card size="sm" className="py-0">` (`:95`) with `<CardContent className="flex min-w-0 flex-wrap items-center gap-2.5 p-3">` (`:96`), Search `Input` (`:99-105`), Caller `Select` (`:107`, trigger `:108`, items `:113-116`), Operation kind `Select` (`:120`, trigger `:121`, items `:126-132`), Outcome `Select` (`:136`, trigger `:137`, `SelectContent` `:140`, items `:142-147`), `Import session` Button (`:151-154`) and `Refresh` Button (`:155-158`) |
+| [2] | Trajectory table Card | components/projects/trajectory-tab.tsx:182 | `<Card className="gap-0 overflow-hidden py-0">` (`:182`), `CardHeader` (`:183`) with `CardTitle` `Trajectory` and count `Badge` (`:184-187`), guarded `LoadError` inside `CardContent` (`:189-192`), `Loading` (`:195`), `Empty` (`:199-213`, title `:202`, `Clear filters` Button `:205`, explanation `:209-211`), and table `CardContent min-w-0 @container/traj overflow-hidden p-0` (`:215`) holding `<Table className="min-w-[88rem] text-sm">` (`:216`) and 15 `TableHead`s (`:219-233`) |
 
-Filters pass to `host.journal` (`trajectory-tab.tsx:70-76`: `project`, `limit: 300`, and `outcome`/`caller`/`category` when not `all`), and text search (`query`, `:81-89`) matches client-side across `agentTitle`, `sessionId`, `operation`, `branch`, `workspace`, `commitId`, `project` and `changedFiles`. `usePoll` refreshes every 8s while there is no error (`:79`). Caller badges use `Bot` (`Agent` for external agent calls), `Server` (`Host`) or `Cpu` (`Background`) icon + text (`CALLER_LOOK` at `:49-53`), and Category badges map file/branch/commit/workspace/sandbox/project/other to Lucide icons and text (`CATEGORY_LOOK` at `:39-47`). No caption bar above the table and no filler cards.
+`ImportSessionDialog` mounts between filter Card and banners (`trajectory-tab.tsx:161-169`). Banners render outside Cards (`:172-180`): `reconnecting` (`:172`), `stale` with error message (`:173`), `partial` listing `shortRef(sessionId) (code)` (`:174-179`), and `unknown` when `hasUnknown` (`:91`, `:180`). Filters pass to `host.journal` (`:70-79`: `project`, `limit: 300`, and `outcome`/`caller`/`category` only when not `all`) with an 8s poll while there is no error (`:80`). Client-side search (`query` `:82-90`) matches `agentTitle`, `sessionId`, `operation`, `branch`, `workspace`, `commitId`, `project` and `changedFiles`.
 
-## Row expansion and attribution badges
+Columns and cells in `TrajectoryRows` (`trajectory-tab.tsx:267`): row `<TableRow>` (`:283`) toggles expansion on click with `data-state={open ? 'selected' : undefined}`; expand icon Button (`:285-295`, `aria-expanded` `:289`) stops propagation. Session button (`:300-309`) shows `agentTitle || sessionId` (`:308`, full `title` `:305`, `max-w-40 truncate` `:306`) and navigates via `onOpenSession`. Caller badges use `Bot`/`Server`/`Cpu` icon + text (`CALLER_LOOK` `:50-54`, cell `:313-315`); Category badges use `CATEGORY_LOOK` icons and text (`:40-48`, cell `:316-318`). `Operation` is `<code className="block truncate font-mono text-sm">` (`:320`); Project, Branch and Workspace cells use `truncate` with full-value `title` (`:322-324`) so `whitespace-nowrap` table cells never spill into neighbors. Outcome cell (`:325-330`) uses `flex flex-nowrap items-center gap-1.5` (`:326`) with `OutcomeBadge` (`:327`) and `<AttributionBadge compact />` (`:328`) side by side on one line; `AttributionBadge` (`attribution-badge.tsx:57`) hides `originText` when `compact` (`:79`) and uses icon + text pills for all five kinds (`Direct`, `Reconciled`, `Imported`, `Manual`, `Unknown`).
+
+## Row expansion
 
 ```text
-+-[1] Expanded detail cell (TableCell colSpan=15, font-sans text-xs) ----------------------+
-| Left dl: Full Session id, Agent (id/parent/model), Tool call,                            |
-| Workspace, Project key, Source (mono values, sans Source)                                |
-| Right column:                                                                            |
-|   errorMessage box (errorCode + message, sans) when present                              |
-|   Changed files (count) + scrollable mono path list or empty note                        |
-|   Attribution evidence (<label>) + bulleted evidence list (font-sans)                    |
-|   [Open Session page] (if onOpenSession) [Open Commit in History] (if commitId)          |
-+------------------------------------------------------------------------------------------+
++-[1] Expanded TableCell colSpan=15 (sticky left-0 w-[100cqw], font-sans text-sm) ----------+
+| Left <dl> (grid-cols-[7.5rem_minmax(0,1fr)]): Full Session id, Agent, Tool call, Workspace|
+|   Project key, Source (sans provenance label)                                             |
+| Right column: errorMessage destructive-tinted box | Changed files (count) + mono list     |
+|   Attribution evidence bullets | [Open Session page] [Open Commit in History]             |
++-------------------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Expanded row detail and trigger | components/projects/trajectory-tab.tsx:339 | Expand toggle button in `TrajectoryRows` (`:249`, Button at `:267-275` with `aria-expanded` and `aria-label`); detail `TableCell colSpan={15}` at `:341` with facts `<dl>` (`:343-356`), error box (`:358-363`), Changed files list (`:365-373`), `Attribution evidence` bullets (`:375-378`) and navigation buttons (`:380-383`) |
+| [1] | Expanded detail cell | components/projects/trajectory-tab.tsx:358 | Inner detail wrapper `sticky left-0 w-[100cqw] ... font-sans text-sm whitespace-normal sm:grid-cols-2` (`:358`, inside `TableCell colSpan={15}` `:357`) containing facts `<dl>` (`:359`, `Tool call` fallback `:365`), `errorMessage` box (`:374-379`), `Changed files` (`:381-388`, scrollable mono `<ul>` `:385`) and `Attribution evidence` bullets (`:391-394`) plus navigation buttons (`:397-398`) |
 
-Attribution uses `journalAttribution(row)` (`:261`) and `AttributionBadge` (five kinds: `Direct`, `Reconciled`, `Imported`, `Manual`, `Unknown` -- icon + text on semantic attribution tokens; `Unknown` neutral, never `Direct`; `Imported` notes legacy source when applicable). Outcomes use `OutcomeBadge` (`Outcome`, `Failed`, `Refused`, `Running`, `Unknown result`); unknown/interrupted never render `Success`. `Source` fact is UI sans; identifiers (`Session id`, `Tool call`, `Workspace`, `Project key`, `Commit`) are mono.
+`journalAttribution(row)` (`trajectory-tab.tsx:279`) supplies `{ type, source, evidence }` for both the compact row badge and expanded `Source` / `Attribution evidence` blocks. Outcomes use `OutcomeBadge` (`success` -> `Success`, `failed` -> `Failed`, `refused` -> `Refused`, `running` -> `Running`, `unknown`/`interrupted` -> `Unknown result`); unknown or interrupted rows never render `Success`. Identifiers (`Full Session id`, `Agent`, `Tool call`, `Workspace`, `Project key`) are mono `text-sm` and `Source` is sans `text-sm` (`:370-371`). Expansion renders in normal flow inside the `<tbody>` without nested Cards.
 
 ## States
 
-Loading (no cached page): `Loading` label `Reading agent trajectory...` (`:182`). Error with no cached data: `LoadError` with original error code and `Retry` (`:180`). Empty: `Empty` (`Workflow` icon) distinguishing filter no-match (`No operations match these filters` with `Clear filters` button, `:186-190`) from no recorded operations (`No agent operations recorded yet`, explanation at `:195` mentions external Agent sessions and importing saved session branches). Partial read failures render the `partial` banner while still showing readable rows (`:171-176`); unknown outcomes show `unknown` banner and neutral badges.
+- Hard error with no cached page (`trajectory-tab.tsx:189-192`): `LoadError` `Trajectory` with original error and `Retry` inside table `CardContent p-4`. Initial loading (`:193-196`): `Loading` `Reading agent trajectory...` inside `CardContent p-0`.
+- Empty (`:197-213`): `Empty` with `Workflow` icon distinguishes filter no-match (`No operations match these filters` plus `Clear filters` button resetting `query` and all three Selects at `:205`) from no recorded rows (`No agent operations recorded yet` with explanation of external Agent LayerFS calls and importing saved session branches, `:209-211`).
+- Partial and stale data keep the last good table visible: `stale` and `partial` banners render above the Card (`:173-179`) while unknown outcomes show the neutral `unknown` banner (`:180`) and neutral badges.
 
 ## Menus and dialogs
 
 ```text
-+-[1] Outcome filter SelectContent -> SelectGroup -----------+
-| SelectItem value="all"      All outcomes                   |
-| SelectItem value="success"  Success                        |
-| SelectItem value="failed"   Failed                         |
-| SelectItem value="refused"  Refused                        |
-| SelectItem value="running"  Running                        |
-| SelectItem value="unknown"  Unknown result                 |
-+------------------------------------------------------------+
++-[1] Outcome filter SelectContent (popper below trigger) ----+  Caller / kind Selects:   |
+| SelectGroup                                                  |  same SelectGroup        |
+|   All outcomes / Success / Failed / Refused / Running /      |  pattern in their own    |
+|   Unknown result                                             |  SelectContent           |
++--------------------------------------------------------------+--------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Outcome filter SelectContent | components/projects/trajectory-tab.tsx:138 | `SelectContent` -> `SelectGroup` (`:138-146`) with the six options above (`SelectItem` at `:140-145`); `Unknown result` stays distinct from `Success` and `Failed` |
+| [1] | Outcome filter SelectContent | components/projects/trajectory-tab.tsx:140 | `SelectContent` (`:140`) -> `SelectGroup` (`:141`) with six `SelectItem`s (`:142-147`) opened below `SelectTrigger` (`:137`, `rounded-lg`); all items inherit 14px `text-sm` menu typography |
 
 ```text
-+-[1] DialogContent (rounded-2xl, sm:max-w-xl) ----------------------------------------+
-| DialogTitle (FolderInput icon): Import session                                       |
-| DialogDescription: import saved session branch from project LayerFS session store    |
-+--------------------------------------------------------------------------------------+
-+-[2] Portable session list (max-h-[24rem], overflow-y-auto) --------------------------+
-| Row: title (manifest.title or session_id) + mono session_id / branch (+ problem)     |
-|   local === true  -> Badge (On this host) + [Open] button                            |
-|   local === false -> [Import] (disabled when !item.valid or busyId !== null)         |
-| States: Spinner Loading... | LoadError + Retry | empty note | importError Alert      |
-+--------------------------------------------------------------------------------------+
-+-[3] DialogFooter --------------------------------------------------------------------+
-| [Close] (outline, onOpenChange(false))                                               |
-+--------------------------------------------------------------------------------------+
++-[1] Import session DialogContent (rounded-2xl, sm:max-w-xl) ------------------------------+
+| DialogTitle (FolderInput icon) + DialogDescription (font-sans text-sm)                    |
++-[2] Portable session list (max-h-[24rem] overflow-y-auto) --------------------------------+
+| importError destructive Alert (when import fails)                                         |
+| Row bg-muted/30 rounded-xl: title (truncate) + mono session_id - branch (+ problem)       |
+|   local: Badge "On this host" + [Open] | remote: [Import] (disabled if invalid or busy)   |
+| States: Spinner Loading... | LoadError + Retry | empty note                               |
++-------------------------------------------------------------------------------------------+
+| DialogFooter: [Close] (outline)                                                           |
++-------------------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | ImportSessionDialog header | components/sessions/import-session-dialog.tsx:51 | shadcn `DialogContent` (`:51`) with `DialogTitle` (`:53`) and `DialogDescription` (`:57`); opened from Trajectory via `<ImportSessionDialog>` (`trajectory-tab.tsx:158-167`) |
-| [2] | Portable session list | components/sessions/import-session-dialog.tsx:62 | Data loaded on open from `host.portableSessions(project)` (`GET /api/sessions/portable?project=...`, `:30`); row container `:81`, local branch (`:91-97`), remote `Import` button (`:99-110`); states `Spinner` (`:69`), `LoadError` + Retry (`:74`), empty text (`:76`) and `importError` Alert (`:64`) |
-| [3] | DialogFooter | components/sessions/import-session-dialog.tsx:118 | Footer (`:118`) with single `Close` outline button (`:119`) |
+| [1] | Import session Dialog header | components/sessions/import-session-dialog.tsx:51 | shadcn `DialogContent` (`:51`, `rounded-2xl sm:max-w-xl`) with `DialogTitle` (`:53`) and `font-sans text-sm` `DialogDescription` (`:57`); mounted from Trajectory (`trajectory-tab.tsx:161-169`) |
+| [2] | Portable session list | components/sessions/import-session-dialog.tsx:62 | Scroll list `max-h-[24rem]` (`:62`) with `importError` `Alert` (`:64`), `Spinner` status row (`:69-71`), `LoadError` (`:74`), empty text (`:76`), and item rows `rounded-xl bg-muted/30` (`:81`); local branch shows `On this host` `Badge` and `Open` Button (`:91-96`), remote branch shows `Import` Button disabled when item is invalid or `busyId !== null` (`:99-110`, disabled at `:103`); footer `DialogFooter` (`:118`) holds `Close` (`:119`) |
 
-Import behavior: `importOne` (`import-session-dialog.tsx:34-46`) calls `host.importSession({ project, sessionId })` (`POST /api/sessions/import`); on success `onImported` (`trajectory-tab.tsx:162-166`) closes the dialog, reloads Trajectory and opens read-only `#/sessions/<id>` via `onOpenSession`. Local items (`item.local`) show `On this host` Badge + `Open` button that calls `onImported(item.session_id)` directly without a POST. `Import` is disabled for `!item.valid` or while any import is busy (`busyId !== null`); failures keep the dialog open, show `importError` Alert and reload the portable list.
+Portable sessions load only while open via `host.portableSessions(project)` (`import-session-dialog.tsx:30`). `importOne` (`:34-46`) calls `host.importSession({ project, sessionId })` (`:38`); success calls `onImported(result.session.id)` (`:39`), and failure sets `importError` (`:41`), reloads the portable list (`:42`) and keeps the dialog open. `trajectory-tab.tsx:163-169` handles `onImported` by closing the dialog, reloading Trajectory and calling `onOpenSession(sessionId)` to open the read-only Session page. Local items (`item.local`) render `Open` calling `onImported(item.session_id)` directly (`:94`) with no POST.
 
 ## Notes
 
-Attribution tokens come from `tokens.css` (`--attribution-direct`, `reconciled`, `imported`, `manual`, `unknown`) mapped in `styles.css`; all pair color with icon and text label. Legacy project slugs `live`, `chats`, `sessions` and `runs` resolve to this tab (`project-view.tsx:43`); there is no separate Live tab or scenario player. Trajectory only reads recorded journal/receipt data and imports saved session branches -- it never starts a chat, model, simulation or run.
+- All filters live in one filter `Card` and the result table in a second `Card`; no `CardDescription` or caption small print is rendered.
+- Attribution tokens pair semantic color with icon and label; `compact` is used in the dense Outcome cell so provenance text stays in the expansion rather than wrapping or truncating into tiny text.
+- Legacy project slugs `live`, `chats`, `sessions` and `runs` resolve to this tab; Trajectory only reads journal records and imports saved session branches, never starting a chat, model or simulation.

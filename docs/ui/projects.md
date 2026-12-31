@@ -6,90 +6,84 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 ## Projects board
 
 ```text
-+-[1] PageHeader (sticky, max-w-none) ---------------------------------------------------------+
-| Projects                                [Refresh]  [+ New project] (primary)                 |
++-[1] PageHeader (width="max-w-none") ---------------------------------------------------------+
+| Projects                                       [Refresh]  [+ New project] (primary)          |
 +----------------------------------------------------------------------------------------------+
-+-[2] Filter / Group / Sort toolbar (flex-wrap) -----------------------------------------------+
-| [Search projects________] [v All statuses] [v No grouping] [v Recent activity]               |
-| Status: All statuses / Needs attention / Unavailable / Unknown                               |
-| Group:  No grouping / By Store / By machine                                                  |
-| Sort:   Recent activity / Name                                                               |
++-[2] Filter Card (<Card size="sm">, CardContent flex-wrap) ------------------------------------+
+| [Search projects____________] (x)  [v All statuses]  [v No grouping]  [v Recent activity]    |
 +----------------------------------------------------------------------------------------------+
-+-[3] ProjectTable (min-w-[104rem], inner overflow-x-auto) ------------------------------------+
-| 11 headers: Project, Project key, Branch, Workspace, Recent commit, Last activity,           |
-| Machine (plain span), Store (StoreChip), Sessions, Recent session, sr-only Actions           |
-| Group heading (only for By Store / By machine): StoreChip or MachineChip label               |
-| Sample: shop (Ready Badge) | main/shop | main | ws | dddddddd Fix tax... | 2m ago            |
++-[3] ProjectTable (<Card>, one Card per group section) ----------------------------------------+
+| CardHeader: CardTitle (role="heading" level 2: heading or Projects + count Badge)            |
+| Table min-w-[104rem] text-sm (11 columns, horizontal scroll inside CardContent p-0):          |
+| Project | Project key | Branch | Workspace | Recent commit | Last activity | Machine |       |
+| Store | Sessions | Recent session | sr-only Actions                                          |
 +----------------------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | PageHeader + actions | components/projects/projects-home.tsx:223 | Sticky PageHeader (`width="max-w-none"`) with Refresh (`:229`) and primary New project (`:232`) buttons; no subtitle |
-| [2] | Filter / Group / Sort controls | components/projects/projects-home.tsx:267 | Search Input (`:270`, Escape clears query, clear X button), status Select (`:284`), group Select (`:298`), sort Select (`:311`); Refresh lives in PageHeader, not here |
-| [3] | ProjectTable | components/projects/home/project-table.tsx:72 | 11-column shadcn Table (`min-w-[104rem] text-xs`) inside horizontal scroll container; group headings rendered by `ProjectsHome` above each table (`projects-home.tsx:335`) |
+| [1] | Projects PageHeader and actions | components/projects/projects-home.tsx:224 | `PageHeader` (`width="max-w-none"`, no subtitle) with Refresh Button (`:230`) and primary New project Button (`:233`) |
+| [2] | Filter, Group and Sort Card | components/projects/projects-home.tsx:268 | shadcn `<Card size="sm">` holding `CardContent` (`:269`): Search Input (`:272`, Escape clears, X clear at `:281`), status Select (`:286`), group Select (`:300`) and sort Select (`:313`); 14px `text-sm` controls, popper `SelectContent` below trigger |
+| [3] | ProjectTable Card partition | components/projects/home/project-table.tsx:73 | Each group `<section>` (`projects-home.tsx:336`) renders `ProjectTable` as its own `<Card>` with `CardHeader`/`CardTitle` (`:74-75`, `role="heading" aria-level={2}` plus count `Badge`), `CardContent p-0` (`:80`) and `Table` (`:81`) |
 
-Eleven table columns in order (`project-table.tsx:75-85`): `Project` (name + `ProjectRowStatus` icon/text Badge at `:41`), `Project key`, `Branch`, `Workspace`, `Recent commit` (short mono id, truncated message, relative time), `Last activity`, `Machine`, `Store`, `Sessions`, `Recent session`, plus sr-only `Actions`.
-
-- `Machine` cell (`project-table.tsx:155-161`) is a plain non-interactive `<span>` with `title` (or `Any machine` for PostgreSQL / `Unknown` when unknown); there is no Machine page link. `MachineChip` (`where-chips.tsx:35`) is itself a static `<span>` with Cpu icon and is used only for group headings / runs-on facts, never as a link.
-- `Store` cell renders `StoreChip` (opens Store detail on Storage via `go.store`, `project-table.tsx:164`) plus a `StateChip` only when Store needs words (`storeNeedsWord`).
-- `Sessions` cell (`project-table.tsx:168-174`) is a plain tabular count of non-archived session records for the project (or em dash placeholder when zero/loading); no running-agent badge and no dots. `Recent session` cell (`:176-193`) is a button opening read-only `#/sessions/<id>` via `onOpenSession` (icon + title; `CircleAlert` for error, spinner icon for recorded running state, `MessageSquare` otherwise). No `New chat` button exists.
-- Status filter options (`projects-home.tsx:291-294`): `All statuses` (`all`), `Needs attention` (`attention`), `Unavailable` (`unavailable`), `Unknown` (`unknown`). Sort options (`:318-319`): `Recent activity` (`recent`), `Name` (`name`).
-- Group options (`projects-home.tsx:305-307`): `No grouping` (`none`, `groupRows` returns `head: null` at `:36` so no group heading row is rendered), `By Store` (`store`, heading shows `StoreChip` + family/machine subtitle at `:47-51`), `By machine` (`machine`, `disabled={!sandboxes}` at `:307`; groups by `runsOn` machine with `Not running` bucket last at `:41-52`; falls back to `none` when `sandboxes` is null at `:216`).
-
-Projects PageHeader and body container (`projects-home.tsx:238`, `mx-auto w-full max-w-none ... px-6 @min-[56rem]/workspace:px-8`) share `max-w-none` and workspace gutters so title, filter toolbar and table left edges align at every workspace width.
+Layout and column facts:
+- Filter Select options all render in popper `SelectContent` (`ui/select.tsx`): status options `All statuses`, `Needs attention`, `Unavailable`, `Unknown` (`projects-home.tsx:293-296`); group options `No grouping`, `By Store`, `By machine` (`:307-309`, `By machine` `disabled={!sandboxes}`); sort options `Recent activity`, `Name` (`:320-321`).
+- Grouping (`groupRows`, `projects-home.tsx:36-55`): `none` returns `head: null` (`:37`) so each table's `CardTitle` reads `Projects`; `store` passes `StoreChip` plus a 14px family/machine fact span (`:48-52`); `machine` passes `MachineChip` or `Not running` (`:53`, `IDLE` bucket sorted last at `:45`). When `sandboxes` is null, machine grouping falls back to `none` (`:217`). Group headings live inside each group's `CardTitle`, never as loose headings above bare tables.
+- Status priority in `ProjectRowStatus` (`home/project-table.tsx:42-59`): `down`/`storeDown` -> `Store down` (`:46`); `busy`/`storeOp`/`Busy` refusal -> `Busy` (`:48`); `unresolved` -> `Unknown` (`:50`); `detail.state === 'error'` -> `Unavailable` (`:52`); other `refusal` -> `Refused` (`:54`); loading without branch -> `Reading...` (`:56`); else `Ready` (`:58`). Busy refusals stay `detail.state = 'loaded'` (`projects-home.tsx:142`) so they never show `Unavailable` or `Refused`. All status chips pair icon and text on 14px outline Badges.
+- Column cells (`home/project-table.tsx`): `Project` name + `ProjectRowStatus` (`:106`), `Project key` mono `truncate` (`:120-121`), `Branch` button stopping propagation (`:123-133`), `Workspace` mono `truncate` (`:138-142`), `Recent commit` short hash + truncated message + relative time (`:145-158`), `Last activity` tabular time (`:161`), `Machine` plain non-interactive `<span>` (`:164-168`, `Any machine` for PostgreSQL, `Unknown` when absent), `Store` `StoreChip` + optional `StateChip` (`:171-175`), `Sessions` plain tabular count or `--` (`:177-182`), `Recent session` button with state icon + title (`:184-201`) and Delete icon Button (`:204-214`).
+- `Machine` cell and `MachineChip` (`components/projects/where-chips.tsx:35`) are static text (`<span>` with Cpu icon on `MachineChip`); neither links to a Machine page. `StoreChip` (`where-chips.tsx:45`) is a button that stops click propagation and opens Store detail on Storage (`go.store`). `Recent session` stops propagation and opens read-only `#/sessions/<id>` via `onOpenSession` (or `onOpen(key)` fallback) at `home/project-table.tsx:188`; there is no `New chat` button.
 
 ## States
 
-- Bridge reconnecting: `AsyncBanner kind="reconnecting"` (`projects-home.tsx:239`); stale data with refresh error: `AsyncBanner kind="stale"` with Retry (`:240`).
-- Partial detail failure: `AsyncBanner kind="partial"` when `failedDetails > 0` (`:241-247`, explains unreadable Store/runtime cells show `Unknown` and offers `Retry details` bumping `detailTick`).
-- Initial load error (e.g. LayerFS `CliUnavailable` 503): `LoadError` with original error code and `Retry` (`:249`). Initial loading: 4 `Skeleton` rows in `aria-busy="true"` block (`:251`). `usePoll` refreshes project list every 15s (`:76`).
-- Empty list: `Empty` (`No projects yet`) with primary `Create project` (`:257`). Filter/search no-match: `Empty` (`No projects match`) with `Clear search` (`:328`). Screen-reader live count in `sr-only` `aria-live="polite"` (`:324`).
+- Bridge banners: `AsyncBanner kind="reconnecting"` only when `bridge.state === 'reconnecting'` (`projects-home.tsx:240`); `kind="stale"` with `Retry` when cached `data` and `error` (`:241`); `kind="partial"` when `failedDetails > 0` (`:242-248`, explains unreadable Store/runtime cells show `Unknown` and offers `Retry details` bumping `detailTick`).
+- Initial load error (`error && !data`, e.g. `CliUnavailable` 503): `LoadError` with original error code Badge and `Retry` (`projects-home.tsx:250`, `components/projects/states.tsx:85`). Initial loading renders an `aria-busy="true"` skeleton block (`:252`); `usePoll` refreshes every 15s (`:77`).
+- Empty catalog (`all.length === 0`): `Empty` `No projects yet` with primary `Create project` (`projects-home.tsx:258-262`). Filter/search no-match (`shown.length === 0`): `Empty` `No projects match` with `Clear search` (`:331`). Screen-reader `sr-only` `aria-live="polite"` count sits after the filter Card (`:327`).
+- Session counts come from `useSessionRecords('projects-home')` (`projects-home.tsx:76`, `GET /api/sessions`) grouped by `sessionProject(chat)` excluding archived chats (`:83-92`); `ProjectsHome` never creates or sends chat messages.
 
 ## Menus and dialogs
 
 ```text
-+-[1] New project DialogContent (rounded-2xl, sm:max-w-[480px]) -----------------------+
-| DialogTitle: New project     DialogDescription: A LayerFS workspace...               |
-| Project name: [my-project____________] (maxLength 63 + format hint)                  |
-| Start with (radio labels): (x) Empty project    ( ) Import folder                    |
-| Footer: [Store indicator]          [Cancel / Close]  [Create project]*               |
-+--------------------------------------------------------------------------------------+
-+-[2] Source folder block (only when source === "folder") -----------------------------+
-| Source folder: [path/to/folder____________] [Browse]                                 |
-+--------------------------------------------------------------------------------------+
-+-[3] StoreField (when stores !== null) and async state blocks ------------------------+
-| Store Select (existing Stores or New Store input) + validation message               |
-| Progress role="status" | ready-on-native Push Store box | error / pollError Alerts   |
-+--------------------------------------------------------------------------------------+
++-[1] NewProjectDialog DialogContent (rounded-2xl, max-h-[calc(100dvh-2rem)]) -----------------+
+| DialogHeader: New project title and description                                            |
+| Scroll body (min-h-0 overflow-y-auto) + fieldset:                                           |
+|   Project name Input (maxLength 63, rule hint / destructive error)                          |
+|   Start with radio cards: (x) Empty project  ( ) Import folder                              |
+|   Source folder Input + [Browse] (folder mode only)                                         |
+| [2] Store area (inside scroll body):                                                        |
+|     StoreField Select + New Store inputs, OR Storage unavailable Alert + [Retry]            |
+|     StartFirst block when chosen Store is down                                              |
+| [3] Fixed footer (shrink-0 border-t, outside scroll body):                                  |
+|     failure / pollError Alerts above [Cancel] [Check status?] [Create project]*             |
++--------------------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | NewProjectDialog shell and fields | components/projects/new-project-dialog.tsx:228 | `DialogContent` (`:228`, `rounded-2xl`) with `DialogTitle`/`DialogDescription` (`:232-234`), name Input (`:241`, `maxLength={63}`), Start with radio cards (`:248-250`) and footer (`:320-330`) |
-| [2] | Source folder input and Browse | components/projects/new-project-dialog.tsx:266 | Shown when `source === 'folder'` (`:261`); Browse button (`:266`) opens native directory picker via `window.connect.chooseDirectory` |
-| [3] | StoreField and async states | components/projects/new-project-dialog.tsx:349 | `StoreField` definition (`:349`, rendered at `:274`) with Store Select or new Store name input; `StartFirst` (`:284`) when Store is down; progress (`:286`), optional native-to-machine Store push offer after creation (`:292-308`, calls `host.pushStore` Store push, not a Machine page), failure Alert (`:309`) and pollError warning Alert with `Check status` (`:310-330`) |
+| [1] | NewProjectDialog shell, name and source fields | components/projects/new-project-dialog.tsx:235 | `DialogContent` (`max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden rounded-2xl`) with `overflow-y-auto` body (`:244`): name Input (`:248`), Start with radio labels (`:258`, options `:255-256`) and folder Input (`:272`, Browse `:273` calling `window.connect.chooseDirectory` at `:165`) |
+| [2] | Store field, storage unavailable Alert and StartFirst | components/projects/new-project-dialog.tsx:280 | When `stores === null` renders `Storage unavailable` `Alert` (`:281`, title `:283`) with `Retry`; otherwise `StoreField` (`:290`, definition `:371`); down Store renders `StartFirst` (`:300`, definition `:444`, scrolls into view at `:449` and `:452`) |
+| [3] | Fixed dialog footer with failure Alerts | components/projects/new-project-dialog.tsx:326 | `shrink-0 border-t` footer outside the scroll body: `failure` destructive Alert and `pollError` Alert (`:329-335`) sit directly above the button row (`:341`: Store indicator, Cancel/Close `:346`, Check status `:348`, submit Create `:350`) |
+
+Create submit (`new-project-dialog.tsx:350`) is disabled while `busy || browsing || !name.trim() || !!nameProblem || !stores || (!making && !store)` (plus `making` validation). `PROJECT_NAME_RE = /^[a-z0-9](?:[a-z0-9_.-]{0,61}[a-z0-9])?$/` (`new-project-dialog.tsx:37`, same as `host/projects.js`) sets `aria-invalid` and destructive rule hint (`:249`), disables Create and refuses `create()` locally before any POST. Because the footer is outside the scroll area, errors and buttons remain together at 900x600.
 
 ```text
-+-[1] Delete project AlertDialog ------------------------------------------------------+
-| Delete project?  (Trash2 media icon)                                                 |
-| Permanently deletes project and history from Store <store>.                          |
-| Facts dl: Object (name + key) | Current status Badges | Impact                       |
-| StoreLine + note when other projects share the Store                                 |
-| Open Sandboxes Alert (must close first) when open.length > 0                         |
-| LoadError + Refusal block on failure (uncertain preserved)                           |
-| Footer: [Cancel]  [Delete project] (destructive) or:                                 |
-|   [Close N Sandboxes and delete] / [Force close and delete]                          |
-+--------------------------------------------------------------------------------------+
++-[1] DeleteProjectDialog AlertDialogContent (rounded-2xl, overflow-y-auto) ------------------+
+| Title Delete project? + Trash2 icon, destructive description                               |
+| Facts dl on flat bg-muted/30 12px inset (Object name/key, Status Badges, Impact)            |
+| StoreLine / shared-Store note; open Sandboxes role="status" Alert (gate to close first)     |
+| Single failure Alert variant="destructive": CircleAlert + title + code Badge + guidance     |
+| [2] Sticky AlertDialogFooter (sticky bottom-0 rounded-b-2xl bg-popover):                    |
+|     [Cancel] [Delete project] or [Close N Sandboxes and delete] / [Force close and delete]  |
++--------------------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | DeleteProjectDialog | components/projects/delete-project-dialog.tsx:90 | `AlertDialog` with `AlertDialogContent` (`:91`), `Delete project?` title (`:107`), scope/status/impact `dl` (`:113-133`), open Sandbox warning (`:146-166`), failure `LoadError`/`Refusal` (`:168-174`) and footer actions (`:177-209`) |
+| [1] | DeleteProjectDialog body, facts and single failure Alert | components/projects/delete-project-dialog.tsx:86 | `AlertDialogContent` (`max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-2xl`) with `dl` inset (`:108`, name span `shrink-0 truncate` `:112`), open-Sandbox `role="status"` Alert (`:142`) and one failure `Alert variant="destructive"` (`:164`) |
+| [2] | DeleteProjectDialog sticky footer | components/projects/delete-project-dialog.tsx:187 | `AlertDialogFooter` (`sticky bottom-0 rounded-b-2xl bg-popover pt-2 pb-5`, `pb-0` on content at `:88`) keeping wrapped buttons inside dialog bounds at `scrollTop=0` |
 
-`DeleteProjectDialog` disables confirm until Sandbox facts load (`disabled={deleting || sandboxes === null}`, `:200`), changes primary label to `Close N Sandboxes and delete` when open Sandboxes exist (`:206-208`), offers `Force close and delete` only after a close/delete failure with open Sandboxes (`:186-196`), and blocks Escape/close while deletion is in flight (`:90`, `:181-182`). It is an `AlertDialog` (never a hand-written modal). Both dialogs are also mounted globally in `App.tsx:298` and `App.tsx:305`.
+`DeleteProjectDialog` renders one error `Alert` on failure (`delete-project-dialog.tsx:164-185`): `Could not delete {name}`, original code/status `Badge` (`:168`), localized guidance (`InUse` or PostgreSQL `Unsupported`) or message once, plus the `uncertain` outcome-unknown note inside the same `Alert` (`:177-182`). It never stacks `LoadError` with `Refusal`. Its mount callback scrolls the content to `scrollHeight` (`:164`), `AlertDialogContent` uses `pb-0` (`:88`), confirm waits for Sandbox facts, labels switch to `Close N Sandboxes and delete` (`:218`) and `Force close and delete` after failure with open Sandboxes (`:197`), Escape/close is blocked while deleting, and `onCloseAutoFocus` (`:90-96`) restores focus to the captured trigger. Both `NewProjectDialog` and `DeleteProjectDialog` are also mounted globally in `App.tsx`.
 
 ## Notes
 
-- Row click opens `#/projects/<key>` (`project-table.tsx:96`); Branch cell (`:114`), Store cell (`:162`), Recent session (`:175`) and Delete button (`:194`) stop click propagation.
-- Session counts come from `useSessionRecords` (`projects-home.tsx:75`, `GET /api/sessions`) filtered to `sessionProject(chat) === key && !chat.archived` (`:82-91`); `ProjectsHome` never creates or sends chat messages.
+- Row click opens `#/projects/<key>` (`home/project-table.tsx:105`); Branch (`:123`), Store (`:171`), Recent session (`:184`) and Delete (`:203`) cells stop propagation.
+- PageHeader and body share `max-w-none` and workspace gutters `px-6 @min-[56rem]/workspace:px-8` (`projects-home.tsx:226,239`) so title, filter Card and table Card left edges align.

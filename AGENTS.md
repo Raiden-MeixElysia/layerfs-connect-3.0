@@ -177,16 +177,27 @@ Run from the repository root:
   `text-gray-600`, hex classes), and no `space-x-*` / `space-y-*` (use `flex`/`grid`
   `gap-*`). Do not override `tokens.css` / `styles.css` / `cindy-theme.css` ad hoc
   per page or create page-local color or font systems.
-- Typography: Inter Variable + CJK fallbacks via `--font-sans`; base UI ~14px,
-  session prose ~15px, one visible page `h1` per route at 20px / 500 (use
-  `PageHeader`), muted small text for secondary facts. Monospace (`font-mono`) is
-  for Commit id, Branch, path, command/argv, code, diff and identifiers that need
+- Typography: Inter Variable + CJK fallbacks via `--font-sans`; minimum UI text
+  size is 14px (`text-sm`), never render `<14px` small print or tiny subtitle lines
+  (secondary facts use 14px `text-muted-foreground` or `title`/detail Sheet; a
+  `styles.css` floor also pins legacy `text-xs` / `text-[8.5px..13.5px]` to
+  `0.875rem`). Section titles are `CardTitle` at `text-base` 16px / 500 (inner
+  sub-section headings `text-sm` / 500), one visible page `h1` per route at 20px /
+  500 (use `PageHeader`), session prose ~15px. Monospace (`font-mono`) is for
+  Commit id, Branch, path, command/argv, code, diff and identifiers that need
   alignment; normal errors, `Unavailable`, `Denied` and `Unknown` use UI sans.
   Tabular numbers (`tabular-nums`) for aligned counts/times.
-- Radii and spacing: 4px spacing scale (8/12/16/24/32px); `rounded-xl` = 12px (Card
-  and large panels 12px), `rounded-2xl` = 16px (Dialog, Sheet and large panels 16px,
-  also enforced in `cindy-theme.css`), small controls `rounded-md` (8px) or pill
-  buttons via `--radius-control`. Do not inflate radius tokens with multipliers.
+- Radii and spacing: 4px spacing scale (8/12/16/24/32px); `--radius-control` is
+  `9999px` so text buttons are pills (`rounded-full`), while icon buttons, inputs
+  and Select triggers are `12px` (`--radius-composer` / `rounded-xl`, enforced in
+  `cindy-theme.css`); Card, Dialog, Sheet, AlertDialog and large panels
+  (`.hist-frame`) are `rounded-2xl` = 16px; `rounded-xl` = 12px for inset alerts
+  and inner sub-surfaces; Badge and status chips are `rounded-full` pills (do not
+  put `glass-liquid` on pills or 16px panels, it overrides radius). Every primary
+  block on a page is its own shadcn `Card` partition (`CardHeader` + `CardTitle`,
+  optional `CardAction`); inside a Card use `border-t pt-4` `<section>` sub-blocks
+  and flat `bg-muted/30` inset surfaces, never Card-in-Card or glass decoration.
+  Do not inflate radius tokens with multipliers.
 - State semantics: never show `unknown`, interrupted or unconfirmed results as
   `Success` or `Direct`; `Refused`/`Denied` and `Unavailable` preserve the original
   error code/type. Never render literal `undefined`, `NaN` or `[object Object]`:
