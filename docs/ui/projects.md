@@ -8,7 +8,6 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 ```text
 +-[1] PageHeader --------------------------------------------------------------------+
 | Projects                                                     [+ New project]*   |
-| Each project is stored in one Store and runs on a machine.                        |
 +-----------------------------------------------------------------------------------+
 +-[2] Filter and group bar -----------------------------------------------------------+
 | [Search projects____________] [v Filter by status] [v Group] [v Sort] [Refresh]  |
@@ -25,12 +24,12 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 | [n] | Component | file:line | one line |
 |---|---|---|---|
 | [1] | PageHeader + New project | components/projects/projects-home.tsx:225 | Sticky PageHeader with primary New project button |
-| [2] | Filter / Group / Sort controls | components/projects/projects-home.tsx:288 | Search input plus status, grouping and sort Selects |
+| [2] | Filter / Group / Sort controls | components/projects/projects-home.tsx:287 | Search input plus status, grouping and sort Selects |
 | [3] | ProjectTable | components/projects/home/project-table.tsx:76 | 11-column table inside overflow-x-auto container |
 
 Eleven table columns in order (`project-table.tsx`): `Project`, `Project key`, `Branch`, `Workspace`, `Recent commit`, `Last activity`, `Machine`, `Store`, `Running agents`, `Recent session`, plus sr-only `Actions`. Group headings render `t('No grouping')` (`No grouping` (zh-CN translation)) when Group = No grouping. Wide table scrolls inside `table-container`; page itself never overflows horizontally.
 
-Projects PageHeader and body container both use `w-full` (`max-w-none`) and `px-6 @min-[56rem]/workspace:px-8` gutters so title, filter toolbar and table edges align at every workspace width.
+Projects PageHeader and body container both use `w-full` (`max-w-none`) and `px-6 @min-[56rem]/workspace:px-8` gutters so title, filter toolbar and table edges align at every workspace width. The PageHeader has no filler description line; `MachineChip` in the Machine column is a static non-interactive `<span>` chip (no Machine page link), while `StoreChip` still opens the Store on Storage.
 
 ## States
 

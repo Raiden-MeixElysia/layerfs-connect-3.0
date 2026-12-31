@@ -291,16 +291,6 @@
     transform: translateY(-3px);
   }
 }
-@keyframes pulse-ring {
-  from {
-    transform: scale(1);
-    opacity: 0.55;
-  }
-  to {
-    transform: scale(2.8);
-    opacity: 0;
-  }
-}
 @keyframes live-spin {
   to {
     --live-angle: 360deg;
@@ -507,14 +497,6 @@
     animation: none;
   }
 
-  /* Live: a calm static dot ring; text and icons carry the state, not glow. */
-  .pulse-ring {
-    position: relative;
-    box-shadow: none;
-  }
-  .pulse-ring::after {
-    content: none;
-  }
   /* Live: a surface marked as currently active; clean, static, restrained. */
   .live-border {
     position: relative;

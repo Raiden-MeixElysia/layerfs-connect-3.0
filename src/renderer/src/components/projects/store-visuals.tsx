@@ -158,7 +158,7 @@ export function DiskFlow({ t, onDisk }: { t: StoreStats; onDisk: number }) {
         {stages.map((s, i) => (
           <div key={s.label} className="sc-fade flex flex-col items-center px-1" style={delay(at(i))}>
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="size-2 rounded-full" style={{ background: s.color, boxShadow: i ? `0 0 6px ${s.color}` : undefined }} />
+              <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: s.color }} />
               {tr(s.label)}
             </span>
             <CountBytes value={s.value} wait={at(i)} className="mt-1 text-xl font-semibold tracking-[-0.02em]" />

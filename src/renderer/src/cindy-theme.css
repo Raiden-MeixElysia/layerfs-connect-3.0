@@ -41,7 +41,6 @@ body { isolation: isolate; background: var(--background); }
   box-shadow: none;
 }
 :root .hero-tile-glow, :root .cursor-aura { display: none; }
-:root .pulse-ring { box-shadow: none; }
 :root .live-border { box-shadow: inset 0 0 0 1px var(--border); }
 :root .live-glow { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--live-c, var(--primary)) 25%, transparent); }
 :root .drift { animation: none; }

@@ -9,7 +9,7 @@ import { laneColor } from '@/components/projects/history/branch-tree'
 import { HashChip } from '@/components/projects/history/parts'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { type ForkBranch, type ForkTree, type HistoryCommit, type Layer, ancestry } from '@/data/forks'
-import { agentColor, when } from '@/data/format'
+import { when } from '@/data/format'
 import { cn } from '@/lib/utils'
 
 const ROW = 40
@@ -167,7 +167,6 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
                     <DropdownMenuGroup>
                       {folded.map((f) => (
                         <DropdownMenuItem key={f.name} onSelect={() => onFocus(f.name)}>
-                          <span aria-hidden="true" className="size-2 rounded-full" style={{ background: laneColor(f.depth) }} />
                           {f.name}
                         </DropdownMenuItem>
                       ))}
@@ -176,7 +175,6 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
                 </DropdownMenu>
               ) : !b ? null : i === crumbs.length - 1 ? (
                 <span aria-current="page" className="flex min-w-0 items-center gap-1.5 font-semibold">
-                  <LaneMark b={b} />
                   <span className="truncate">{b.name}</span>
                 </span>
               ) : (
@@ -185,7 +183,6 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
                   onClick={() => onFocus(b.name)}
                   className="flex min-w-0 items-center gap-1.5 rounded px-0.5 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <LaneMark b={b} />
                   <span className="truncate">{b.name}</span>
                 </button>
               )}
@@ -323,18 +320,6 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
   )
 }
 
-/** A Branch's lane colour, as a small mark: square for main, round for a fork. */
-function LaneMark({ b }: { b: ForkBranch }) {
-  useI18n()
-  return (
-    <span
-      aria-hidden="true"
-      className={cn('size-2 shrink-0', b.name === 'main' ? 'rounded-[2px]' : 'rounded-full', b.state === 'merged' && 'opacity-50')}
-      style={{ background: laneColor(b.depth) }}
-    />
-  )
-}
-
 interface RowLineProps {
   row: Row
   rowIndex: number
@@ -364,7 +349,6 @@ function RowLine({ row, rowIndex, top, indent, tree, selected, label, onSelect, 
   const message = row.kind === 'commit' ? row.commit.message : row.layer.message
   const age = row.kind === 'commit' ? row.commit.ago : row.layer.ago
   const at = row.kind === 'commit' ? row.commit.at : row.layer.at
-  const by = row.kind === 'commit' ? row.commit.by : undefined
   const dim = row.kind === 'layer' && row.dim
   const shownForks = row.forks.slice(0, 1)
 
@@ -387,13 +371,6 @@ function RowLine({ row, rowIndex, top, indent, tree, selected, label, onSelect, 
         )}
       >
         <HashChip id={id} dim={dim} className="w-[4.75rem] shrink-0 justify-center" />
-        {row.kind === 'commit' && by && (
-          <span
-            title={by}
-            className="size-1.5 shrink-0 rounded-full"
-            style={by ? { background: agentColor(tree.agents, by) } : undefined}
-          />
-        )}
         <span className={cn('min-w-0 flex-1 truncate text-[13px]', dim && 'text-faint')}>{message}</span>
         <span title={when(at)} className="shrink-0 text-right text-xs whitespace-nowrap text-faint">
           {age.replace(' ago', '')}

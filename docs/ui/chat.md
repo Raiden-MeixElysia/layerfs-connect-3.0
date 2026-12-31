@@ -59,7 +59,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 ## States
 
-Loading: centered `role="status"` spinner with `Loading...`. Empty welcome: `chat-welcome-identity` h1 and Composer. Missing session / no project fallback: `shown` falls back to `chat` when `projectView` has no `activeProject` or `trace` has no `session`. Reconnecting / pending approvals render `role="status"` banners without covering Composer. Trace Checks rows use Lucide `Check` / `X` icons with `sr-only` `Passed` / `Failed` text instead of Unicode check/cross glyphs.
+Loading: centered `role="status"` spinner with `Loading...`. Empty welcome: `chat-welcome-identity` h1 and Composer. Missing session / no project fallback: `shown` falls back to `chat` when `projectView` has no `activeProject` or `trace` has no `session`. Reconnecting / pending approvals render `role="status"` banners without covering Composer. Trace Checks rows use Lucide `Check` / `X` icons with `sr-only` `Passed` / `Failed` text; Trace rows and Subagents views use kind/status chips and state text without colored LED dots (`STATUS_DOT` and subagent `StateDot` removed), and `WorkspaceStatus` omits `GapLine` placeholder notes.
 
 ## Menus and dialogs
 

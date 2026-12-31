@@ -1,77 +1,93 @@
-# Storage
+# Storage (Stores only)
 
-Source: `src/renderer/src/components/storage/storage-page.tsx`, `src/renderer/src/components/storage/store-card.tsx`, `src/renderer/src/components/storage/store-page.tsx`, `src/renderer/src/components/storage/job-progress.tsx`, `src/renderer/src/components/storage/storage-dialogs.tsx`, `src/renderer/src/components/shared/unresolved-calls.tsx`, `src/renderer/src/components/storage/needs-attention.tsx`     Opens from: sidebar Storage or `#/storage`; Store detail via `#/storage?focus=store:<name>`
+Source: `src/renderer/src/components/storage/storage-page.tsx`, `src/renderer/src/components/storage/store-card.tsx`, `src/renderer/src/components/storage/store-page.tsx`, `src/renderer/src/components/storage/job-progress.tsx`, `src/renderer/src/components/storage/storage-dialogs.tsx`, `src/renderer/src/components/storage/new-dialog.tsx`, `src/renderer/src/components/shared/unresolved-calls.tsx`, `src/renderer/src/components/storage/needs-attention.tsx`     Opens from: sidebar Storage or `#/storage`; Store detail via `#/storage?focus=store:<name>`
 Legend file paths are relative to `src/renderer/src/`; sample names and values in diagrams are illustrative only.
 
-## Storage board (Stores and Backups)
+## Storage board (Stores only)
 
 ```text
-+-[1] Storage PageHeader ------------------------------------------------------+
-| Storage                                                     [Refresh icon]   |
-| [Segmented: Stores | Backups]  [JobsChip: n running / 1 failed / 1 unknown job]|
-| [New Store] [Connect PostgreSQL] [New bucket] action buttons                  |
-+-[2] Stores section / Backups view ---------------------------------------------+
-| +-[3] StoreCard (section aria-label="<store>") -----------------------------+ |
-| | <Store name stretch button> (PG/SQLite chip)   (state badges)    [...]    | |
-| | JobPanel / OpPanel (relative segment JobBar, font-sans job status)        | |
-| | Location / size meter / Backup summary                                   | |
-| | Projects in <store> list (each row opens Project page)                   | |
-| +-------------------------------------------------------------------------+ |
-| Backups tab: bucket cards (bucket name, endpoint, file count, Restore / back) |
-+-----------------------------------------------------------------------------+
++-[1] Storage PageHeader ----------------------------------------------------------+
+| Storage                   (JobsChip: n running / unknown)  [New Store]* [Refresh]|
++----------------------------------------------------------------------------------+
++-[2] Stores board body -----------------------------------------------------------+
+| {size} in {n} sqlite Stores                                     (DoctorBadge)    |
+| <section aria-label="Stores"> -> grid (auto-fill minmax(17.5rem,1fr), gap-4)      |
+| +-[3] StoreCard (section aria-label="<store>") --------------------------------+ |
+| | StoreIcon <name button>  (StateChip icon+text) (Connection lost?)     [...]   | |
+| | Location: LayerFS Home / machine name    Size: bytes (file - WAL)             | |
+| | Projects list (row opens Project; "runs on <machine>" plain text)             | |
+| | Footer: JobPanel / OpPanel / UnresolvedCalls / [Push to...] [Pull to home]    | |
+| +------------------------------------------------------------------------------+ |
++----------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | StoragePage PageHeader and Segmented | components/storage/storage-page.tsx:282 | Stores / Backups segmented tabs with counts |
-| [2] | JobsChip | components/storage/job-progress.tsx:338 | Header chip combines running, failed and unknown job counts |
-| [3] | StoreCard section | components/storage/store-card.tsx:182 | Card wrapper is a section without data-slot; stretch name button opens detail |
+| [1] | StoragePage PageHeader | components/storage/storage-page.tsx:222 | Header with JobsChip badge only when non-backup jobs exist, New Store and Refresh icon button (no Stores/Backups Segmented, no Back up or New bucket buttons) |
+| [2] | Stores board section | components/storage/storage-page.tsx:279 | Single Stores section grid with optional DoctorBadge and DoctorFindings above |
+| [3] | StoreCard section | components/storage/store-card.tsx:118 | Card section with stretch name button opening Store detail, icon+text StateChip and StoreStateBadges, Location and Size facts, Projects list and action footer |
 
-Storage PageHeader and `w-full max-w-5xl` body use `px-6 @min-[56rem]/workspace:px-8` so the h1, segmented tabs and Store cards share one left edge (`mx-auto` flex children no longer shrink-to-fit without `w-full`).
+Storage PageHeader and `w-full max-w-5xl` body use `px-6 @min-[56rem]/workspace:px-8` so the h1 and Store cards share one left edge. There is no Backups tab, no BucketCard, no `Back up a Store` button and no `New bucket` button. Store `Location` renders machine names as plain text; Project rows show `runs on <machine>` text. Store cards have no `Backup` fact row and footer only offers `Push to...` (native), `Pull to home` (remote) or `Start {machine}` (stopped target machine). Backup and restore jobs are filtered out of `seedJobs` and `allJobs` so `Restoring...` badges and restore job panels never render.
 
 ## Storage job semantics (JobPanel)
 
 ```text
-+-[1] JobPanel four branches ---------------------------------------------------+
-| running     -> role="status" label, relative JobBar segments (JobBar)           |
-| succeeded   -> Check icon + endedWords ("took ..." / bytes), success token      |
-| unknown /   -> warning Alert (border-warning/30 bg-warning/[0.06]), CircleHelp  |
-| interrupted    icon, font-sans title "Outcome unknown - Inspect" (endedWords),  |
-|                error code (kept verbatim) + message, [Inspect and retry]        |
-|                [Details] [Dismiss]                                             |
-| failed      -> destructive Alert with error.phase / error code preserved       |
-+--------------------------------------------------------------------------------+
++-[1] JobPanel branches (push / pull / move jobs only) ------------------------------+
+| running     -> role="status" label, relative JobBar segments (solid --primary    |
+|                fill without gradient or glow)                                    |
+| succeeded   -> Check icon + endedWords ("took ..." / bytes), success token       |
+| unknown /   -> warning Alert (border-warning/30 bg-warning/[0.06]), CircleHelp   |
+| interrupted    icon, font-sans title "Outcome unknown - Inspect" (endedWords),   |
+|                error code (kept verbatim) + message, [Inspect and retry]         |
+|                [Details] [Dismiss]                                               |
+| failed      -> destructive Alert with error.phase / error code preserved        |
++----------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | JobPanel | components/storage/job-progress.tsx:102 | Four outcome branches; unknown/interrupted never render Success or check icon |
+| [1] | JobPanel | components/storage/job-progress.tsx:102 | Outcome branches; unknown/interrupted never render Success or check icon |
 
-Unresolved Store commands on cards, Store detail, operations rows and banners share `UnresolvedCalls` (`components/shared/unresolved-calls.tsx`): sans labels above mono commands that wrap at word boundaries, plus a copy Button per command. Doctor findings (`needs-attention.tsx`) render a sans `Fix command:` label beside the mono command; `Halves` uses a Lucide `ChevronRight` separator instead of a Unicode triangle.
+Unresolved Store commands on cards, Store detail, operations rows and banners share `UnresolvedCalls` (`components/shared/unresolved-calls.tsx`): sans labels above mono commands that wrap at word boundaries, plus a copy Button per command. Doctor findings (`needs-attention.tsx`) render a sans `Fix command:` label beside the mono command and `DoctorBadge` returns `null` when doctor has no error and zero findings; `Halves` uses a Lucide `ChevronRight` separator.
 
 ## Store detail page
 
-`StorePage` renders an `h1` with the Store name (`font-sans text-xl font-medium`), keeps its sans `Unresolved operation` explanation `p` above `UnresolvedCalls`, and `focus=store:<name>` opens it (external hash navigation back to `#/storage` clears `focus`). Projects table inside Store detail uses `role="table"` with `aria-label="Projects in {store}"`; each project button (`Open {name}`) opens the project.
+```text
++-[1] StorePage header and facts --------------------------------------------------+
+| < Back to Storage / <store>                                                      |
+| (StoreIcon) <store name h1>  SQLite Store (StateChip)      [Push to...] [...]    |
+| file on <machine plain text>  size (file / WAL)  created ...                     |
++-[2] Notice (only for down / unresolved / stopped machine) ------------------------+ |
+| Unresolved operation / Store down / Machine stopped -> <UnresolvedCalls>        |
++----------------------------------------------------------------------------------+
+```
+
+| [n] | Component | file:line | one line |
+|---|---|---|---|
+| [1] | StorePage header | components/storage/store-page.tsx:48 | h1 at 20px medium, StateChip and StoreStateBadges, plain text machine name, Push/Pull button and StoreMenu (no Back up or Backup section) |
+| [2] | Store Notice with UnresolvedCalls | components/storage/store-page.tsx:150 | Semantic Notice for unresolved/down/stopped with shared UnresolvedCalls command block |
+
+`StorePage` renders an `h1` (`font-sans text-xl font-medium`), followed by the Projects `<section aria-labelledby="store-projects">` (`role="table"`, `aria-label="Projects in {store}"`, columns `Project`, `Runs on` static `MachineChip` spans, `Chats`, `Last activity`), `JobActivity` for this Store's filtered push/pull/move jobs, and `<section aria-labelledby="store-details">` (`Family`, `File on`, `File`, `WAL`, `Created`, `Open now` plus a single `Danger zone` row with Remove or Disconnect button). There is no Backups section (`store-backups`), no `Back up to...` button and no GapLine notes. `focus=store:<name>` opens detail; external hash navigation back to `#/storage` clears `focus`.
 
 ## States
 
-Loading: `Loading` label `Reading the Stores`. Empty: `No Stores yet` Empty card with next-step button; Backups empty explains connecting r2/MinIO bucket. Connection lost: stopped machine Store shows `Connection lost` warning ring (not danger ring, no check icon) and never renders as healthy. Error: `LoadError` with original error and Retry. Sidebar `StorageActivityLine` summarizes running / failed / unknown jobs (`1 storage job running`, `1 unknown job`).
+Loading: `Loading` label `Reading the Stores`. Empty: `No Stores yet` Empty card with `New Store` action. Connection lost: stopped machine or unreachable PostgreSQL renders `Connection lost` warning `Chip` with `Unplug` icon and never renders as healthy. Low disk space from Store/job refusal renders `Low space reported` warning `Chip` with `TriangleAlert` icon. Error: `LoadError` with original error and Retry, `Refused` Notice for refused actions, and `AsyncBanner` reconnecting/stale when the Host bridge drops. Sidebar footer has no `StorageActivityLine`.
 
 ## Menus and dialogs
 
 ```text
 +-[1] StoreMenu ("<store>'s actions") -------------------------------------------+
 | DropdownMenuContent -> DropdownMenuGroup items (grouped menuitems):            |
-|   Push / Pull / Back up now, Add project, Settings...                         |
-|   Restore (disabled with reason when not applicable)                          |
-| DropdownMenuSeparator                                                         |
-|   Delete Store... (opens ConfirmByName)                                        |
+|   Group 1: Push to... (native) / Pull to home + Move to another machine...     |
+|   Group 2: Add project;  Group 3: Remove... (destructive)                      |
+|   (PostgreSQL: Group 1 Add project; Group 2 Disconnect...)                     |
+|   Separated by DropdownMenuSeparator; no Back up or Restore menuitems          |
 +------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | StoreMenu | components/storage/store-card.tsx:381 | All menuitems inside DropdownMenuGroup; destructive items separated |
+| [1] | StoreMenu | components/storage/store-card.tsx:295 | All menuitems inside DropdownMenuGroup; only Push/Pull/Move, Add project and Remove/Disconnect (no Backup or Restore, single-line items) |
 
 ```text
 +-[2] ConfirmByName (dialogs/confirm-by-name.tsx) -----------------------------+
@@ -82,18 +98,20 @@ Loading: `Loading` label `Reading the Stores`. Empty: `No Stores yet` Empty card
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [2] | ConfirmByName | components/storage/dialogs/confirm-by-name.tsx:32 | Type-store-name confirmation for destructive Store actions |
+| [2] | ConfirmByName | components/storage/dialogs/confirm-by-name.tsx:32 | Type-store-name confirmation for Remove and Disconnect |
 
 ```text
-+-[3] FormSheet (storage-dialogs.tsx) -----------------------------------------+
++-[3] FormSheet (storage-dialogs.tsx) and NewDialog ------------------------------+
 | Dialog shell: title, description, form fields, [Cancel] [Submit action]     |
+| NewDialog panes: empty SQLite Store or PostgreSQL Store (no Restore pane)   |
+| StorageDialogs kinds: new-store, push, move, postgresql (no bucket dialog)  |
 +----------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [3] | FormSheet | components/storage/storage-dialogs.tsx:35 | Shared form dialog wrapper for New Store, Backup, Connect PostgreSQL, New bucket |
+| [3] | FormSheet | components/storage/storage-dialogs.tsx:30 | Shared form dialog wrapper for NewDialog and StorageDialogs Push/Move/PostgreSQL forms |
 
 ## Notes
 
-Unknown and failed jobs never add to a failed count silently and never render `success` styling; storage unknown job labels use `1 unknown job` / `{n} unknown jobs` keys (distinct from machine (machine zh-CN counter label)).
+Backup, Restore and Bucket entry points are intentionally removed per user instruction (overriding earlier multi-entry storage specs). Push/Move target machine pickers in forms remain because moving a Store to a runtime target is a Store operation, not a Machine page entry. Unknown and interrupted push/pull/move jobs keep explicit warning badges and never render `Success`.

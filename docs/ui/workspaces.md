@@ -18,9 +18,9 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Project Workspaces Table | components/projects/workspaces-tab.tsx:138 | 11 columns: 10 spec fields plus Actions column |
+| [1] | Project Workspaces Table | components/projects/workspaces-tab.tsx:135 | 11 columns: 10 spec fields plus Actions column |
 
-Column mapping: `Workspace` name, `Project`, `Branch` (mono), `Machine` (sans), `Path` (mono), `Mount status` badge, `Dirty status` badge/count, `Current Commit` (mono short id), `Pending Merge`, `Last operation`, `Actions`.
+Column mapping: `Workspace` name, `Project`, `Branch` (mono), `Machine` (sans plain text, no Machine page link), `Path` (mono), `Mount status` badge, `Dirty status` badge/count, `Current Commit` (mono short id), `Pending Merge`, `Last operation`, `Actions`. The toolbar above the table holds only a right-aligned Refresh button with no explanatory caption paragraph.
 
 ## States
 
@@ -38,7 +38,7 @@ Loading: skeleton rows. Empty: Empty component when project has no Workspaces on
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | ConfirmActionDialog in WorkspacesTab | components/projects/workspaces-tab.tsx:240 | mode unmount vs discard selects title, body, confirmLabel and pendingLabel |
+| [1] | ConfirmActionDialog in WorkspacesTab | components/projects/workspaces-tab.tsx:237 | mode unmount vs discard selects title, body, confirmLabel and pendingLabel |
 
 Both `Unmount` and `Discard` buttons only open the confirmation dialog first; Cancel or Escape closes without any Host mutation and returns focus to the trigger.
 

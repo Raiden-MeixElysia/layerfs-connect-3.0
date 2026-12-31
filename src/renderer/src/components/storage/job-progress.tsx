@@ -4,7 +4,7 @@
 // side), what it is doing in words, its bytes, speed and time left; how it
 // ended (done for a minute, a failure until dismissed, with Try again). The
 // card's footer, a Store page's steps and activity, and a Machines tile's chip.
-import { Check, ChevronDown, ChevronRight, CircleHelp, LoaderCircle, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Circle, CircleHelp, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Refusal } from '@/components/refusal'
@@ -263,7 +263,7 @@ function StepMark({ state }: { state: Segment['state'] }) {
   if (state === 'failed') return <X aria-label={t('failed')} className="size-3.5 text-destructive" />
   if (state === 'unknown') return <CircleHelp aria-label={t('unknown')} className="size-3.5 text-warning" />
   if (state === 'now') return <LoaderCircle aria-label={t('running')} className="size-3.5 animate-spin text-primary motion-reduce:animate-none" />
-  return <span aria-label={t('to come')} className="ml-[3px] size-2 rounded-full ring-1 ring-foreground/25 ring-inset" />
+  return <Circle aria-label={t('to come')} className="size-3.5 text-muted-foreground/50" />
 }
 
 const KIND = { push: 'Push', pull: 'Pull', move: 'Move', backup: 'Backup', restore: 'Restore' } as const

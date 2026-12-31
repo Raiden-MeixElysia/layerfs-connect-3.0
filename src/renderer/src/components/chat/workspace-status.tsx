@@ -3,7 +3,6 @@ import { CircleAlert, FolderOpen, GitBranch, GitCommitVertical, LoaderCircle } f
 import type { AgentWorkspace } from '@shared/agent-api'
 import { projectLabel } from '@shared/host-api'
 
-import { GapLine } from '@/components/gap-line'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
@@ -52,9 +51,8 @@ export function WorkspaceStatus({ project, workspace, started, onOpenProject }: 
             {workspace.head && <span className="inline-flex shrink-0 items-center gap-1.5" title={`${t("Head {head}", { head: workspace.head })}${workspace.lastSaved ? ` · ${t("Saved {date}", { date: new Date(workspace.lastSaved).toLocaleString(locale === "zh-CN" ? "zh-CN" : "en-US") })}` : ''}`}><GitCommitVertical className="size-3" /><code>{workspace.head.slice(0, 8)}</code><span>· {workspace.commitCount} {workspace.commitCount === 1 ? t("commit") : t("commits")}</span></span>}
             {!workspace.path && !workspace.head && <span>{t("Workspace location appears when it is ready.")}</span>}
           </div>
-        ) : !started && <p className="mt-1 text-muted-foreground">{t("Changes save automatically to this session’s branch. Main stays unchanged.")}</p>}
+        ) : null}
         {workspace?.error && <FieldError className="mt-1.5 font-sans text-xs leading-relaxed break-words">{workspace.error}</FieldError>}
-        {workspace && <GapLine what="Live output, Stop and background commands in this Workspace" className="mt-1.5 text-[10.5px]" />}
       </div>
     </section>
   )

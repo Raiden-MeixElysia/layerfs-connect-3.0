@@ -14,7 +14,9 @@ test('hash routes parse session, project tab/branch/commit and legacy prefixes',
     parseHash('#projects/store%2Fapp?tab=workspaces&branch=main'),
     { selected: { kind: 'project', id: 'store/app' }, location: { tab: 'workspaces', branch: 'main' } },
   )
-  assert.deepEqual(parseHash('#compute?focus=machine%3Anative'), { selected: { kind: 'nav', id: 'machines' }, location: { focus: 'machine:native' } })
+  assert.equal(parseHash('#compute?focus=machine%3Anative'), null)
+  assert.equal(parseHash('#/machines'), null)
+  assert.equal(parseHash('#/machines?focus=machine%3Anative'), null)
   assert.deepEqual(parseHash('#chat?session=abc'), { selected: { kind: 'nav', id: 'chat', session: 'abc' }, chat: { session: 'abc' } })
   assert.equal(parseHash('#/unknown-page'), null)
   assert.equal(parseHash(''), null)

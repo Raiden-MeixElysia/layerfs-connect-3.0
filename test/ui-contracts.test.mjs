@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -86,7 +86,6 @@ test('pages rendered inside App <main> use flex-1 height chain rather than h-svh
     'projects/project-view.tsx',
     'projects/projects-home.tsx',
     'activity/activity-page.tsx',
-    'compute/compute-page.tsx',
     'storage/storage-page.tsx',
     'chat/chat-home.tsx',
     'sessions/session-page.tsx',
@@ -104,7 +103,9 @@ test('settings dialogs and status chips use shared shadcn and non-colour-only st
     assert.equal(/from ['"]radix-ui['"]/.test(text), false, `${rel} must use @/components/ui Dialog primitives`)
   }
   const chip = readFileSync(join(componentsDir, 'state-chip.tsx'), 'utf8')
-  assert.ok(chip.includes('icon=') && chip.includes('live={false}'), 'StateChip shows an icon and words without pulsing dots')
+  assert.ok(chip.includes('icon=') && chip.includes('spin={active}'), 'StateChip shows an icon and words without colored dots')
+  const chips = readFileSync(join(componentsDir, 'storage/chips.tsx'), 'utf8')
+  assert.equal(chips.includes('pulse-ring') || chips.includes('StateDot') || /\bDOT\b/.test(chips), false, 'Chip uses Badge and icon without status light dots')
   const badge = readFileSync(join(componentsDir, 'shared/attribution-badge.tsx'), 'utf8')
   for (const kind of ['direct', 'reconciled', 'imported', 'manual', 'unknown']) assert.ok(badge.includes(`${kind}:`), `AttributionBadge handles ${kind}`)
 })
@@ -122,7 +123,6 @@ test('mx-auto max-width containers stretch w-full and align PageHeader gutters b
   assert.deepEqual(offenders, [])
 
   const headerBodyFiles = [
-    'compute/compute-page.tsx',
     'storage/storage-page.tsx',
     'sessions/session-page.tsx',
     'projects/projects-home.tsx',
@@ -160,9 +160,6 @@ test('unresolved LayerFS commands use the shared sans-label / mono-command compo
     'storage/store-card.tsx',
     'storage/operations.tsx',
     'storage/store-page.tsx',
-    'compute/compute-page.tsx',
-    'compute/machine-page.tsx',
-    'compute/machine-sandboxes.tsx',
     'projects/store-banner.tsx',
     'projects/sandbox-tiles.tsx',
   ]
@@ -171,4 +168,60 @@ test('unresolved LayerFS commands use the shared sans-label / mono-command compo
     assert.ok(src.includes('<UnresolvedCalls'), `${rel} renders UnresolvedCalls`)
     assert.equal(src.includes('see {status} · clear: {clear}'), false, `${rel} no longer concatenates labels into mono text`)
   }
+})
+
+test('Machine and Backup entries are removed from navigation, routes and pages', () => {
+  const readComponent = (rel) => readFileSync(join(componentsDir, rel), 'utf8')
+  const app = readFileSync(join(root, 'src/renderer/src/App.tsx'), 'utf8')
+  const route = readFileSync(join(root, 'src/shared/hash-route.ts'), 'utf8')
+  const sidebar = readComponent('app-sidebar.tsx')
+  const goSrc = readComponent('tabs/go.ts')
+
+  assert.equal(existsSync(join(componentsDir, 'compute')), false, 'compute page folder is deleted')
+  assert.equal(existsSync(join(componentsDir, 'storage/bucket-card.tsx')), false, 'BucketCard is deleted')
+  assert.equal(sidebar.includes("id: 'machines'"), false, 'sidebar has no Machines nav item')
+  assert.equal(app.includes('ComputePage') || app.includes("'machines'"), false, 'App does not mount ComputePage')
+  assert.equal(route.includes('machines'), false, 'hash routes do not parse machines')
+  assert.equal(goSrc.includes('machine'), false, 'go helper has no machine navigation target')
+
+  for (const rel of ['projects/project-view.tsx', 'projects/project-storage.tsx', 'projects/sandbox-tiles.tsx', 'projects/where-chips.tsx']) {
+    const src = readComponent(rel)
+    assert.equal(src.includes('go.machine') || src.includes("go.page('machines')"), false, `${rel} never navigates to a machine page`)
+  }
+  assert.equal(readComponent('projects/project-view.tsx').includes('Open Machine on Machines'), false, 'project menu drops Open Machine on Machines')
+
+  const storagePage = readComponent('storage/storage-page.tsx')
+  assert.equal(/BucketCard|<Segmented|Back up a Store|'backups'/.test(storagePage), false, 'Storage page has no Backups tab, bucket cards or backup button')
+  assert.ok(storagePage.includes("j.kind !== 'backup' && j.kind !== 'restore'"), 'Storage jobs filter out backup and restore jobs')
+  for (const rel of ['storage/store-card.tsx', 'storage/store-page.tsx']) {
+    const src = readComponent(rel)
+    assert.equal(src.includes('on.backup') || src.includes('on.restore') || src.includes('store-backups') || src.includes("t('Backup')"), false, `${rel} has no backup/restore actions or backup section`)
+  }
+  assert.equal(readComponent('storage/new-dialog.tsx').includes('Restore from a backup'), false, 'NewDialog has no Restore pane')
+  assert.equal(readComponent('storage/storage-dialogs.tsx').includes('BucketSheet'), false, 'StorageDialogs has no bucket dialog')
+})
+
+test('light dots, glow rings and filler commentary cards are removed', () => {
+  const readComponent = (rel) => readFileSync(join(componentsDir, rel), 'utf8')
+  const styles = readFileSync(join(root, 'src/renderer/src/styles.css'), 'utf8')
+  const theme = readFileSync(join(root, 'src/renderer/src/cindy-theme.css'), 'utf8')
+  for (const text of [styles, theme, readComponent('storage/chips.tsx')]) {
+    assert.equal(text.includes('pulse-ring'), false, 'pulse-ring glow rules are removed')
+  }
+  assert.equal(readComponent('chat/trace-view.tsx').includes('STATUS_DOT'), false, 'Trace rows have no status dots')
+  assert.equal(readComponent('chat/subagents.tsx').includes('StateDot'), false, 'Subagents have no state dots')
+  assert.equal(readComponent('projects/history/branch-tree.tsx').includes('AgentDot'), false, 'Branch tree has no agent dots')
+  assert.equal(readComponent('projects/history/lineage-graph.tsx').includes('LaneMark'), false, 'Lineage crumbs have no lane dots')
+  assert.equal(readComponent('settings/models-section.tsx').includes('st-dot'), false, 'Models section has no status dots')
+  assert.equal(readComponent('chat/model-sign-in.tsx').includes('size-1.5 rounded-full'), false, 'Model sign-in badge has no green dot')
+  assert.equal(existsSync(join(componentsDir, 'gap-line.tsx')), false, 'GapLine placeholder notes are deleted')
+  assert.equal(readComponent('projects/project-storage.tsx').includes('GapLine'), false)
+  assert.equal(readComponent('chat/workspace-status.tsx').includes('GapLine'), false)
+
+  const sidebar = readComponent('app-sidebar.tsx')
+  assert.equal(sidebar.includes('StorageActivityLine') || sidebar.includes('ListFilter'), false, 'sidebar drops storage job line and session filter button')
+  assert.ok(sidebar.includes('group-focus-within/session:opacity-100'), 'recent session action buttons stay keyboard reachable')
+  assert.equal(readComponent('sessions/session-page.tsx').includes('CardDescription'), false, 'Session cards drop subtitle descriptions')
+  assert.equal(readComponent('activity/activity-page.tsx').includes('Select a row for full ids'), false)
+  assert.equal(readComponent('projects/trajectory-tab.tsx').includes('Newest first · click a row'), false)
 })

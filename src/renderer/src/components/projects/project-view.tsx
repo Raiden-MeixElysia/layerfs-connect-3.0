@@ -341,14 +341,7 @@ export function ProjectView({
       <span className="inline-flex min-w-0 items-center gap-1">
         <Cpu aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="shrink-0">{t('Machine')}:</span>
-        <button
-          type="button"
-          onClick={() => (machineName ? go.machine(machineName) : go.page('machines'))}
-          title={machineName ? t('Open {machine} on Machines', { machine: machineName }) : t('Open Machines')}
-          className="max-w-32 truncate rounded px-0.5 text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {machineName ?? t('Machines')}
-        </button>
+        <span className="max-w-32 truncate font-mono text-xs text-foreground" title={machineName ?? undefined}>{machineName ?? '—'}</span>
       </span>
       <span className="inline-flex min-w-0 max-w-72 items-center gap-1" title={recentCommit ? `${recentCommit.id}${recentCommit.message ? ` · ${recentCommit.message}` : ''}` : undefined}>
         <span className="shrink-0">{t('Recent commit')}:</span>
@@ -409,7 +402,6 @@ export function ProjectView({
                 <DropdownMenuGroup>
                   <DropdownMenuItem onSelect={() => select('files')}>{t('Open Files')}</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => go.store(storeName ?? s?.project.store ?? '')} disabled={!storeName && !s}>{t('Open Store on Storage')}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => (machineName ? go.machine(machineName) : go.page('machines'))}>{t('Open Machine on Machines')}</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => select('activity')}>{t('Open Activity')}</DropdownMenuItem>
                 </DropdownMenuGroup>
                 {onDeleteProject && (

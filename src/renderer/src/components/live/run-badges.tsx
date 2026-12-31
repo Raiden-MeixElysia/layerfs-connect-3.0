@@ -1,40 +1,31 @@
 import type { AgentState, RunState, RunSummary, SegmentKind } from '@shared/host-api'
-import { Ban, LoaderCircle } from 'lucide-react'
+import { Ban, CheckCircle2, CircleAlert, Info, LoaderCircle } from 'lucide-react'
 
 import { AGENT_TONE, KIND, KIND_ORDER, RUN_LABEL, RUN_TONE, ago, isLive, runLabel } from '@/components/live/run-format'
-import { Chip, DOT, type Tone } from '@/components/storage/chips'
+import { Chip, type Tone } from '@/components/storage/chips'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n'
 
-/** A steady state dot; activity is communicated through status and call text. */
-export function StateDot({ tone, label, className }: { tone: Tone; live?: boolean; label: string; className?: string }) {
+/** A state icon with an accessible label; no colored light dots. */
+function StateMark({ tone, label, className }: { tone: Tone; label: string; className?: string }) {
   const { t } = useI18n()
-  return (
-    <span role="img" aria-label={t(label)} title={t(label)} className={cn('relative flex size-2 shrink-0', className)}>
-      <span
-        className={cn(
-          'size-2 rounded-full',
-          DOT[tone],
-        )}
-      />
-    </span>
-  )
+  const Icon = tone === 'info' ? LoaderCircle : tone === 'danger' || tone === 'warning' ? CircleAlert : tone === 'success' ? CheckCircle2 : Info
+  return <Icon role="img" aria-label={t(label)} className={cn('size-3.5 shrink-0 text-muted-foreground', className)} />
 }
 
 export function RunDot({ state, className }: { state: RunState; className?: string }) {
   return (
-    <StateDot
+    <StateMark
       tone={state === 'failed' ? 'danger' : RUN_TONE[state]}
-      live={state === 'running' || state === 'starting'}
       label={state === 'failed' ? 'Failed' : RUN_LABEL[state]}
       className={className}
     />
   )
 }
 
-export function AgentDot({ state }: { state: AgentState }) {
-  return <StateDot tone={AGENT_TONE[state]} live={state === 'running'} label={state} />
+export function AgentMark({ state }: { state: AgentState }) {
+  return <StateMark tone={AGENT_TONE[state]} label={state} />
 }
 
 export function RunStateBadge({ state }: { state: RunState }) {
@@ -56,7 +47,6 @@ export function KindChip({ kind, children, className }: { kind: SegmentKind; chi
         className,
       )}
     >
-      <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full opacity-75', KIND[kind].dot)} />
       {children ?? KIND[kind].label}
     </span>
   )

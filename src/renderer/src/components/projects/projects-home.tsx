@@ -226,7 +226,6 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
         sticky
         width="max-w-none"
         title={t('Projects')}
-        description={t('Each project is stored in one Store and runs in Sandboxes on any of your machines.')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" className="rounded-lg" disabled={projects.loading} onClick={projects.reload}>

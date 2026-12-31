@@ -1,5 +1,5 @@
 import { t, useI18n } from '@/i18n'
-import { Archive, ChevronRight, LoaderCircle, MessageSquarePlus, Square, SquareStack } from 'lucide-react'
+import { Archive, ChevronRight, LoaderCircle, MessageSquare, MessageSquarePlus, Square, SquareStack } from 'lucide-react'
 import { type MouseEvent, useMemo, useState } from 'react'
 import type { AgentScenario, AgentSessionSummary } from '@shared/agent-api'
 import type { SandboxInfo } from '@shared/host-api'
@@ -7,7 +7,7 @@ import type { SandboxInfo } from '@shared/host-api'
 import { LfsBranch } from '@/components/lfs-icons'
 import { LoadError, Loading } from '@/components/projects/states'
 import { MachineChip } from '@/components/projects/where-chips'
-import { Chip, StateDot, type Tone } from '@/components/storage/chips'
+import { Chip, type Tone } from '@/components/storage/chips'
 import { Button } from '@/components/ui/button'
 import { ago, when } from '@/data/format'
 import { agentHost } from '@/host/agent-client'
@@ -15,9 +15,9 @@ import { chatLive } from '@/host/use-chat-sessions'
 import { useNow } from '@/lib/use-now'
 import { cn } from '@/lib/utils'
 
-const SCENARIO_LOOK: Record<AgentScenario['state'], { tone: Tone; label: string; live?: boolean }> = {
-  preparing: { tone: 'warning', label: 'Preparing', live: true },
-  playing: { tone: 'info', label: 'Running', live: true },
+const SCENARIO_LOOK: Record<AgentScenario['state'], { tone: Tone; label: string }> = {
+  preparing: { tone: 'warning', label: 'Preparing' },
+  playing: { tone: 'info', label: 'Running' },
   passed: { tone: 'success', label: 'Passed' },
   failed: { tone: 'danger', label: 'Failed' },
   stopped: { tone: 'neutral', label: 'Stopped' },
@@ -114,19 +114,19 @@ export function ProjectSessionsContent({ sessions, error, onRetry, onOpenChat, o
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 
 /** The chat's state: archived, its scenario's, an error, working, its Workspace's preparing or saving, or idle. */
-function chatLook(session: AgentSessionSummary): { tone: Tone; label: string; live?: boolean; dashed?: boolean } {
+function chatLook(session: AgentSessionSummary): { tone: Tone; label: string; dashed?: boolean } {
   const live = chatLive(session)
   const ws = session.workspace?.state
   if (session.archived) return { tone: 'neutral', label: 'Archived', dashed: true }
   if (session.scenario) return SCENARIO_LOOK[session.scenario.state]
   if (session.state === 'error' || ws === 'error') return { tone: 'danger', label: 'Error' }
-  if (live) return { tone: 'info', label: 'Working', live: true }
-  if (ws === 'pending' || ws === 'preparing') return { tone: 'warning', label: 'Preparing', live: true }
-  if (ws === 'saving') return { tone: 'info', label: 'Saving', live: true }
+  if (live) return { tone: 'info', label: 'Working' }
+  if (ws === 'pending' || ws === 'preparing') return { tone: 'warning', label: 'Preparing' }
+  if (ws === 'saving') return { tone: 'info', label: 'Saving' }
   return { tone: 'neutral', label: 'Idle' }
 }
 
-/** A chat: a state dot and its title (a scenario's marked ⧉), its Branch, its Workspace, its state and when it was last active. */
+/** A chat: its title (with a chat or scenario icon), its Branch, its Workspace, its state and when it was last active. */
 function ChatRow({ session, first, now, machine, onOpen, onOpenBranch }: { session: AgentSessionSummary; first: boolean; now: number; machine: string | null; onOpen: () => void; onOpenBranch?: (branch: string) => void }) {
   const [stopping, setStopping] = useState(false)
   const [stopError, setStopError] = useState<string | null>(null)
@@ -175,16 +175,16 @@ function ChatRow({ session, first, now, machine, onOpen, onOpenBranch }: { sessi
         <span className="flex min-w-0 items-center gap-2.5">
           {scenario
             ? <SquareStack aria-label={t('Scenario')} className="size-3.5 shrink-0 text-primary/80" />
-            : <StateDot tone={failed ? 'danger' : live ? 'info' : 'neutral'} live={live} label={failed ? 'Error' : live ? 'Working' : 'Idle'} />}
+            : <MessageSquare aria-hidden="true" className={cn('size-3.5 shrink-0', failed ? 'text-destructive' : 'text-muted-foreground')} />}
           <span className="truncate text-[13px] font-medium text-foreground">{scenario?.title || session.title || t('New session')}</span>
           {scenario?.folder && <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{scenario.folder}</span>}
           {scenario?.of ? <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{scenario.done ?? 0}/{scenario.of}</span> : null}
         </span>
-        {failed && session.error && <span className="mt-0.5 block truncate pl-5 text-[11.5px] text-destructive">{session.error}</span>}
-        {stopError && <span className="mt-0.5 block truncate pl-5 text-[11.5px] text-destructive">{stopError}</span>}
+        {failed && session.error && <span className="mt-0.5 block truncate pl-6 text-[11.5px] text-destructive">{session.error}</span>}
+        {stopError && <span className="mt-0.5 block truncate pl-6 text-[11.5px] text-destructive">{stopError}</span>}
       </span>
       {/* narrow: one second line; wide: three cells of the grid */}
-      <span className="col-span-3 row-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-5 @min-[48rem]/chats:contents">
+      <span className="col-span-3 row-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-6 @min-[48rem]/chats:contents">
         <span role="cell" className="min-w-0">
           {shownBranch ? (
             branch && onOpenBranch ? (
@@ -201,14 +201,14 @@ function ChatRow({ session, first, now, machine, onOpen, onOpenBranch }: { sessi
         <span role="cell" className="min-w-0 text-xs text-muted-foreground">
           {closed ? <span className="text-faint">— {t('closed')}</span>
             : !workspace ? <span className="text-faint">—</span>
-            : workspace.sandbox && machine ? <MachineChip machine={machine} title={t('Sandbox {sandbox} on {machine}: open the machine', { sandbox: workspace.sandbox, machine })} label={<>{machine} · <span className="font-mono">{workspace.sandbox}</span></>} />
+            : workspace.sandbox && machine ? <MachineChip machine={machine} label={<>{machine} · <span className="font-mono">{workspace.sandbox}</span></>} />
               : workspace.sandbox ? <span className="truncate font-mono">{workspace.sandbox}</span>
                 : <span className="text-faint">—</span>}
         </span>
         <span role="cell" className="text-[11.5px] text-muted-foreground tabular-nums @min-[48rem]/chats:order-1" title={when(session.updated)}>{ago(session.updated, now)}</span>
       </span>
       <span role="cell" className="col-start-2 row-start-1 min-w-0 max-w-full @min-[48rem]/chats:col-start-auto @min-[48rem]/chats:row-start-auto">
-        <Chip tone={look.tone} live={look.live} dashed={look.dashed} className="max-w-full">{t(look.label)}</Chip>
+        <Chip tone={look.tone} dashed={look.dashed} className="max-w-full">{t(look.label)}</Chip>
       </span>
       <span className="col-start-3 row-start-1 flex items-center justify-end gap-1 @min-[48rem]/chats:order-2 @min-[48rem]/chats:col-start-auto @min-[48rem]/chats:row-start-auto">
         {canStop && (

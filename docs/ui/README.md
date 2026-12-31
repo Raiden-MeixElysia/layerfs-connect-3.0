@@ -2,7 +2,7 @@
 
 One file per surface. Each maintained spec is ASCII diagrams with numbered regions, a legend per
 diagram, and as little prose as possible. Update a page's file in the same change as its code.
-The LayerFS model the pages show (machines, Stores, Sandboxes, Workspaces) is drawn in
+The LayerFS model the pages show (Stores, Sandboxes, Workspaces, and machine names as plain facts) is drawn in
 [../layerfs-model.md](../layerfs-model.md).
 
 ## Index
@@ -16,8 +16,7 @@ The LayerFS model the pages show (machines, Stores, Sandboxes, Workspaces) is dr
 | [project-history.md](project-history.md) | Project History: toolbar, Branches, Lineage graph keyboard model, Commit detail and diff Sheet |
 | [trajectory.md](trajectory.md) | Project Trajectory: filters, columns, five attribution kinds, Unknown/partial banners, evidence expansion |
 | [workspaces.md](workspaces.md) | Project Workspaces: 10 spec columns plus Actions, Mount/Dirty states, Unmount and Discard confirmations |
-| [machines.md](machines.md) | Machines board, LayerFS runtime card, MachineTile, machine detail, Add machine and settings/remove dialogs |
-| [storage.md](storage.md) | Storage board (Stores, Backups), Store card, JobsChip and JobPanel semantics, Store page, menus and dialogs |
+| [storage.md](storage.md) | Storage board (Stores only; no Backups/Buckets), Store card, JobsChip and JobPanel semantics, Store page, menus and dialogs |
 | [cli-activity.md](cli-activity.md) | Activity page (Session operation journal and LayerFS CLI calls), 10 columns, outcome/attribution badges, row Sheet |
 | [settings.md](settings.md) | Settings page and SettingsDialog sections, language switch, Extensions Switch confirmation AlertDialog |
 | [session.md](session.md) | Session detail: summary, adjacent Commits and attribution card, metric source rules, recovery cards, Commit diff Sheet |
@@ -59,7 +58,7 @@ Legend table format (immediately below the closing fence, separated by one blank
 Legend tokens in diagrams:
 - [Button] is a button label; [Primary]* marks the primary button.
 - [v Label] is a select / dropdown; [...] is a more menu.
-- ( Chip ) is a chip / pill; (* Running) is a live state chip (* = pulsing dot).
+- ( Chip ) is a chip / pill; Status chips use icon + text Badges without colored LED dots.
 - (o) / ( ) are radio on / off; [x] / [ ] are checkbox on / off (use (x) or [x] carefully; [1] is a region number).
 - ____________ is a text input; [<] [>] are back / chevron.
 - ###....... is a bar or meter; |Tab| Tab is tabs (|Tab| selected).

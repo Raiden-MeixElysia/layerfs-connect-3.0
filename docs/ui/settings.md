@@ -8,7 +8,6 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 ```text
 +-[1] PageHeader --------------------------------------------------------------------+
 | Settings                                                                          |
-| Models, runs, agents, extensions, tools, and interface preferences.               |
 +-----------------------------------------------------------------------------------+
 | +-[2] Settings sections nav ---------------+ +-[3] Section card ----------------+ |
 | | (gear) General    <-- selected          | | Extensions                        | |
@@ -27,8 +26,8 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 | [n] | Component | file:line | one line |
 |---|---|---|---|
 | [1] | SettingsView PageHeader | components/settings/settings-dialog.tsx:47 | Full-page Settings surface with PageHeader |
-| [2] | Settings sections nav | components/settings/settings-dialog.tsx:90 | Nine sections: general, models, runs, agents, extensions, sdks, tools, hooks, commands |
-| [3] | Section panel | components/settings/settings-dialog.tsx:93 | Active section body (SectionBody) inside labelled region |
+| [2] | Settings sections nav | components/settings/settings-dialog.tsx:89 | Nine sections: general, models, runs, agents, extensions, sdks, tools, hooks, commands |
+| [3] | Section panel | components/settings/settings-dialog.tsx:92 | Active section body (SectionBody) inside labelled region |
 | [4] | Extension row + Switch | components/settings/extensions-section.tsx:15 | Switch changes open confirmation before mutating |
 
 Settings PageHeader and the section grid share `w-full` and `px-6 @min-[56rem]/workspace:px-8` gutters so the h1, section navigation and section panel left edges align at every workspace width.
@@ -46,11 +45,11 @@ Settings PageHeader and the section grid share `w-full` and `px-6 @min-[56rem]/w
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | SettingsDialog | components/settings/settings-dialog.tsx:131 | Modal wrapper sharing SectionBody with SettingsView |
+| [1] | SettingsDialog | components/settings/settings-dialog.tsx:130 | Modal wrapper sharing SectionBody with SettingsView |
 
 ## States
 
-General section includes Interface language Select (`data-testid="language-switcher"`, English / Chinese) which switches `t()` strings immediately while keeping current route, tab and Branch context. Sections loading or failing show inline Loading/Error primitives from the section components.
+General section includes Interface language Select (`data-testid="language-switcher"`, English / Chinese) which switches `t()` strings immediately while keeping current route, tab and Branch context. Sections loading or failing show inline Loading/Error primitives from the section components. Models section renders `Signed in`, `API key configured` and `API key missing` as shadcn `Badge` items with Lucide icons and text (no `.st-dot` status dots), and PageHeader carries no filler description subtitle.
 
 ## Menus and dialogs
 

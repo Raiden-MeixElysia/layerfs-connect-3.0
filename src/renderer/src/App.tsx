@@ -7,7 +7,6 @@ import { ActivityPage } from '@/components/activity/activity-page'
 import { ChatHome } from '@/components/chat/chat-home'
 import { discardSessionDraft } from '@/components/chat/chat-drafts'
 import { DeleteChatDialog, type DeleteChatTarget } from '@/components/chat/delete-chat-dialog'
-import { ComputePage } from '@/components/compute/compute-page'
 import { viewTransition } from '@/components/motion/view-transition'
 import { DeleteProjectDialog } from '@/components/projects/delete-project-dialog'
 import { NewProjectDialog } from '@/components/projects/new-project-dialog'
@@ -37,7 +36,6 @@ const PAGE_LABELS: Record<NavId, string> = {
   chat: 'Chat',
   projects: 'Projects',
   storage: 'Storage',
-  machines: 'Machines',
   settings: 'Settings',
   activity: 'Activity',
 }
@@ -140,7 +138,10 @@ export function App() {
     const onHashChange = () => {
       const hash = window.location.hash
       const route = parseHash(hash)
-      if (!route) return
+      if (!route) {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${canonicalRef.current}`)
+        return
+      }
       const next = hydrateRoute(route)
       if (serializeHash(next) === canonicalRef.current) {
         if (hash !== canonicalRef.current) {
@@ -159,9 +160,8 @@ export function App() {
     viewTransition(() => tabs.open(target))
   }
   const select = (next: Selection, _newTab?: boolean) =>
-    next.kind === 'nav' && next.id === 'machines' && page === 'machines' && tab.location?.focus ? openMachine(null)
-      : next.kind === 'nav' && next.id === 'storage' && page === 'storage' && tab.location?.focus ? openStore(null)
-        : open({ selected: next })
+    next.kind === 'nav' && next.id === 'storage' && page === 'storage' && tab.location?.focus ? openStore(null)
+      : open({ selected: next })
   const openSession = (sessionId: string) => open({ selected: { kind: 'session', id: sessionId } })
   const openProject = (id: string, branch?: string) =>
     open({ selected: { kind: 'project', id }, ...(branch ? { location: { tab: 'history', branch } } : {}) })
@@ -174,8 +174,6 @@ export function App() {
     viewTransition(() => tabs.openHere({ selected: { kind: 'project', id }, ...(branch ? { location: { tab: 'history', branch } } : {}) }, from))
   const openStorageProject = (id: string, from?: string) =>
     viewTransition(() => tabs.openHere({ selected: { kind: 'project', id } }, from ?? t('Storage')))
-  const openMachinesProject = (id: string, projectTab?: string) =>
-    viewTransition(() => tabs.openHere({ selected: { kind: 'project', id }, ...(projectTab ? { location: { tab: projectTab } } : {}) }, t('Machines')))
 
   useEffect(() =>
     setGo((place) => {
@@ -197,11 +195,6 @@ export function App() {
       ? { label: backLabel, onBack: () => viewTransition(() => tabs.go(-1)) }
       : undefined
 
-  const openMachine = (name: string | null) => {
-    if (name) return viewTransition(() => tabs.openHere({ selected: { kind: 'nav', id: 'machines' }, location: { focus: `machine:${name}` } }, t('Machines')))
-    if (cameFrom?.selected.kind === 'nav' && cameFrom.selected.id === 'machines' && !cameFrom.location?.focus) viewTransition(() => tabs.go(-1))
-    else viewTransition(() => tabs.openHere({ selected: { kind: 'nav', id: 'machines' } }))
-  }
   const openStore = (name: string | null) => {
     if (name) return viewTransition(() => tabs.openHere({ selected: { kind: 'nav', id: 'storage' }, location: { focus: `store:${name}` } }, t('Storage')))
     if (cameFrom?.selected.kind === 'nav' && cameFrom.selected.id === 'storage' && !cameFrom.location?.focus) viewTransition(() => tabs.go(-1))
@@ -288,7 +281,6 @@ export function App() {
             onDeleteChat={(chat, returnFocus) => setDeleteChatTarget({ chat, returnFocus })}
             onOpenChat={openChat}
             onOpenSession={openSession}
-            onNewChat={newProjectChat}
             onNewSession={newChat}
           />
           <div className="canvas relative z-10 flex h-svh min-w-0 flex-1 flex-col">
@@ -354,16 +346,6 @@ export function App() {
                     onOpenChat={openChat}
                     onOpenProject={(projectId) => openProject(projectId)}
                     onOpenCommit={openProjectCommit}
-                  />
-                )}
-                {page === 'machines' && (
-                  <ComputePage
-                    key={tab.id}
-                    focus={tab.location?.focus}
-                    onOpenProject={openMachinesProject}
-                    onOpenMachine={openMachine}
-                    back={pageBack('machines')}
-                    onOpenChat={openChat}
                   />
                 )}
                 {page === 'activity' && <ActivityPage key={tab.id} onOpenSession={openSession} onOpenCommit={openProjectCommit} />}

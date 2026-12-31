@@ -1,36 +1,19 @@
 import { t, useI18n } from '@/i18n'
 import './history.css'
 
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, GitBranch } from 'lucide-react'
 import { type KeyboardEvent, useMemo } from 'react'
 
 import { Button } from '@/components/ui/button'
 
 import type { ForkBranch, ForkTree } from '@/data/forks'
-import { agentColor, shortId } from '@/data/format'
+import { shortId } from '@/data/format'
 import { cn } from '@/lib/utils'
 
 export type BranchFilter = 'all' | 'open' | 'done'
 
 /** One colour per fork depth; main takes the primary colour. */
 export const laneColor = (depth: number) => (depth === 0 ? 'var(--primary)' : `var(--lane-${((depth - 1) % 4) + 1})`)
-
-/** A stable agent marker; its accessible label carries the running state. */
-export function AgentDot({ tree, agent, className }: { tree: ForkTree; agent: string; className?: string }) {
-  useI18n()
-  const color = agentColor(tree.agents, agent)
-  const busy = tree.busy.has(agent)
-  return (
-    <span
-      role="img"
-      aria-label={t("{value1}{value2}", {value1: agent, value2: busy ? ', call in flight' : ''})}
-      title={agent}
-      className={cn('relative flex size-2 shrink-0', className)}
-    >
-      <span className="relative size-2 rounded-full" style={{ background: color, color }} />
-    </span>
-  )
-}
 
 /** A Branch's own match: its name, or one of its Commits' ids or messages. */
 function matches(b: ForkBranch, query: string, filter: BranchFilter) {
@@ -194,22 +177,10 @@ function Node(props: NodeProps) {
           onClick={() => onFocus(name)}
           className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span
-            aria-hidden="true"
-            className={cn(
-              'size-2 shrink-0 transition-[box-shadow] duration-(--dur-base)',
-              name === 'main' ? 'rounded-[2px]' : 'rounded-full',
-              quiet && 'opacity-40',
-            )}
-            style={{
-              background: laneColor(b.depth),
-              boxShadow: selected ? `0 0 0 2px color-mix(in oklab, ${laneColor(b.depth)} 15%, transparent)` : undefined,
-            }}
-          />
+          <GitBranch aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground', quiet && 'opacity-40')} />
           <span className={cn('min-w-0 flex-1 truncate', name === 'main' && 'font-semibold', quiet && 'text-faint')}>
             {name}
           </span>
-          {b.agent && <AgentDot tree={tree} agent={b.agent} />}
           <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
             {name === 'main'
               ? t("{value1} L", {value1: tree.layers.length})
@@ -222,11 +193,7 @@ function Node(props: NodeProps) {
         </button>
       </div>
       {kids.length > 0 && open && (
-          <ul
-            role="group"
-            className="ml-[7px] border-l pl-1"
-            style={{ borderColor: `color-mix(in oklab, ${laneColor(b.depth)} 30%, var(--border))` }}
-          >
+          <ul role="group" className="ml-[7px] border-l border-border pl-1">
             {kids.map((k) => (
               <Node key={k} {...props} name={k} />
             ))}

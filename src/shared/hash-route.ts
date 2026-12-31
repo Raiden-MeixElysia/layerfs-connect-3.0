@@ -1,4 +1,4 @@
-export type RouteNavId = 'chat' | 'projects' | 'machines' | 'storage' | 'settings' | 'activity'
+export type RouteNavId = 'chat' | 'projects' | 'storage' | 'settings' | 'activity'
 
 export type RouteSelection =
   | { kind: 'nav'; id: RouteNavId; session?: string; view?: string }
@@ -18,7 +18,7 @@ export interface RouteTarget {
   chat?: { id?: number; project?: string; session?: string; fresh?: boolean }
 }
 
-const NAV_IDS: readonly RouteNavId[] = ['chat', 'projects', 'machines', 'storage', 'settings', 'activity']
+const NAV_IDS: readonly RouteNavId[] = ['chat', 'projects', 'storage', 'settings', 'activity']
 
 const decodePart = (value: string): string => {
   try { return decodeURIComponent(value) } catch { return value }
@@ -57,7 +57,7 @@ export function parseHash(hash: string): RouteTarget | null {
     return { selected: { kind: 'project', id }, ...(location ? { location } : {}) }
   }
 
-  const navId = (head === 'compute' ? 'machines' : head) as RouteNavId
+  const navId = head as RouteNavId
   if (!NAV_IDS.includes(navId)) return null
   if (navId === 'chat') {
     const session = params.get('session') || undefined

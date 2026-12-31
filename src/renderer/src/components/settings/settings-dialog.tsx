@@ -83,7 +83,6 @@ export function SettingsView({ section, onSection, mode }: {
           size="lg"
           width="max-w-6xl"
           title={t('Settings')}
-          description={t('Models, runs, agents, extensions, tools, and interface preferences.')}
         />
         <div className="@container/settings w-full flex-1">
           <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 px-6 pb-12 @min-[44rem]/settings:grid-cols-[12rem_minmax(0,1fr)] @min-[44rem]/settings:items-start @min-[56rem]/workspace:px-8">

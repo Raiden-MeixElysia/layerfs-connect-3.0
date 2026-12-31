@@ -21,7 +21,6 @@ import { go } from '@/components/tabs/go'
 import { Refusal } from '@/components/refusal'
 import { CommitBars, CommitKinds, CountBytes, DiskFlow, GrowthChart, SavedRing, times, useLanded } from '@/components/projects/store-visuals'
 import { plural } from '@/data/format'
-import { GapLine } from '@/components/gap-line'
 import { StoreIcon } from '@/components/storage/identity/store-icon'
 import { bytes, when } from '@/data/format'
 import { cn } from '@/lib/utils'
@@ -229,18 +228,16 @@ function StoreCard({ s, store }: { s: ProjectState; store: StoreFacts }) {
       ) : (
         <div className="flex flex-col gap-1.5 px-6 py-5 text-sm text-muted-foreground">
           <p>{tr("Store file with its WAL: ")}<span className="tabular-nums">{bytes(s.store.bytes)}</span></p>
-          <GapLine what="Store totals (dedupe, compression, what each Commit stored)" />
         </div>
       )}
       <dl className="grid grid-cols-2 gap-4 border-t bg-muted/25 px-6 py-4 sm:grid-cols-4">
         <Fact label={tr("Created")}>{when(s.project.created)}</Fact>
         <div className="col-span-1 sm:col-span-3">
           <Fact label={tr(store.family === 'postgresql' ? "Store" : "Machine")} mono>
-            {/* the Store's row on Storage, or its machine's on Machines (#537 §7) */}
             {store.family === 'postgresql' ? (
               <button type="button" className="underline-offset-2 hover:underline" onClick={() => go.store(store.name)}>{store.name}</button>
             ) : store.machine ? (
-              <button type="button" className="underline-offset-2 hover:underline" onClick={() => go.machine(store.machine!)}>{store.machine}</button>
+              <span>{store.machine}</span>
             ) : '—'}
           </Fact>
         </div>

@@ -8,7 +8,6 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 ```text
 +-[1] PageHeader (standalone route) ------------------------------------------------+
 | Activity                                                          [6 rows]     |
-| Agent sessions, tool calls, LayerFS operations, outcomes, and Commit evidence.  |
 +-[2] Filter row ------------------------------------------------------------------+
 | [Search session, tool, branch, commit...] [v Session operation journal]         |
 | [v All outcomes] [Attribution types] [Refresh]                                  |
@@ -25,7 +24,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 |---|---|---|---|
 | [1] | Activity PageHeader | components/activity/activity-page.tsx:241 | Standalone PageHeader (hidden when embedded in Project Activity tab) |
 | [2] | Filter controls | components/activity/activity-page.tsx:325 | Source select (journal / CLI calls), Outcome filter, Attribution legend, Refresh |
-| [3] | Activity Table | components/activity/activity-page.tsx:448 | Fixed 10 columns: Time, Session, Agent, Operation, Project, Branch, Workspace, Outcome, Commit, Attribution type |
+| [3] | Activity Table | components/activity/activity-page.tsx:442 | Fixed 10 columns: Time, Session, Agent, Operation, Project, Branch, Workspace, Outcome, Commit, Attribution type |
 
 Standalone Activity PageHeader and body container share `w-full` and `px-6 @min-[56rem]/workspace:px-8` gutters (`project-view.tsx` embedded Activity tab keeps its compact flex gutters).
 
@@ -56,9 +55,9 @@ Loading, Empty (`Real LayerFS CLI invocations appear here...`), Partial data ban
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Activity detail Sheet | components/activity/activity-page.tsx:549 | 576px right Sheet, Escape closes, focus returns to row |
-| [2] | OutcomeBadge + source badge | components/activity/activity-page.tsx:556 | Source badge distinguishes journal vs CLI invocation |
-| [3] | Operation context dl | components/activity/activity-page.tsx:588 | Exit code row rendered only when exitCode !== null (number) |
+| [1] | Activity detail Sheet | components/activity/activity-page.tsx:543 | 576px right Sheet, Escape closes, focus returns to row |
+| [2] | OutcomeBadge + source badge | components/activity/activity-page.tsx:550 | Source badge distinguishes journal vs CLI invocation |
+| [3] | Operation context dl | components/activity/activity-page.tsx:582 | Exit code row rendered only when exitCode !== null (number) |
 
 ## Notes
 

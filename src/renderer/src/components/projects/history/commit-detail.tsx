@@ -18,7 +18,7 @@ import {
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { SessionOperationDetail, VersionLink } from '@shared/connect-data'
 
-import { AgentDot, laneColor } from '@/components/projects/history/branch-tree'
+import { laneColor } from '@/components/projects/history/branch-tree'
 import type { HistoryItem } from '@/components/projects/history/lineage-graph'
 import { HashChip } from '@/components/projects/history/parts'
 import { LoadError } from '@/components/projects/states'
@@ -252,7 +252,6 @@ function CommitFacts({ tree, project, commit, layer, onFocus, onOpenSession }: {
         </dd>
         <dt className="text-muted-foreground">{t('Author')}</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-1.5 text-foreground">
-          {commit?.by && <AgentDot tree={tree} agent={commit.by} />}
           <span className="break-all">{author ?? t('Not recorded')}</span>
         </dd>
         <dt className="text-muted-foreground">{t('Time')}</dt>

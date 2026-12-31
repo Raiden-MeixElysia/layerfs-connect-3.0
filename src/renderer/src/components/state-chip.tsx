@@ -22,7 +22,7 @@ export function StateChip({ entity, state, op, className }: { entity: Entity; st
   return (
     // an op's words truncate inside the chip (its title holds them all), so a long one never spills into the next column
     <span className={cn('inline-flex max-w-full min-w-0', className)} title={words ? t('Operation {op}{uncertain}', { op: words, uncertain: op?.uncertain ? t(' (outcome uncertain)') : '' }) : undefined}>
-      <Chip tone={look.tone} icon={Icon} live={false} spin={active} dashed={look.dashed} className="max-w-full min-w-0 font-sans">
+      <Chip tone={look.tone} icon={Icon} spin={active} dashed={look.dashed} className="max-w-full min-w-0 font-sans">
         {t(look.label)}
         {words && <span className="min-w-0 truncate font-mono font-normal opacity-80">· {words}</span>}
       </Chip>

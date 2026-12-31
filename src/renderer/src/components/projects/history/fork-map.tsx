@@ -244,7 +244,6 @@ export function ForkMap({ title, tree, focus, shown, filterKey, onOpen }: ForkMa
               zoom === null ? 'text-foreground' : 'text-muted-foreground',
             )}
           >
-            {zoom === null && <span aria-hidden="true" className="size-1 rounded-full bg-primary" />}
             {Math.round((step / BASE) * 100)}%
           </button>
           <Button variant="ghost" size="icon-sm" aria-label={t("Zoom in")} disabled={zoomIn === undefined} onClick={() => zoomIn && changeZoom(zoomIn)}>

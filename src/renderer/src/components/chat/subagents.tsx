@@ -44,17 +44,6 @@ export function useChildFormat() {
   }
 }
 
-/** A child's state as a colored dot: running pulses, done is green, failed red, stopped gray. */
-function StateDot({ state }: { state: string }) {
-  return <span
-    aria-hidden="true"
-    className={cn(
-      'inline-block size-2 shrink-0 rounded-full',
-      ACTIVE.test(state) ? 'animate-pulse bg-primary' : /completed|done|complete/.test(state) ? 'bg-success' : /error|failed/.test(state) ? 'bg-destructive' : 'bg-faint',
-    )}
-  />
-}
-
 /** The chat header's "N subagents" button and its list; a row opens that child. */
 export function SubagentsMenu({ children, open, onOpenChange, current, onOpen }: {
   children: ChildRun[]
@@ -93,7 +82,6 @@ export function SubagentsMenu({ children, open, onOpenChange, current, onOpen }:
           onSelect={() => onOpen(child.id)}
           className={cn('flex items-center gap-3 rounded-xl px-2.5 py-2', current === child.id && 'bg-foreground/[0.05]')}
         >
-          <StateDot state={child.state} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-[13px] font-medium text-foreground">{child.agent}</span>
             <span className="truncate text-[11.5px] text-muted-foreground">
@@ -176,7 +164,6 @@ export function ChildConversationView({ sessionId, child, onBack, onStop }: {
     <div className="flex w-full min-w-0 flex-col gap-5">
       <div className="chat-glass-card glass-liquid flex flex-col gap-2.5 rounded-2xl px-4 py-3.5">
         <div className="flex items-center gap-2">
-          <StateDot state={child.state} />
           <span className="text-sm font-semibold text-foreground">{child.agent}</span>
           <span className="rounded-full bg-foreground/[0.05] px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">{t(child.state)}</span>
           {active && child.currentTool && <span className="truncate font-mono text-[11px] text-muted-foreground">{child.currentTool}</span>}

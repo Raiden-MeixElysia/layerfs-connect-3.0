@@ -39,26 +39,26 @@
 .shell-new-chat {
   display: flex;
   width: 100%;
-  height: 42px;
+  height: 36px;
   align-items: center;
   justify-content: flex-start;
-  gap: 10px;
-  margin-top: 8px;
+  gap: 8px;
+  margin-top: 2px;
   padding: 0 13px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
   box-shadow: none;
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 500;
   line-height: 20px;
   color: var(--foreground);
   outline: none;
   transition: background var(--dur-fast);
 }
 .shell-new-chat > svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   color: currentColor;
 }
 .shell-new-chat:hover { background: var(--surface-hover); }

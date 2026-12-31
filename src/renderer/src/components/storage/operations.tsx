@@ -77,7 +77,7 @@ function JobRow({ job: j }: { job: StorageJob }) {
   return (
     <div className="flex flex-col gap-1.5 px-4 py-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Chip tone={uncertain ? 'warning' : outcome === 'failed' ? 'danger' : running ? 'info' : 'success'} icon={StatusIcon} spin={running} live={false}>
+        <Chip tone={uncertain ? 'warning' : outcome === 'failed' ? 'danger' : running ? 'info' : 'success'} icon={StatusIcon} spin={running}>
           {t(KIND[j.kind])}
         </Chip>
         <span className="font-mono">{jobRoute(j)}</span>

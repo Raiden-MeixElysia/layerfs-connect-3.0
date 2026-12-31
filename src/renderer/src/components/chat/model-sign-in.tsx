@@ -193,7 +193,7 @@ export function ModelSignIn({ provider: p, autoStart, onAutoStarted, onSignedIn,
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-xs font-medium" title={signIn.plan}>{t(signIn.plan)}</span>
           {p.signedIn && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10.5px] font-medium text-success">
-            <span className="size-1.5 rounded-full bg-success" />{t("Signed in")}
+            {t("Signed in")}
           </span>}
         </span>
         <span className="mt-0.5 block text-[10.5px] leading-relaxed text-muted-foreground">

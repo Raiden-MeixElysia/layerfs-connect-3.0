@@ -11,10 +11,10 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 +-[2] Branches aside ----------------+-[3] LineageGraph ----------------+----------+
 | Branches 3                        | Fork ancestry: main > feature/.. | Commit   |
 | v # main            2 L           | +--------------------------------+ panel   |
-|   (o) feature/checkout  +2        | | o feature/checkout (+2 chip)   | (see    |
-|   ( ) feature/review     +0        | | dddddddd Fix tax rounding...  | commit- |
+|   <git> feature/checkout  +2      | | feature/checkout (+2 chip)     | (see    |
+|   <git> feature/review     +0      | | dddddddd Fix tax rounding...   | commit- |
 |                                   | | ffffffff Publish totals      | detail) |
-|                                   | o main                         |         |
+|                                   | main                           |         |
 |                                   | dddddddd Apply checkout ...    |         |
 |                                   +--------------------------------+         |
 +-[4] MissingNote (only for ?commit= miss) -----------------------------------------+
@@ -33,16 +33,16 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 ```text
 +-[1] Commit row button (aria-pressed) -----------------------+
-| [lane dot] [commit id mono] [message] [time]  [branch chip]  |
+| [commit id mono] [message] [time]              [branch chip] |
 +-------------------------------------------------------------+
 Branch chip is a SIBLING <button tabIndex={-1}> outside the row button (no nested buttons).
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | RowLine focusable row | components/projects/history/lineage-graph.tsx:351 | data-row-id preserves focus across branch changes via useLayoutEffect |
+| [1] | RowLine focusable row | components/projects/history/lineage-graph.tsx:336 | data-row-id preserves focus across branch changes via useLayoutEffect |
 
-`ArrowUp`/`ArrowDown` move between commits, `ArrowLeft`/`ArrowRight` between lanes/parents, `Home`/`End` jump to ends; `onKeyDown` refocuses after commit via `data-row-id` refocus effect so `branch.name` key changes never drop focus to `<body>`. Selecting a commit updates `?commit=<id>` in the hash and keeps `branch` and `tab`.
+`ArrowUp`/`ArrowDown` move between commits, `ArrowLeft`/`ArrowRight` between lanes/parents, `Home`/`End` jump to ends; `onKeyDown` refocuses after commit via `data-row-id` refocus effect so `branch.name` key changes never drop focus to `<body>`. Selecting a commit updates `?commit=<id>` in the hash and keeps `branch` and `tab`. Branch tree rows use a Lucide `GitBranch` icon with plain `border-border` guide lines and no agent `AgentDot`; commit rows, breadcrumb items and Author facts omit colored lane/agent dots (`LaneMark` removed), while SVG topology lines in Map view keep lane-colored paths and graph nodes.
 
 ## States
 

@@ -182,10 +182,6 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit, onNewChat 
         </Empty>
       ) : (
         <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/25 px-3 py-1.5 text-xs text-muted-foreground">
-            <span>{t('{shown} of {total} matching operations', { shown: items.length, total: page.data.total })}</span>
-            <span>{t('Newest first · click a row for evidence')}</span>
-          </div>
           <Table className="min-w-[88rem] text-xs" aria-label={t('Agent operation trajectory')}>
             <TableHeader>
               <TableRow>

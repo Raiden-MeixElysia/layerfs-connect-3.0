@@ -20,7 +20,7 @@ const builtInCount = (catalog: AgentModels, p: AgentProvider) => Math.max(0, cat
 
 /**
  * Settings → Models, after DeepSeek Harness: one card per configured provider
- * (its name, a Custom tag, a configured / missing dot or "Signed in", Edit and
+ * (its name, a Custom tag, a configured / missing badge or "Signed in", Edit and
  * Delete), one editor open at a time, and a dashed "Add model provider" that
  * opens a card with two ways to add one: a third-party provider Pi ships, or
  * a custom model API.
@@ -134,7 +134,7 @@ export function ModelsSection() {
               <span className="st-row-name" title={providerLabel(p)}>{providerName(p)}</span>
               {p.builtIn === false && <span className="st-tag">{t('Custom')}</span>}
               {p.signedIn
-                ? <span className="st-status"><span className="st-dot st-dot-ok" aria-hidden="true" />{t('Signed in')}</span>
+                ? <Badge variant="secondary" className="gap-1 font-normal"><CheckCircle2 className="size-3" aria-hidden="true" />{t('Signed in')}</Badge>
                 : p.hasKey
                   ? <Badge variant="secondary" className="gap-1 font-normal"><CheckCircle2 className="size-3" aria-hidden="true" />{t('API key configured')}</Badge>
                   : <Badge variant="outline" className="gap-1 border-warning/40 font-normal text-foreground"><CircleAlert className="size-3" aria-hidden="true" />{t('API key missing')}</Badge>}

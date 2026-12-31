@@ -1,29 +1,12 @@
-// The Storage page on LayerFS 2.0 (docs/ui/storage.md): the home of
-// Stores and their backups. Stores: every Store's card in one grid: the
-// sqlite Stores saved under the LayerFS home (`native`), those pushed to a
-// machine (by machine; a Store is in exactly one place), then the PostgreSQL
-// Stores (on no machine). Each card shows where it is, its size, its backup
-// locations and state (or its PostgreSQL server), its main moves as buttons, every Store-wide action in
-// its menu (push, pull, move, back up, add project, remove or disconnect),
-// and its projects, each with its Sandboxes. Backups: the buckets and their
-// files, with Restore. Each tab has its own header actions.
-// A job shows on its Store's card and page (job-progress.tsx); the header's
-// chip counts those running or failed. Above both tabs, what `layerfs doctor`
-// finds. The view is read again on the host's `storage` events and on a poll;
-// jobs move on `storage-job` events (host/storage-jobs.ts). A Store's page
-// (focus `store:<name>`) shows in place of the board, with the same dialogs.
-import { Archive, ChevronDown, HardDrive, House, Plus, RotateCw, TriangleAlert, Unplug } from 'lucide-react'
+import { HardDrive, Plus, RotateCw, TriangleAlert, Unplug } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
-import { GapLine } from '@/components/gap-line'
-import { Segmented } from '@/components/motion'
 import { PageHeader } from '@/components/motion/page-header'
 import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
 import { Refusal } from '@/components/refusal'
-import { BucketCard } from '@/components/storage/bucket-card'
 import { ConfirmByName } from '@/components/storage/dialogs/confirm-by-name'
 import { DoctorBadge, DoctorFindings, useDoctor } from '@/components/storage/needs-attention'
-import { NewDialog, type NewStorePane } from '@/components/storage/new-dialog'
+import { NewDialog } from '@/components/storage/new-dialog'
 import { Notice } from '@/components/storage/notice'
 import { type StorageDialog, StorageDialogs } from '@/components/storage/storage-dialogs'
 import { flashStore, JobsChip, useNow } from '@/components/storage/job-progress'
@@ -32,7 +15,6 @@ import { StorePage } from '@/components/storage/store-page'
 import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { focusOf } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { bytes } from '@/data/format'
 import { cardJob, jobCounts, jobUncertain } from '@/data/job-progress'
 import { host, onHostEvent, onProjectsChanged } from '@/host/client'
@@ -40,11 +22,9 @@ import { dismissJob, seedJobs, useStorageJobs } from '@/host/storage-jobs'
 import { useHostQuery, usePoll } from '@/host/use-host'
 import type { ProjectCatalog } from '@/host/use-projects'
 import { t, useI18n } from '@/i18n'
-import type { MachineSandbox, StorageJob, StoreBackupLink, StoreRow } from '@shared/host-api'
+import type { MachineSandbox, StorageJob, StoreRow } from '@shared/host-api'
 
 import '@/components/storage/storage.css'
-
-export { BACKUP } from '@/components/storage/bucket-card'
 
 const byName = (a: StoreRow, b: StoreRow) => a.name.localeCompare(b.name)
 const sizeOf = (list: StoreRow[]) => list.reduce((n, s) => n + (s.size?.bytes ?? 0), 0)
@@ -53,15 +33,10 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(17.5rem,1fr))] gap-4'
 
 interface StoragePageProps {
   catalog: ProjectCatalog
-  /** Opens a project's page by its key; `from` names the place Back returns to (a Store's page). */
   onOpenProject?: (key: string, from?: string) => void
-  /** `store:<name>`: that Store's page instead of the board (go.ts). */
   focus?: string
-  /** Opens New project with the Store chosen. */
   onAddProject?: (store: string) => void
-  /** Opens a Store's page (null: the board), in this tab or a new one. */
   onOpenStore?: (name: string | null, newTab?: boolean) => void
-  /** Back where this tab came from, when a Store's page was opened from another page. */
   back?: { label: string; onBack: () => void }
 }
 
@@ -69,7 +44,6 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   useI18n()
   const [tick, setTick] = useState(0)
   const reload = () => setTick((n) => n + 1)
-  // machines (for Sandbox counts) and doctor are read on load, Refresh and changes, not on the poll
   const [look, setLook] = useState(0)
   const [checks, setChecks] = useState(0)
   const storage = useHostQuery(() => host.storage(), [tick], 'storage')
@@ -78,15 +52,12 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   const known = useStorageJobs()
   const bridge = useHostBridgeState()
   const now = useNow(10_000)
-  const [tab, setTab] = useState<'stores' | 'backups'>('stores')
   const [doctorOpen, setDoctorOpen] = useState(false)
   const [dialog, setDialog] = useState<StorageDialog | null>(null)
   const [removing, setRemoving] = useState<StoreRow | null>(null)
-  const [dropping, setDropping] = useState<{ kind: 'postgresql' | 'bucket'; name: string } | null>(null)
-  const [listing, setListing] = useState<string | null>(null)
-  const [newOpen, setNewOpen] = useState<null | NewStorePane>(null)
+  const [disconnecting, setDisconnecting] = useState<string | null>(null)
+  const [newOpen, setNewOpen] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
-  /** A menu action that answers at once (a pull starts a job): its refusal shows on the page. */
   const act = (work: () => Promise<unknown>) => {
     setFailed(null)
     work().then(reload, (e: unknown) => setFailed(e))
@@ -110,19 +81,17 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   const view = storage.data
   const f = focusOf(focus)
   const detail = f?.kind === 'store' ? f.name : null
-  // store.list carries state and op: a push the CLI started shows here (§8.9)
   usePoll(reload)
   const done = () => {
     changed()
     catalog.reload()
   }
   useEffect(() => {
-    if (storage.data) seedJobs(storage.data.jobs)
+    if (storage.data) seedJobs(storage.data.jobs.filter((j) => j.kind !== 'backup' && j.kind !== 'restore'))
   }, [storage.data])
-  const allJobs = known.jobs
+  const allJobs = useMemo(() => known.jobs.filter((j) => j.kind !== 'backup' && j.kind !== 'restore'), [known.jobs])
   const jobOf = (store: string) => cardJob(allJobs, store, known.dismissed, now)
   const counts = jobCounts(allJobs, known.dismissed)
-  /** The first card with a running job, else with a failed one: where the header's chip goes. */
   const jobStore = (counts.running ? allJobs.find((j) => !j.ended) : allJobs.find((j) => j.ended && (j.error || jobUncertain(j)) && !known.dismissed.has(j.id)))?.store
   const bridgeBanners = (
     <>
@@ -136,21 +105,15 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
       )}
     </>
   )
-  /** Starts a failed job again: the same call (a move whose push failed: that push). */
   const retry = (j: StorageJob) => {
     if (j.kind === 'push' || (j.kind === 'move' && j.error?.note === 'pulled')) return host.pushStore(j.store, j.target)
     if (j.kind === 'pull') return host.pullStore(j.store)
-    if (j.kind === 'move') return host.moveStore(j.store, j.target)
-    if (j.kind === 'backup') return host.backupStore(j.store, j.target, j.file ?? undefined)
-    return host.restoreBackup(j.target, j.store, j.file ?? undefined)
+    return host.moveStore(j.store, j.target)
   }
   const stores = useMemo(() => [...(view?.stores ?? [])].sort(byName), [view])
   const sqlite = stores.filter((s) => s.kind === 'sqlite')
-  const sizeScaleBytes = Math.max(0, ...sqlite.map((s) => s.size?.bytes ?? 0))
   const total = sizeOf(sqlite)
-  // every card in one grid: the home's Stores, then those on machines (by machine), then PostgreSQL
   const ordered = [...sqlite.filter(inHome), ...sqlite.filter((s) => !inHome(s)).sort((a, b) => (a.machine ?? '').localeCompare(b.machine ?? '') || byName(a, b)), ...stores.filter((s) => s.kind === 'postgresql')]
-  // Sandboxes by project key; when machines cannot be read the column is left out, nothing waits on it
   const sandboxes = useMemo(() => {
     const read = machinesRead.data
     const m = read?.available ? read : null
@@ -163,11 +126,8 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
     push: (() => setDialog({ kind: 'push', store: s })),
     pull: (() => act(() => host.pullStore(s.name))),
     move: (() => setDialog({ kind: 'move', store: s })),
-    backup: (() => setDialog({ kind: 'backup', store: s })),
-    backupTo: ((l: StoreBackupLink) => act(() => host.backupStore(s.name, l.bucket, l.file))),
-    restore: ((bucket: string, file: string) => setDialog({ kind: 'restore', bucket, file })),
     remove: (() => setRemoving(s)),
-    disconnect: (() => setDropping({ kind: 'postgresql', name: s.name })),
+    disconnect: (() => setDisconnecting(s.name)),
     start: (() => act(() => host.startMachine(s.machine!))),
     addProject: onAddProject && (() => onAddProject(s.name)),
     retry: ((j: StorageJob) => {
@@ -175,15 +135,6 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
       act(() => retry(j))
     }),
   })
-  const listBucket = async (name: string) => {
-    setListing(name)
-    try {
-      await host.listBucket(name)
-    } finally {
-      setListing(null)
-      reload()
-    }
-  }
 
   const cards = (list: StoreRow[]) => (
     <div className={GRID}>
@@ -193,9 +144,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
           index={Math.min(i, 12)}
           store={s}
           machine={view?.machines.find((m) => m.name === s.machine)}
-          buckets={view?.buckets ?? []}
           job={jobOf(s.name)}
-          sizeScaleBytes={sizeScaleBytes}
           sandboxes={sandboxes}
           onOpenProject={onOpenProject && ((key: string) => onOpenProject(key))}
           onOpen={onOpenStore && ((newTab) => onOpenStore(s.name, newTab))}
@@ -207,13 +156,13 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
 
   const dialogs = (
     <>
-      <NewDialog open={newOpen !== null} initial={newOpen ?? 'empty'} onOpenChange={(o) => !o && setNewOpen(null)} view={view} onChanged={done} onNewBucket={() => { setTab('backups'); setDialog({ kind: 'bucket' }) }} />
-      <StorageDialogs dialog={dialog} view={view} onClose={() => setDialog(null)} done={done} />
+      <NewDialog open={newOpen} onOpenChange={setNewOpen} onChanged={done} />
+      <StorageDialogs dialog={dialog} onClose={() => setDialog(null)} done={done} />
       <ConfirmByName
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}
         title={t('Remove {store}?', { store: removing?.name ?? '' })}
-        body={t('The Store and every project in it ({n}) are deleted with all their history. Backups in buckets stay.', { n: removing?.projects.length ?? 0 })}
+        body={t('Deletes this Store and its projects')}
         name={removing?.name}
         action={t('Remove')}
         onConfirm={async (typed) => {
@@ -222,19 +171,14 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
         }}
       />
       <ConfirmByName
-        open={!!dropping}
-        onOpenChange={(o) => !o && setDropping(null)}
+        open={!!disconnecting}
+        onOpenChange={(o) => !o && setDisconnecting(null)}
         icon={Unplug}
-        title={t(dropping?.kind === 'bucket' ? 'Disconnect the bucket {name}?' : 'Disconnect the PostgreSQL Store {name}?', { name: dropping?.name ?? '' })}
-        body={
-          dropping?.kind === 'bucket'
-            ? t('Every Store’s link to this bucket goes too: their backup chips and states are lost. The files stay in the bucket.')
-            : t('This home forgets the Store and its projects. The database and its data stay; connect it again to use them.')
-        }
+        title={t('Disconnect the PostgreSQL Store {name}?', { name: disconnecting ?? '' })}
+        body={t('This home forgets the Store and its projects. The database and its data stay; connect it again to use them.')}
         action={t('Disconnect')}
         onConfirm={async () => {
-          if (dropping!.kind === 'bucket') await host.disconnectBucket(dropping!.name)
-          else await host.disconnectStore(dropping!.name)
+          if (disconnecting) await host.disconnectStore(disconnecting)
           done()
         }}
       />
@@ -277,71 +221,22 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
         width="max-w-5xl"
         title={t('Storage')}
         badges={
-          view && (
-            <>
-              <Segmented
-                aria-label={t('Storage')}
-                role="tablist"
-                className="ml-3"
-                value={tab}
-                onChange={setTab}
-                options={[
-                  { value: 'stores', label: t('Stores'), count: view.stores.length },
-                  { value: 'backups', label: t('Backups'), count: view.buckets.length },
-                ]}
-              />
-              <JobsChip
-                running={counts.running}
-                failed={counts.failed}
-                unknown={counts.unknown}
-                onShow={
-                  jobStore
-                    ? () => {
-                        setTab('stores')
-                        requestAnimationFrame(() => flashStore(jobStore))
-                      }
-                    : undefined
-                }
-              />
-            </>
-          )
+          view && (counts.running > 0 || counts.failed > 0 || counts.unknown > 0) ? (
+            <JobsChip
+              running={counts.running}
+              failed={counts.failed}
+              unknown={counts.unknown}
+              onShow={jobStore ? () => requestAnimationFrame(() => flashStore(jobStore)) : undefined}
+            />
+          ) : undefined
         }
         actions={
           <div className="flex items-center gap-2">
-            {tab === 'stores' ? (
-                <Button size="sm" className="rounded-full px-3.5" onClick={(() => setNewOpen('empty'))} title={t('An empty or restored SQLite Store, or a PostgreSQL database')}>
-                  <Plus data-icon="inline-start" />
-                {t('New Store')}
-              </Button>
-            ) : (
-              <>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="outline" className="rounded-full px-3.5" disabled={!sqlite.length || !view?.buckets.length}>
-                      <Archive />
-                      {t('Back up a Store…')}
-                      <ChevronDown className="size-3.5 opacity-70" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-56">
-                    <DropdownMenuGroup>
-                      {sqlite.map((s) => (
-                        <DropdownMenuItem key={s.name} disabled={s.state === 'down' || s.state === 'busy'} onSelect={(() => setDialog({ kind: 'backup', store: s }))}>
-                          {inHome(s) ? <House /> : <HardDrive />}
-                          <span>{s.name}</span>
-                          <span className="ml-auto text-[11px] text-muted-foreground">{inHome(s) ? t('Home') : s.machine}</span>
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <Button size="sm" className="rounded-full px-3.5" onClick={(() => setDialog({ kind: 'bucket' }))}>
-                  <Plus />
-                  {t('New bucket')}
-                </Button>
-              </>
-            )}
-            <Button variant="outline" size="icon-sm" className="rounded-full" aria-label={t('Refresh')} title={t('Refresh')} onClick={refresh}>
+            <Button size="sm" className="rounded-lg" onClick={() => setNewOpen(true)}>
+              <Plus data-icon="inline-start" />
+              {t('New Store')}
+            </Button>
+            <Button variant="outline" size="icon-sm" className="rounded-lg" aria-label={t('Refresh')} title={t('Refresh')} onClick={refresh}>
               <RotateCw />
             </Button>
           </div>
@@ -359,54 +254,29 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
               </Notice>
             )}
 
-            <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2 px-1">
-              <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                {tab === 'stores' && sqlite.length > 0 && t(sqlite.length === 1 ? '{size} in 1 sqlite Store' : '{size} in {n} sqlite Stores', { size: bytes(total), n: sqlite.length })}
-              </span>
-              {<DoctorBadge read={doctor} open={doctorOpen} onToggle={() => setDoctorOpen(!doctorOpen)} />}
-            </div>
+            {(sqlite.length > 0 || doctorOpen || doctor.error || (doctor.data?.findings.length ?? 0) > 0) && (
+              <div className="flex min-h-7 flex-wrap items-center justify-between gap-2 px-1">
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {sqlite.length > 0 && t(sqlite.length === 1 ? '{size} in 1 sqlite Store' : '{size} in {n} sqlite Stores', { size: bytes(total), n: sqlite.length })}
+                </span>
+                <DoctorBadge read={doctor} open={doctorOpen} onToggle={() => setDoctorOpen(!doctorOpen)} />
+              </div>
+            )}
             {doctorOpen && <DoctorFindings read={doctor} />}
 
-            {tab === 'stores' ? (
-              <>
-                {stores.length === 0 ? (
-                  <Empty
-                    icon={HardDrive}
-                    title={t('No Stores yet')}
-                    className="glass-liquid rounded-2xl border-solid"
-                    action={
-                      <Button size="sm" variant="outline" className="rounded-full px-3.5" onClick={(() => setNewOpen('empty'))}>
-                        <Plus /> {t('New Store')}
-                      </Button>
-                    }
-                  >
-                    {t('Create a Store in the home, restore one from a backup, or connect a PostgreSQL database.')}
-                  </Empty>
-                ) : (
-                  <section aria-label={t('Stores')}>{cards(ordered)}</section>
-                )}
-                {stores.length > 0 && <GapLine className="px-1 pt-1 text-[11px]" what="Store totals (dedupe, compression, what Init stored)" />}
-              </>
+            {stores.length === 0 ? (
+              <Empty
+                icon={HardDrive}
+                title={t('No Stores yet')}
+                className="glass-liquid rounded-2xl border-solid"
+                action={
+                  <Button size="sm" className="rounded-lg" onClick={() => setNewOpen(true)}>
+                    <Plus data-icon="inline-start" /> {t('New Store')}
+                  </Button>
+                }
+              />
             ) : (
-              <>
-                {view.buckets.length === 0 ? (
-                  <Empty
-                    icon={Archive}
-                    title={t('No bucket connected')}
-                    className="glass-liquid rounded-2xl border-solid"
-                    action={
-                      <Button size="sm" variant="outline" className="rounded-full px-3.5" onClick={(() => setDialog({ kind: 'bucket' }))}>
-                        <Plus /> {t('New bucket')}
-                      </Button>
-                    }
-                  >
-                    {t('No bucket connected. Connect an r2 or MinIO bucket to back Stores up.')}
-                  </Empty>
-                ) : (
-                  view.buckets.map((b, i) => <BucketCard key={b.name} bucket={b} index={i} listing={listing === b.name} onList={(() => void listBucket(b.name))} onRestore={((file) => setDialog({ kind: 'restore', bucket: b.name, file }))} onDisconnect={(() => setDropping({ kind: 'bucket', name: b.name }))} />)
-                )}
-                <p className="px-1 text-[11px] text-muted-foreground">{t('A restore always saves the Store in the home; push it to a machine afterwards.')}</p>
-              </>
+              <section aria-label={t('Stores')}>{cards(ordered)}</section>
             )}
           </>
         )}

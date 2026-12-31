@@ -29,7 +29,7 @@ import { OutcomeBadge } from '@/components/shared/outcome-badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Spinner } from '@/components/ui/spinner'
@@ -219,7 +219,7 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
 }) {
   const { t } = useI18n()
   const records = trace?.records ?? []
-  const { turns, toolCalls, turnsSource, toolCallsSource } = sessionMetrics(session, trace)
+  const { turns, toolCalls } = sessionMetrics(session, trace)
   const lastTimedTrace = [...records].reverse().find((row) => row.start !== null)
   const traceEnd = lastTimedTrace?.start !== null && lastTimedTrace?.start !== undefined
     ? lastTimedTrace.start + (lastTimedTrace.ms ?? 0)
@@ -396,7 +396,6 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
           <Card size="sm" className="gap-3 py-3 ring-foreground/10">
             <CardHeader className="px-4 pb-0">
               <CardTitle className="text-base font-medium">{t('Session summary')}</CardTitle>
-              <CardDescription className="text-xs">{t('Identity, timing, execution counts, and Workspace context.')}</CardDescription>
             </CardHeader>
             <CardContent className="px-4">
               <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -431,17 +430,9 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                 </SummaryFact>
                 <SummaryFact label={t('Turns')}>
                   <span className="font-sans text-base font-medium tabular-nums">{turns}</span>
-                  <span className="block font-sans text-[11px] text-muted-foreground">
-                    {turnsSource === 'trace' ? t('Counted from trace user turns') : turnsSource === 'trace-window' ? t('Counted in loaded trace window') : t('Current execution turns')}
-                    {session.execution && turnsSource !== 'execution' ? ` · ${t('Runtime total: {n}', { n: session.execution.turns })}` : ''}
-                  </span>
                 </SummaryFact>
                 <SummaryFact label={t('Tool calls')}>
                   <span className="font-sans text-base font-medium tabular-nums">{toolCalls}</span>
-                  <span className="block font-sans text-[11px] text-muted-foreground">
-                    {toolCallsSource === 'trace' ? t('Counted from trace tool rows') : toolCallsSource === 'trace-window' ? t('Counted in loaded trace window') : t('Reported usage')}
-                    {session.usage && toolCallsSource !== 'usage' ? ` · ${t('Reported total: {n}', { n: session.usage.toolCalls })}` : ''}
-                  </span>
                 </SummaryFact>
                 <SummaryFact label={t('Workspace')}>
                   {session.workspace ? (
@@ -477,9 +468,6 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                 {t('Commits and attribution')}
                 <Badge variant="secondary" className="font-normal">{enriched.length}</Badge>
               </CardTitle>
-              <CardDescription className="text-xs">
-                {t('Links this Session to Commits it produced, referenced in LayerFS writes, or holds at its Workspace head. Select a Commit for evidence and diff.')}
-              </CardDescription>
               <CardAction>
                 <AttributionLegendButton />
               </CardAction>
@@ -528,7 +516,6 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
             <Card size="sm" className="gap-3 py-3 ring-foreground/10">
               <CardHeader className="px-4 pb-0">
                 <CardTitle className="text-base font-medium">{t('Errors and recovery')}</CardTitle>
-                <CardDescription className="text-xs">{t('Session recovery requirements and recent execution failures.')}</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-2.5 px-4 font-sans text-xs">
                 <div className="flex flex-wrap items-center gap-2">
@@ -542,9 +529,6 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                     {session.recovery?.canContinue ? t('Can continue') : t('Continue not confirmed')}
                   </Badge>
                 </div>
-                <p className="text-muted-foreground">
-                  {t('Recovery lets a saved Session continue after an interruption. Continue availability also depends on whether the Session has messages and is idle.')}
-                </p>
                 {session.error && (
                   <Alert variant="destructive" className="rounded-xl font-sans">
                     <CircleAlert aria-hidden="true" />
@@ -572,20 +556,14 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                         ))}
                       </ul>
                     </div>
-                  ) : !session.error && !session.workspace?.error ? (
-                    <p className="text-muted-foreground">{t('No Session or Workspace error is recorded on this page.')}</p>
                   ) : null
                 })()}
-                {session.children.length > 0 && (
-                  <p className="text-muted-foreground">{t('{n} child agent runs belong to this Session.', { n: session.children.length })}</p>
-                )}
               </CardContent>
             </Card>
 
             <Card size="sm" className="gap-3 py-3 ring-foreground/10">
               <CardHeader className="px-4 pb-0">
                 <CardTitle className="text-base font-medium">{t('Recovery and persistence')}</CardTitle>
-                <CardDescription className="text-xs">{t('Local journal durability and project Session branch synchronization.')}</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-2.5 px-4 font-sans text-xs">
                 {persistenceError ? (
@@ -623,15 +601,14 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                     )}
                     {persistence.state === 'save-unknown' && <AsyncBanner kind="unknown" />}
                     <div className="flex flex-wrap gap-2 pt-1">
-                      <Button size="sm" variant="outline" className="rounded-lg" disabled={busyAction !== null || !persistence.portable} onClick={() => onPersistenceAction('save')}>
+                      <Button size="sm" variant="outline" className="rounded-lg" title={!persistence.portable ? t('Only Sessions attached to a project can be saved to a Session branch.') : undefined} disabled={busyAction !== null || !persistence.portable} onClick={() => onPersistenceAction('save')}>
                         {busyAction === 'save' ? <Spinner data-icon="inline-start" /> : <Save data-icon="inline-start" />}
                         {t('Save now')}
                       </Button>
-                      <Button size="sm" variant="outline" className="rounded-lg" disabled={busyAction !== null || !persistence.portable} onClick={() => onPersistenceAction('reconcile')}>
+                      <Button size="sm" variant="outline" className="rounded-lg" title={!persistence.portable ? t('Only Sessions attached to a project can be saved to a Session branch.') : undefined} disabled={busyAction !== null || !persistence.portable} onClick={() => onPersistenceAction('reconcile')}>
                         {busyAction === 'reconcile' ? <Spinner data-icon="inline-start" /> : <Database data-icon="inline-start" />}
                         {t('Reconcile')}
                       </Button>
-                      {!persistence.portable && <span className="self-center text-xs text-muted-foreground">{t('Only Sessions attached to a project can be saved to a Session branch.')}</span>}
                     </div>
                   </>
                 )}
@@ -642,7 +619,6 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
           <Card size="sm" className="gap-3 py-3 ring-foreground/10">
             <CardHeader className="px-4 pb-0">
               <CardTitle className="flex items-center gap-2 text-base font-medium"><Workflow className="size-4 text-muted-foreground" aria-hidden="true" />{t('Recent activity')}</CardTitle>
-              <CardDescription className="text-xs">{t('Most recent operations recorded for this Session. Open Session Trajectory or Activity for full history.')}</CardDescription>
             </CardHeader>
             <CardContent className="px-4">
               {journal && journal.items.length > 0 ? (

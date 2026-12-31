@@ -35,7 +35,7 @@ module setup; Node 24 strips types for imported `.ts` files in tests).
   `src/renderer/src/components/ui/` (shadcn primitives),
   `src/renderer/src/components/shared/` (shared business badges/dialogs/diff),
   feature folders (`projects/`, `chat/`, `sessions/`, `activity/`, `storage/`,
-  `compute/`, `settings/`, `tabs/`, `motion/`), `src/renderer/src/tokens.css`,
+  `settings/`, `tabs/`, `motion/`), `src/renderer/src/tokens.css`,
   `src/renderer/src/styles.css`, `src/renderer/src/cindy-theme.css`, and
   `src/renderer/src/i18n/` (`connect3.ts` holds 3.0 strings).
 - Shared contracts and pure helpers: `src/shared/` (`connect-bridge.ts`,
@@ -75,9 +75,12 @@ explicitly asks for desktop verification. Use the browser preview instead.
   `http://127.0.0.1:1025/?mac=1#/projects`) to exercise macOS titlebar inset and
   vibrancy styling. Routes are `#/chat` (`?session=`), `#/projects`,
   `#/projects/<project>/<tab>/<branch>?commit=&focus=`, `#/sessions/<id>`,
-  `#/machines?focus=machine:<name>` (`#/compute` alias), `#/storage?focus=store:<name>`,
-  `#/activity`, `#/settings`. Legacy `#projects/...` hashes are also parsed by
-  `src/shared/hash-route.ts`.
+  `#/storage?focus=store:<name>`, `#/activity`, `#/settings`. `#/machines` and
+  `#compute` are removed and parse to `null` (App canonicalizes back to the
+  current valid route). There are no Machine or Backup/Restore/Bucket entry
+  points; machine names on Stores/Workspaces are plain text, and machine
+  targeting inside Push/Move/PostgreSQL pickers is a form field, not an entry.
+  Legacy `#projects/...` hashes are also parsed by `src/shared/hash-route.ts`.
 - Verify at 1280x820 and 900x600, and with `?mac=1`. Wide tables (Projects 11 columns,
   Trajectory, Workspaces, Activity 10 columns, Session Commits) are allowed to
   scroll horizontally inside their own `table-container`; page `scrollWidth` must
@@ -162,9 +165,14 @@ Run from the repository root:
   nested interactive elements inside `<button>`; `aria-labelledby` +
   `aria-describedby` wired on Dialog/Sheet/AlertDialog. Body text contrast must
   meet WCAG AA (>= 4.5:1, >= 3:1 for large text).
-- Sidebar: `NAV_ITEMS` order is `Chat, Projects, Machines, Storage, Settings`;
-  `Activity` lives in the footer with unread Badge next to `StorageActivityLine`
-  and agent/host status. Desktop fold uses the single `#sidebar-toggle` trigger
+- Sidebar: `NAV_ITEMS` order is `Chat, Projects, Storage, Settings` (Machines
+  entry removed). The footer has one compact row of `HostStatusBadge` plus
+  agent idle/running text, and one `Activity` row with an optional unread
+  Badge (no `StorageActivityLine` or Workspace line). Recent session `Info`/`X`
+  actions sit inline on hover/focus (`group-hover/session:opacity-100`,
+  `group-focus-within/session:opacity-100`). Status chips use icons + text
+  Badges without colored LED dots or pulse rings; page/table filler captions
+  are omitted. Desktop fold uses the single `#sidebar-toggle` trigger
   and `Ctrl+B` / `Cmd+B` (`event.key.toLowerCase()` check so CapsLock works);
   compact mode is `max-width: 1023px` (`COMPACT_SIDEBAR_QUERY` in `App.tsx` matches
   `ui/sidebar.tsx`) and opens an overlay without persisting `connect.sidebar`.

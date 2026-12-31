@@ -22,7 +22,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 |---|---|---|---|
 | [1] | Filter toolbar | components/projects/trajectory-tab.tsx:96 | Search input, Caller, Operation kind and Outcome Selects |
 | [2] | AsyncBanner kind="unknown" | components/projects/trajectory-tab.tsx:161 | Banner shown when page has unknown-attribution rows; never marks Direct |
-| [3] | Trajectory Table | components/projects/trajectory-tab.tsx:189 | 14 columns including Category badge column and sr-only Expand |
+| [3] | Trajectory Table | components/projects/trajectory-tab.tsx:185 | 14 columns including Category badge column and sr-only Expand |
 
 ## Row expansion and attribution badges
 
@@ -37,9 +37,9 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Row expand trigger and evidence list | components/projects/trajectory-tab.tsx:261 | Expand button toggles evidence row; items use font-sans |
+| [1] | Row expand trigger and evidence list | components/projects/trajectory-tab.tsx:257 | Expand button toggles evidence row; items use font-sans |
 
-Columns: sr-only `Expand`, `Time`, `Session`, `Turn`, `Tool call`, `Caller`, `Category`, `Operation`, `Project`, `Branch`, `Workspace`, `Outcome`, `Commit`, `Changed files`, `Duration`. Required fields from spec are all present; `Category` is an extra badge column.
+Columns: sr-only `Expand`, `Time`, `Session`, `Turn`, `Tool call`, `Caller`, `Category`, `Operation`, `Project`, `Branch`, `Workspace`, `Outcome`, `Commit`, `Changed files`, `Duration`. Required fields from spec are all present; `Category` is an extra badge column. No caption bar (`{shown} of {total} matching operations` / `Newest first...`) sits above the table; semantic `AsyncBanner` and `Alert` notices above the table are kept.
 
 ## States
 

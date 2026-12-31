@@ -387,14 +387,6 @@ function Toggle({ on, onClick, title, children }: { on: boolean; onClick: () => 
   )
 }
 
-const STATUS_DOT: Record<TraceRecord['status'], string> = {
-  ok: 'bg-success/70',
-  failed: 'bg-destructive',
-  running: 'bg-primary motion-safe:animate-pulse',
-  starting: 'bg-primary motion-safe:animate-pulse',
-  stopped: 'bg-warning',
-}
-
 /** A tool's badge: short enough for the badge's width (the full name shows on hover). */
 const TOOL_LABEL: Record<string, string> = { send_message: 'Message', list_agents: 'Agents' }
 const toolLabel = (tool: string) => TOOL_LABEL[tool] ?? tool.replace(/^job_/, 'job ').replaceAll('_', ' ')
@@ -415,7 +407,6 @@ function Row({ r, started, open, onOpen, callsOpen, onCalls }: { r: TraceRecord;
   return (
     <li className={cn('group/row border-b border-foreground/[0.05] last:border-b-0', nested && 'bg-foreground/[0.015]')}>
       <div className={cn('flex items-center gap-2 py-1.5 pr-4 text-[13px]', nested ? 'pl-12' : 'pl-4')}>
-        <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', STATUS_DOT[r.status])} title={t(r.status)} />
         <span title={r.kind === 'tool' && r.tool ? r.tool : undefined} className={cn('w-16 shrink-0 truncate rounded-full px-1.5 text-center text-[10px] font-semibold tracking-wide uppercase ring-1 ring-inset', tone)}>
           {t(label)}
         </span>

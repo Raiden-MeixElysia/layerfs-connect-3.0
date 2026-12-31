@@ -1,7 +1,7 @@
 // The motion and surface kit (phase 1 of the redesign). Classes these drive,
 // and the tokens, are in styles.css: surface, surface-raised, card-hover,
 // spotlight, reveal, reveal-scale, stagger, collapsible, chevron, indicator,
-// shimmer, drift, pulse-ring, live-border, live-glow, text-brand, bg-brand,
+// shimmer, drift, live-border, live-glow, text-brand, bg-brand,
 // btn-primary, page-header, canvas, vt-panel; hero-tile, live-line,
 // side-in.
 export { Collapse } from '@/components/motion/collapse'

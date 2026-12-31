@@ -1,12 +1,11 @@
-// Cross-links between pages (#537 §7): a Store badge opens its Storage row, a
-// Store's machine or a Sandbox's opens its Machines row, a Sandbox or Store row
-// opens its project. App registers the handler; a component deep in a page
-// calls `go.*` without threading callbacks. A page's row is reached through
-// the tab's `location.focus` (`store:<name>`, `machine:<name>`), which the
-// page scrolls to and marks once.
+// Cross-links between pages: a Store badge opens its Storage row, and a Store
+// or Sandbox row opens its project. App registers the handler; a component
+// deep in a page calls `go.*` without threading callbacks. A Store's row is
+// reached through the tab's `location.focus` (`store:<name>`), which the page
+// scrolls to and marks once.
 import { useEffect } from 'react'
 
-export type GoPlace = { page: 'storage' | 'machines'; focus?: string } | { project: string; tab?: string }
+export type GoPlace = { page: 'storage'; focus?: string } | { project: string; tab?: string }
 type Handler = (place: GoPlace) => void
 
 let handler: Handler | null = null
@@ -24,12 +23,10 @@ let n = 0
 const focus = (kind: string, name: string) => `${kind}:${name}#${++n}`
 
 export const go = {
-  /** A board: Storage's or Machines'. */
-  page: (page: 'storage' | 'machines') => handler?.({ page }),
+  /** Storage's board. */
+  page: (page: 'storage') => handler?.({ page }),
   /** Store `name`'s page on Storage. */
   store: (name: string) => handler?.({ page: 'storage', focus: focus('store', name) }),
-  /** Machine `name`'s page on Machines. */
-  machine: (name: string) => handler?.({ page: 'machines', focus: focus('machine', name) }),
   /** A project's page, at one of its tabs (`sandboxes`, `storage`, …). */
   project: (key: string, tab?: string) => handler?.({ project: key, tab }),
   get ready() {

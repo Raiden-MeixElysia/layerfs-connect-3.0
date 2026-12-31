@@ -50,7 +50,6 @@ import { Button } from '@/components/ui/button'
 import { agentColors, ago, isLive } from '@/components/live/run-format'
 import { useNow } from '@/lib/use-now'
 import { useI18n } from '@/i18n'
-import { cn } from '@/lib/utils'
 
 /** A finished call older than this is history, not drawn. */
 const FRESH_MS = 5000
@@ -151,7 +150,6 @@ export function LiveTab({ project, runs, onOpenRun }: LiveTabProps) {
     <section aria-label={t('Live')} className="glass-liquid live-panel flex min-w-0 flex-auto flex-col overflow-hidden rounded-2xl shadow-xs">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-foreground/[0.06] px-5 py-3.5">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <span aria-hidden="true" className={cn('size-1.5 rounded-full', playing ? 'bg-(--icon-accent)' : 'bg-idle')} />
           {t('Live')}
         </h2>
         <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground tabular-nums">

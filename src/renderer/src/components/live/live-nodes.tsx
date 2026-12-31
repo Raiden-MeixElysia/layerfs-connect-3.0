@@ -554,7 +554,7 @@ export function SandboxNode({ sandbox, groups, folders, now }: SandboxProps) {
                 <span className="ml-auto flex min-w-0 shrink-[3] items-center gap-1.5 text-muted-foreground">
                   {mount ? (
                     <>
-                      <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', ownerColor?.dot ?? 'bg-idle')} />
+                      <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-[2px]', ownerColor?.dot ?? 'bg-idle')} />
                       <span className="truncate text-foreground/85">{mount.agent}</span>
                     </>
                   ) : (

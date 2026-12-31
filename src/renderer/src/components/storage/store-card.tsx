@@ -1,51 +1,29 @@
-// One Store on the Storage board: a glass card with its mark, name, state,
-// size and menu (every Store-wide action); its facts in rows: where it is (the
-// home's file, the one machine it was pushed to with that machine's state, or
-// the PostgreSQL database), for sqlite every backup location its record links
-// (bucket/file, when last written, its state), for PostgreSQL whether its
-// server answers; its projects (up to three, then "N more"), each opening the
-// project, with the machines it runs on in words; and a footer with its main
-// moves as buttons (Push to… or Pull to home or Start, then Back up now, Sync
-// backup or Restore…), or its job (job-progress.tsx): running, just done, or
-// failed until dismissed; or an operation another client runs on it. A Store
-// that needs you (or whose job failed) gets a tinted ring. A sqlite Store moves as a whole: a push, pull or move carries
-// every project in it. The card opens the Store's page.
-import { Archive, ArrowRightLeft, Database, Folder, FolderPlus, HardDrive, HardDriveDownload, HardDriveUpload, History, House, type LucideIcon, Power, RefreshCw, RotateCw, Trash2, TriangleAlert, Unplug } from 'lucide-react'
+import { ArrowRightLeft, Database, Folder, FolderPlus, HardDrive, HardDriveDownload, HardDriveUpload, House, Power, Trash2, TriangleAlert, Unplug, type LucideIcon } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useState } from 'react'
 
 import { runsOn } from '@/components/projects/where-chips'
 import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { StateChip } from '@/components/state-chip'
-import { BACKUP } from '@/components/storage/bucket-card'
 import { Chip } from '@/components/storage/chips'
 import { StoreIcon } from '@/components/storage/identity/store-icon'
 import { JobPanel, OpPanel } from '@/components/storage/job-progress'
-import { Bar } from '@/components/storage/meters'
 import { Card, MoreButton } from '@/components/storage/overview/row-parts'
-import { go } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ago, bytes } from '@/data/format'
+import { bytes } from '@/data/format'
 import { jobOutcome, jobUncertain } from '@/data/job-progress'
 import { t, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
-import type { BackupFile, BucketRow, MachineSandbox, StorageJob, StorageView, StoreBackupLink, StoreRow } from '@shared/host-api'
+import type { MachineSandbox, StorageJob, StorageView, StoreRow } from '@shared/host-api'
 
 export interface StoreActions {
   push: () => void
   pull: () => void
   move: () => void
-  backup: () => void
-  /** Backs up again to one of its links, at once (no sheet). */
-  backupTo: (link: StoreBackupLink) => void
-  /** Opens Restore on a bucket's file. */
-  restore: (bucket: string, file: string) => void
   remove: () => void
   disconnect: () => void
   start: () => void
-  /** Opens New project with this Store chosen; absent when the app cannot. */
   addProject?: () => void
-  /** Starts a failed job again (a move whose push half failed: that push). */
   retry?: (job: StorageJob) => void
 }
 
@@ -55,43 +33,25 @@ interface StoreCardProps {
   store: StoreRow
   index: number
   machine: Machine | undefined
-  buckets: BucketRow[]
-  /** The job it shows: running on it, ended well a moment ago, or failed and not dismissed (cardJob). */
   job: StorageJob | undefined
-  /** Largest sqlite Store size on the current page, for a relative size bar (not a quota). */
-  sizeScaleBytes?: number
-  /** Sandboxes by project key; null when the machines were not read (the column is left out). */
   sandboxes: Map<string, MachineSandbox[]> | null
   on: StoreActions
   onOpenProject?: (key: string) => void
-  /** Opens the Store's page (⌘/Ctrl- or middle-click: in a new tab). */
   onOpen?: (newTab: boolean) => void
 }
 
-/** Projects a card lists before "N more". */
 const SHOWN = 3
 
-/** A link's file in its bucket's last listing, if it was listed. */
-const listedOf = (s: StoreRow, l: StoreBackupLink, buckets: BucketRow[]): BackupFile | undefined => buckets.find((b) => b.name === l.bucket)?.files?.find((f) => f.file === l.file && f.store === s.name)
-
-/** How much a Store needs you: down or unresolved, an unreachable server or a backup both sides changed (danger); a changed backup or a stopped machine (warning). */
-export function attentionOf(s: StoreRow, machine: Machine | undefined, buckets: BucketRow[]): 'warning' | 'danger' | null {
+export function attentionOf(s: StoreRow, machine?: Machine): 'warning' | 'danger' | null {
   if (s.state === 'down' || s.state === 'unresolved' || s.postgresql?.reachable === false) return 'danger'
-  const states = s.links.map((l) => listedOf(s, l, buckets)?.state)
-  if (states.some((x) => x === 'both_changed' || x === 'missing')) return 'danger'
-  if (states.some((x) => x === 'store_changed' || x === 'bucket_changed') || machine?.state === 'stopped') return 'warning'
+  if (machine?.state === 'stopped') return 'warning'
   return null
 }
 
-/** A sqlite Store saved under the LayerFS home: `native`'s Stores are `<home>/store/<name>/store.sqlite`. */
 export const inHome = (s: StoreRow) => s.kind === 'sqlite' && s.machine === 'native'
-/** A place in words: `native` is the home, any other machine its name. */
-export const placeWords = (machine: string | null | undefined) => (machine === 'native' ? t('Home') : (machine ?? '?'))
 
-/** project.init goes into a Store on any machine (#537 §8.6), not while it is down or busy. */
 export const canAddProject = (s: StoreRow, on: StoreActions) => !!on.addProject && (s.kind === 'postgresql' || (s.state !== 'down' && s.state !== 'busy'))
 
-/** A button in a card's footer. */
 interface Move {
   key: string
   label: string
@@ -101,14 +61,7 @@ interface Move {
   title?: string
 }
 
-/**
- * A Store's main moves, at most two: where it goes (Push to… from the home,
- * Pull to home from a running machine, Start when its machine is stopped:
- * nothing starts one for you), then its backup (Sync backup when the Store
- * changed since, Restore… when the bucket's copy did, Back up now to its link,
- * else Back up…). PostgreSQL: Add project.
- */
-export function movesOf(s: StoreRow, machine: Machine | undefined, buckets: BucketRow[], on: StoreActions): Move[] {
+export function movesOf(s: StoreRow, machine: Machine | undefined, on: StoreActions): Move[] {
   if (s.kind === 'postgresql') return [{ key: 'add', label: t('Add project'), icon: FolderPlus, run: on.addProject, disabled: !canAddProject(s, on) }]
   const busy = s.state === 'busy'
   const down = s.state === 'down'
@@ -116,19 +69,9 @@ export function movesOf(s: StoreRow, machine: Machine | undefined, buckets: Buck
   if (machine?.state === 'stopped') out.push({ key: 'start', label: t('Start {machine}', { machine: s.machine ?? '' }), icon: Power, run: on.start, title: t('{machine} is stopped: nothing starts it for you.', { machine: s.machine ?? '' }) })
   else if (inHome(s)) out.push({ key: 'push', label: t('Push to…'), icon: HardDriveUpload, run: on.push, disabled: s.state !== 'idle', title: t('Send this Store to a machine; it leaves the home') })
   else if (!down) out.push({ key: 'pull', label: t('Pull to home'), icon: HardDriveDownload, run: on.pull, disabled: busy, title: t('Bring this Store back under the home; it leaves {machine}', { machine: s.machine ?? '' }) })
-  if (down || machine?.state === 'stopped') return out
-  const listed = s.links.map((l) => ({ l, state: listedOf(s, l, buckets)?.state }))
-  const sync = listed.find((x) => x.state === 'store_changed')
-  const back = listed.find((x) => x.state === 'bucket_changed')
-  const both = listed.some((x) => x.state === 'both_changed')
-  if (sync) out.push({ key: 'sync', label: t('Sync backup'), icon: RefreshCw, run: () => on.backupTo(sync.l), disabled: busy, title: t('The Store changed since its backup: back it up again to {bucket}/{file}', { bucket: sync.l.bucket, file: sync.l.file }) })
-  else if (back) out.push({ key: 'restore', label: t('Restore…'), icon: HardDriveDownload, run: () => on.restore(back.l.bucket, back.l.file), title: t('{bucket}/{file} changed since this Store’s backup: restore it as a new Store in the home', { bucket: back.l.bucket, file: back.l.file }) })
-  else if (s.links.length && !both) out.push({ key: 'backup', label: t('Back up now'), icon: Archive, run: () => on.backupTo(s.links[0]), disabled: busy, title: t('Back up to {bucket}/{file}', { bucket: s.links[0].bucket, file: s.links[0].file }) })
-  else out.push({ key: 'backup', label: t('Back up…'), icon: Archive, run: on.backup, disabled: busy })
   return out
 }
 
-/** One fact of a card: a quiet label and its value. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
@@ -151,23 +94,16 @@ function lowSpaceEvidence(s: StoreRow, job?: StorageJob): string | null {
   return null
 }
 
-/** Extra state facts with an icon and words: connection loss, active restore, low space evidence. */
 export function StoreStateBadges({ store: s, machine, job }: { store: StoreRow; machine?: StorageView['machines'][number]; job?: StorageJob }) {
   useI18n()
   const disconnected = machine?.state === 'stopped' || s.postgresql?.reachable === false
-  const restoring = !!job && !job.ended && job.kind === 'restore'
   const lowSpace = lowSpaceEvidence(s, job)
-  if (!disconnected && !restoring && !lowSpace) return null
+  if (!disconnected && !lowSpace) return null
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1.5 font-sans">
       {disconnected && (
         <Chip tone="warning" icon={Unplug} title={machine?.state === 'stopped' ? t('{machine} is stopped, so this Store cannot be reached.', { machine: s.machine ?? '' }) : s.postgresql?.error ?? t('The PostgreSQL server did not answer store.status.')}>
           {t('Connection lost')}
-        </Chip>
-      )}
-      {restoring && (
-        <Chip tone="info" icon={RotateCw} spin>
-          {t('Restoring…')}
         </Chip>
       )}
       {lowSpace && (
@@ -179,16 +115,16 @@ export function StoreStateBadges({ store: s, machine, job }: { store: StoreRow; 
   )
 }
 
-export function StoreCard({ store: s, index, machine, buckets, job, sizeScaleBytes, sandboxes, on, onOpenProject, onOpen }: StoreCardProps) {
+export function StoreCard({ store: s, index, machine, job, sandboxes, on, onOpenProject, onOpen }: StoreCardProps) {
   useI18n()
   const [all, setAll] = useState(false)
   const pg = s.kind === 'postgresql'
   const canAdd = canAddProject(s, on)
-  const baseAttention = attentionOf(s, machine, buckets)
+  const baseAttention = attentionOf(s, machine)
   const attention = job && jobOutcome(job) === 'failed' ? 'danger' : job && jobUncertain(job) && baseAttention !== 'danger' ? 'warning' : baseAttention
   const shown = all ? s.projects : s.projects.slice(0, SHOWN)
   const more = s.projects.length - SHOWN
-  const moves = movesOf(s, machine, buckets, on)
+  const moves = movesOf(s, machine, on)
   return (
     <Card
       index={index}
@@ -202,7 +138,6 @@ export function StoreCard({ store: s, index, machine, buckets, job, sizeScaleByt
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-sans text-sm font-medium tracking-tight" title={s.name}>
             {onOpen ? (
-              // the name stretches over the card: a click anywhere opens the Store, its own controls sit above
               <button type="button" onClick={(e) => onOpen(e.metaKey || e.ctrlKey)} onAuxClick={(e) => e.button === 1 && onOpen(true)} title={t('Open {name}', { name: s.name })} className="rounded-md text-left font-sans outline-none after:absolute after:inset-0 after:rounded-xl after:content-[''] group-hover/card:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
                 {s.name}
               </button>
@@ -230,30 +165,18 @@ export function StoreCard({ store: s, index, machine, buckets, job, sizeScaleByt
           <Fact label={t('Size')}>
             <span className="font-medium tabular-nums">{bytes(s.size.bytes)}</span>
             <span className="text-[11px] text-muted-foreground tabular-nums">{t('{file} file · {wal} WAL', { file: bytes(s.size.file), wal: bytes(s.size.wal) })}</span>
-            {sizeScaleBytes !== undefined && sizeScaleBytes > 0 && (
-              <>
-                <Bar share={s.size.bytes / sizeScaleBytes} className="mt-0.5 w-full" />
-                <span className="text-[10.5px] text-muted-foreground">{t('Relative to largest Store ({size})', { size: bytes(sizeScaleBytes) })}</span>
-              </>
-            )}
           </Fact>
         ) : (
           <Fact label={t('Size')}><span className="text-muted-foreground">{t('size unknown')}</span></Fact>
-        )}
-        {!pg && (
-          <Fact label={t('Backup')}>
-            <Backups store={s} buckets={buckets} />
-          </Fact>
         )}
       </dl>
 
       {s.projects.length === 0 ? (
         <div className="relative z-10 flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
           <span>{t('No projects yet')}</span>
-          {/* a PostgreSQL Store's footer has Add project already */}
           {!pg && (
-              <Button size="xs" variant="ghost" className="rounded-lg" onClick={on.addProject} disabled={!canAdd}>
-                <FolderPlus data-icon="inline-start" /> {t('Add project')}
+            <Button size="xs" variant="ghost" className="rounded-lg" onClick={on.addProject} disabled={!canAdd}>
+              <FolderPlus data-icon="inline-start" /> {t('Add project')}
             </Button>
           )}
         </div>
@@ -269,7 +192,6 @@ export function StoreCard({ store: s, index, machine, buckets, job, sizeScaleByt
                   <span className="truncate">{p}</span>
                 </button>
                 {boxes.length > 0 && (
-                  // where it runs, in words: the row's one target stays the project
                   <span title={sandboxWords(boxes)} className="mr-1.5 max-w-[45%] shrink-0 truncate text-[11px] text-muted-foreground">
                     {t('runs on {machines}', { machines: runsOn(boxes).map((r) => r.machine).join(', ') })}
                   </span>
@@ -287,7 +209,7 @@ export function StoreCard({ store: s, index, machine, buckets, job, sizeScaleByt
         </ul>
       )}
 
-      <footer className="relative z-10 mt-auto flex min-h-11 min-w-0 flex-col gap-2 border-t border-foreground/[0.06] pt-3">
+      <footer className="relative z-10 mt-auto flex min-h-10 min-w-0 flex-col gap-2 border-t border-foreground/[0.06] pt-3">
         {job ? (
           <JobPanel job={job} onRetry={on.retry && (() => on.retry!(job))} onDetails={onOpen && (() => onOpen(false))} />
         ) : s.state === 'busy' && s.op ? (
@@ -297,15 +219,12 @@ export function StoreCard({ store: s, index, machine, buckets, job, sizeScaleByt
             {s.down ? (
               <p className="line-clamp-2 font-sans text-xs leading-relaxed break-words text-destructive" title={s.down}>{s.down}</p>
             ) : s.state === 'unresolved' ? (
-              <div className="flex min-w-0 flex-col gap-1">
-                <p className="font-sans text-[11px] text-muted-foreground">{t('An earlier operation is unresolved. Check its status, then run the matching LayerFS command to resolve it.')}</p>
-                <UnresolvedCalls entity="store" name={s.name} op={s.op} className="mt-1" />
-              </div>
+              <UnresolvedCalls entity="store" name={s.name} op={s.op} />
             ) : null}
             {moves.length > 0 && (
               <div className="flex min-w-0 flex-wrap gap-2">
-                {moves.map((m, i) => (
-                  <Button key={m.key} size="xs" variant={i === 0 ? 'outline' : 'ghost'} className={cn('min-w-0 flex-1 rounded-lg', i > 0 && 'ring-1 ring-foreground/[0.08] ring-inset')} onClick={m.run} disabled={m.disabled || !m.run} title={m.title}>
+                {moves.map((m) => (
+                  <Button key={m.key} size="xs" variant="outline" className="min-w-0 flex-1 rounded-lg" onClick={m.run} disabled={m.disabled || !m.run} title={m.title}>
                     <m.icon data-icon="inline-start" /> <span className="truncate">{m.label}</span>
                   </Button>
                 ))}
@@ -318,7 +237,6 @@ export function StoreCard({ store: s, index, machine, buckets, job, sizeScaleByt
   )
 }
 
-/** Where a Store is: the home's file, the machine it was pushed to (opens it on Machines) with its state, or its PostgreSQL database. */
 function Location({ store: s, machine }: { store: StoreRow; machine: Machine | undefined }) {
   useI18n()
   if (s.kind === 'postgresql')
@@ -335,23 +253,20 @@ function Location({ store: s, machine }: { store: StoreRow; machine: Machine | u
       <span className="inline-flex min-w-0 items-center gap-1.5" title={t('Saved under the LayerFS home (store/{name}/store.sqlite); push it to run its projects on a machine', { name: s.name })}>
         <House aria-hidden="true" className="size-3 shrink-0 text-(--icon-accent)" />
         <span className="shrink-0">{t('LayerFS Home')}</span>
-        <span className="truncate font-mono text-[10.5px] text-faint">store/{s.name}</span>
       </span>
     )
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-      {/* a Store's machine → its card on Machines (#537 §7) */}
-      <button type="button" className="inline-flex min-w-0 items-center gap-1 rounded-md font-mono outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring" title={t('Its file is on {machine}: open the machine', { machine: s.machine ?? '' })} onClick={() => s.machine && go.machine(s.machine)}>
-        <HardDrive aria-hidden="true" className="size-3 shrink-0 text-(--icon-accent)" />
+      <span className="inline-flex min-w-0 items-center gap-1 font-mono text-xs">
+        <HardDrive aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
         <span className="truncate">{s.machine ?? '?'}</span>
-      </button>
+      </span>
       {machine?.platform && <span className="text-[11px] text-muted-foreground">{machine.platform}</span>}
       <StateChip entity="machine" state={machine?.state ?? 'missing'} />
     </span>
   )
 }
 
-/** Whether a PostgreSQL Store's server answered store.status: its version and latency, or why not. */
 function PgState({ store: s }: { store: StoreRow }) {
   useI18n()
   const server = s.postgresql
@@ -377,19 +292,17 @@ function PgState({ store: s }: { store: StoreRow }) {
   )
 }
 
-/** A Store's menu: every Store-wide action, by its family and where it is. */
 export function StoreMenu({ store: s, on, className }: { store: StoreRow; on: StoreActions; className?: string }) {
   useI18n()
   const pg = s.kind === 'postgresql'
   const native = s.machine === 'native'
   const canAdd = canAddProject(s, on)
-  const moves = s.projects.length ? t('Moves {list}', { list: s.projects.join(', ') }) : t('Moves the Store (no projects yet)')
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <MoreButton label={t('{store}’s actions', { store: s.name })} className={className} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
+      <DropdownMenuContent align="end" className="min-w-48">
         {pg ? (
           <>
             <DropdownMenuGroup>
@@ -407,46 +320,31 @@ export function StoreMenu({ store: s, on, className }: { store: StoreRow; on: St
         ) : (
           <>
             <DropdownMenuGroup>
-            {native ? (
-              <DropdownMenuItem onSelect={on.push} disabled={s.state !== 'idle'}>
-                <HardDriveUpload /> <Described label={t('Push to…')} note={moves} />
-              </DropdownMenuItem>
-            ) : (
-              <>
-                <DropdownMenuItem onSelect={on.pull} disabled={s.state === 'busy'}>
-                  <HardDriveDownload /> <Described label={t('Pull to home')} note={moves} />
+              {native ? (
+                <DropdownMenuItem onSelect={on.push} disabled={s.state !== 'idle'}>
+                  <HardDriveUpload /> {t('Push to…')}
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={on.move} disabled={s.state === 'busy'}>
-                  <ArrowRightLeft /> <Described label={t('Move to another machine…')} note={moves} />
-                </DropdownMenuItem>
-              </>
-            )}
+              ) : (
+                <>
+                  <DropdownMenuItem onSelect={on.pull} disabled={s.state === 'busy'}>
+                    <HardDriveDownload /> {t('Pull to home')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={on.move} disabled={s.state === 'busy'}>
+                    <ArrowRightLeft /> {t('Move to another machine…')}
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem onSelect={on.backup} disabled={s.state === 'down' || s.state === 'busy'}>
-                <Archive /> {t('Back up to…')}
-              </DropdownMenuItem>
               <DropdownMenuItem onSelect={on.addProject} disabled={!canAdd}>
                 <FolderPlus /> {t('Add project')}
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              {s.links.length ? s.links.map((l) => (
-                <DropdownMenuItem key={`${l.bucket}/${l.file}`} onSelect={() => on.restore(l.bucket, l.file)} disabled={s.state === 'busy'}>
-                  <History /> <Described label={t('Restore…')} note={`${l.bucket}/${l.file}`} />
-                </DropdownMenuItem>
-              )) : (
-                <DropdownMenuItem disabled>
-                  <History /> <Described label={t('Restore…')} note={t('No backup links to restore from')} />
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
               <DropdownMenuItem variant="destructive" onSelect={on.remove}>
-                <Trash2 /> <Described label={t('Remove…')} note={t('Deletes this Store and its projects')} />
+                <Trash2 /> {t('Remove…')}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </>
@@ -456,63 +354,8 @@ export function StoreMenu({ store: s, on, className }: { store: StoreRow; on: St
   )
 }
 
-/** A project's Sandboxes in words: `2 on native`. */
 export function sandboxWords(list: MachineSandbox[]): string {
   const by = new Map<string, number>()
   for (const b of list) by.set(b.machine ?? '?', (by.get(b.machine ?? '?') ?? 0) + 1)
   return [...by].map(([m, n]) => t(n === 1 ? '1 Sandbox on {machine}' : '{n} Sandboxes on {machine}', { n, machine: m })).join(', ')
-}
-
-/** A menu item's label with a quiet line under it. */
-function Described({ label, note }: { label: string; note: string }) {
-  return (
-    <span className="flex min-w-0 flex-col">
-      <span>{label}</span>
-      <span className="max-w-60 truncate text-[11px] text-muted-foreground" title={note}>{note}</span>
-    </span>
-  )
-}
-
-/**
- * A sqlite Store's backup locations, from its record (no bucket is contacted):
- * one row per bucket link, `bucket/file`, when it was last written, and the
- * state of the bucket's last listing once there is one. A Store not in the
- * home lists as `unknown` until LayerFS reads its heads through its worker.
- */
-export function Backups({ store: s, buckets }: { store: StoreRow; buckets: BucketRow[] }) {
-  useI18n()
-  if (!s.links.length)
-    return (
-      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-        <Archive aria-hidden="true" className="size-3" /> {t('No backup location')}
-      </span>
-    )
-  return (
-    <ul aria-label={t('Backup locations of {store}', { store: s.name })} className="flex min-w-0 flex-col gap-1">
-      {s.links.map((l) => {
-        const listed = listedOf(s, l, buckets)
-        const chip = listed ? (BACKUP[listed.state] ?? BACKUP.unknown) : null
-        return (
-          <li key={l.bucket} className="flex min-w-0 flex-col gap-0.5">
-            <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-              <Archive aria-hidden="true" className="size-3 shrink-0" />
-              <span className="min-w-0 truncate font-mono text-[11.5px] text-foreground/85" title={t('Backed up to the bucket {bucket} as {file}', { bucket: l.bucket, file: l.file })}>
-                {l.bucket}/{l.file}
-              </span>
-            </span>
-            <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground" title={listed?.reason ?? (listed ? undefined : t('{bucket} not listed yet', { bucket: l.bucket }))}>
-              {chip ? (
-                <Chip tone={chip.tone} dashed={chip.dashed} className="h-[18px] px-2 text-[10.5px]">
-                  {t(chip.label)}
-                </Chip>
-              ) : (
-                <span className="text-muted-foreground">{t('not listed')}</span>
-              )}
-              {l.last?.at != null && <span className="truncate tabular-nums text-faint">{ago(l.last.at)}</span>}
-            </span>
-          </li>
-        )
-      })}
-    </ul>
-  )
 }

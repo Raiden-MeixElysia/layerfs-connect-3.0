@@ -110,10 +110,7 @@ export function WorkspacesTab({ project, branches, onOpenCommit }: {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-3">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          {t('Workspaces mounted in this project’s Sandboxes. Dirty and mount state come from LayerFS live reads; unreadable values show as Unknown.')}
-        </p>
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={query.loading} onClick={reloadAll}>
           <RefreshCw data-icon="inline-start" className={query.loading ? 'animate-spin motion-reduce:animate-none' : ''} />
           {t('Refresh')}

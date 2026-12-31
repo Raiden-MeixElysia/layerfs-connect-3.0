@@ -1,10 +1,10 @@
-// A project's two relationships, as link chips (docs/ui/projects.md):
+// A project's two relationships, as chips (docs/ui/projects.md):
 // "Stored in" names its one Store (opens the Store's page on Storage); "Runs
-// on" lists the machines its Sandboxes run on (each opens the machine's page).
+// on" lists the machines its Sandboxes run on as static text chips.
 // A project lives in one Store but may run in any number of Sandboxes on any
 // machines, a PostgreSQL Store's projects especially, so a machine is never
-// drawn as the Store's child here. A chip's click stays its own, so a row
-// around it does not open.
+// drawn as the Store's child here. A Store chip's click stays its own, so a
+// row around it does not open.
 import { Cpu } from 'lucide-react'
 import { type MouseEvent, type ReactNode, useEffect } from 'react'
 
@@ -31,13 +31,13 @@ function LinkChip({ icon, title, onClick, className, children }: { icon: ReactNo
   )
 }
 
-/** A machine as a chip that opens its page on Machines. */
+/** A machine as a plain text chip (no Machine page entry). */
 export function MachineChip({ machine, label, title, className }: { machine: string; label?: ReactNode; title?: string; className?: string }) {
-  const { t } = useI18n()
   return (
-    <LinkChip icon={<Cpu aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />} title={title ?? t('Open {machine} on Machines', { machine })} onClick={() => go.machine(machine)} className={className}>
-      {label ?? machine}
-    </LinkChip>
+    <span title={title ?? machine} className={cn('inline-flex h-[22px] max-w-full min-w-0 items-center gap-1.5 rounded-full bg-foreground/[0.04] px-2 text-[11.5px] text-foreground/85 ring-1 ring-foreground/[0.07] ring-inset', className)}>
+      <Cpu aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate">{label ?? machine}</span>
+    </span>
   )
 }
 
@@ -85,7 +85,7 @@ export function useMachinesView(tick = 0): MachinesView | null | undefined {
   return read.data
 }
 
-/** `▤ native ×2  ▤ docker`: the machines a project runs on, each a link; "not running" with none. */
+/** `▤ native ×2  ▤ docker`: the machines a project runs on, as static chips; "not running" with none. */
 export function RunsOnChips({ runs, max = 3, className }: { runs: RunsOn[] | null; max?: number; className?: string }) {
   const { t } = useI18n()
   if (!runs) return <span className="text-xs text-faint">—</span>

@@ -377,7 +377,6 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
           size="lg"
           width="max-w-none"
           title={t('Activity')}
-          description={t('Agent sessions, tool calls, LayerFS operations, outcomes, and Commit attribution evidence.')}
           actions={
             <Badge variant="outline" className="font-normal text-muted-foreground">
               <ActivityIcon aria-hidden="true" />
@@ -386,9 +385,8 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
           }
         />
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 font-sans text-xs text-muted-foreground">
-          <span>{t('Operations recorded for this project’s sessions and LayerFS calls.')}</span>
-          {value && <span>{t('{shown} of {total} entries', { shown: rows.length, total: value.total })}</span>}
+        value && <div className="flex flex-wrap items-center justify-end gap-2 font-sans text-xs text-muted-foreground">
+          <span>{t('{shown} of {total} entries', { shown: rows.length, total: value.total })}</span>
         </div>
       )}
 
@@ -441,10 +439,6 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
             </Empty>
           ) : (
             <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/25 px-3 py-1.5 font-sans text-xs text-muted-foreground">
-                <span>{source === 'journal' ? t('Agent Session operation journal') : t('One row per real CLI invocation; No CLI actions stay separate')}</span>
-                <span>{t('Select a row for full ids, files and attribution evidence')}</span>
-              </div>
               <Table className="min-w-[88rem] text-xs" aria-label={t('Activity')}>
                 <TableHeader>
                   <TableRow>

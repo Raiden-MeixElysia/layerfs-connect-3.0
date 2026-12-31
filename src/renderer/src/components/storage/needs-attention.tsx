@@ -26,6 +26,7 @@ export function DoctorBadge({ read, open, onToggle }: { read: Loaded<DoctorRepor
   const errors = findings.filter((f) => f.severity === 'error').length
   const words = read.error ? t('Doctor did not answer') : !read.data ? t('Doctor: checking…') : findings.length === 0 ? t('Doctor: nothing found') : t(findings.length === 1 ? 'Doctor: 1 finding' : 'Doctor: {count} findings', { count: findings.length })
   const openable = !!read.error || findings.length > 0
+  if (!read.error && read.data && findings.length === 0) return null
   return (
     <button
       type="button"

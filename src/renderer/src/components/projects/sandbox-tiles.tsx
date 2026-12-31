@@ -3,7 +3,6 @@ import type { SandboxInfo } from '@shared/host-api'
 import { ChevronDown, FolderTree, LoaderCircle, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 
-import { go } from '@/components/tabs/go'
 import { LfsBranch, LfsSandbox, LfsWorkspace } from '@/components/lfs-icons'
 import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { StateChip } from '@/components/state-chip'
@@ -112,18 +111,14 @@ function SandboxTile({ sandbox, branches, reading, unavailable, onBrowseFiles, o
       <LfsSandbox className="size-4 shrink-0 text-muted-foreground" />
       <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium" title={sandbox.name}>{sandbox.name}</h4>
       {sandbox.machine && (
-        // the machine's row on Machines (#537 §7)
-        <button type="button" className="font-mono text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" title={t('Show {machine} on Machines', { machine: sandbox.machine })} onClick={() => go.machine(sandbox.machine!)}>
-          {sandbox.machine}
-        </button>
+        <span className="font-mono text-[11px] text-muted-foreground" title={sandbox.machine}>{sandbox.machine}</span>
       )}
       <StateChip entity="sandbox" state={sandbox.state} op={sandbox.op} />
       {sandbox.state !== 'gone' && <CloseSandbox name={sandbox.name} onClosed={onChanged} />}
     </header>
     <ul className="flex flex-col mt-3 gap-1" aria-label={t('Mounted Workspaces')}>
-      {sandbox.state === 'unresolved' && <li className="rounded-lg bg-destructive/5 px-3 py-2 font-sans text-xs leading-relaxed text-destructive">
-        <span className="block">{t('An earlier Sandbox operation is unresolved. Check status and clear it with LayerFS.')}</span>
-        <UnresolvedCalls entity="sandbox" name={sandbox.name} op={sandbox.op} className="mt-1" />
+      {sandbox.state === 'unresolved' && <li className="py-1">
+        <UnresolvedCalls entity="sandbox" name={sandbox.name} op={sandbox.op} />
       </li>}
       {refusal ? <li className="rounded-lg bg-warning/5 px-3 py-2 text-xs break-words text-warning">
         <span className="font-semibold">{refusal.code}</span>: {refusal.message}

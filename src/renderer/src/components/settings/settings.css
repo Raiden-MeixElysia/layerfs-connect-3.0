@@ -242,27 +242,6 @@
   color: var(--st-label-2);
 }
 
-.st-dot {
-  flex: none;
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.st-dot-ok { background: var(--success); }
-.st-dot-missing { background: var(--destructive); }
-
-.st-status {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--success);
-}
-
 .st-row-actions {
   display: inline-flex;
   align-items: center;
@@ -851,7 +830,6 @@ select.st-input {
   .st-options { padding-inline: 20px; }
   .st-row-head, .st-row-identity { flex-wrap: wrap; }
   .st-row-actions { flex: none; }
-  .st-status { font-size: 12px; }
 }
 
 @media (max-width: 560px) {

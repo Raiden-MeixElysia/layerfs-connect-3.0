@@ -19,9 +19,9 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Project PageHeader + Current Branch | components/projects/project-view.tsx:307 | Project identity, Branch Select (mono), Workspace, Machine and commit context |
-| [2] | Project views TabsList | components/projects/project-view.tsx:430 | Exact tab order: Files, History, Trajectory, Workspaces, Activity |
-| [3] | More project actions / Refresh | components/projects/project-view.tsx:404 | Icon buttons with aria-label and visible focus ring |
+| [1] | Project PageHeader + Current Branch | components/projects/project-view.tsx:307 | Project identity, Branch Select (mono), Workspace, Machine (plain text span, not a button) and commit context |
+| [2] | Project views TabsList | components/projects/project-view.tsx:422 | Exact tab order: Files, History, Trajectory, Workspaces, Activity |
+| [3] | More project actions / Refresh | components/projects/project-view.tsx:397 | Icon buttons with aria-label and visible focus ring |
 
 ## Files tab
 
@@ -55,15 +55,17 @@ Project loading: PageHeader skeleton and `aria-busy` panels. Project error / Sto
 
 ```text
 +-[1] More project actions menu -------------------+
-| Open in chat                                     |
-| Open Folder / Reveal (platform supported)        |
-| Delete project... (opens Delete project dialog)  |
+| Open Files                                       |
+| Open Store on Storage                            |
+| Open Activity                                    |
+| ----------------------------------------------- |
+| Delete project (destructive)                     |
 +--------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | More actions DropdownMenu | components/projects/project-view.tsx:399 | Refresh icon button and overflow menu beside primary New chat |
+| [1] | More actions DropdownMenu | components/projects/project-view.tsx:397 | Overflow menu items in DropdownMenuGroup; Open Machine on Machines item removed |
 
 ## Notes
 
