@@ -36,7 +36,7 @@ export function RequestHeaders({ rows, onChange, disabled }: {
       <span className="flex items-center gap-2">{t("Request headers")} <span className="font-normal text-faint">{count ? `· ${count}` : t("· optional")}</span></span>
       <ChevronDown className={cn('size-3.5 shrink-0 text-faint transition-transform', expanded && 'rotate-180')} />
     </button>
-    {expanded && <div className="space-y-2.5 border-t border-foreground/[0.05] px-3.5 pt-3 pb-3.5">
+    {expanded && <div className="flex flex-col gap-2.5 border-t border-foreground/[0.05] px-3.5 pt-3 pb-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[11px] text-muted-foreground">{t("Applied to this provider’s requests.")}</p>
         <div className="flex shrink-0 items-center gap-1">

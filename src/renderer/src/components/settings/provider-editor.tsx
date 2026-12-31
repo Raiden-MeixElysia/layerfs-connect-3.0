@@ -6,6 +6,7 @@ import { RequestHeaders, type RequestHeaderRow } from '@/components/chat/request
 import { fromDrafts, modelListProblem, ModelListEditor, toDraft, type ModelDraft } from '@/components/settings/model-list'
 import { ApiKeyInput, EditorFooter, PROTOCOLS } from '@/components/settings/parts'
 import { agentHost } from '@/host/agent-client'
+import { FieldError } from '@/components/ui/field'
 import { useI18n } from '@/i18n'
 
 export const providerName = (p: Pick<AgentProvider, 'id' | 'name'>) => p.name || p.id
@@ -167,7 +168,7 @@ export function ProviderEditor({ provider: p, builtInCount, adding, hideTitle, o
       </div>
     </details>
 
-    {(failure || shownProblem) && <p className="st-error" role="alert">{failure || shownProblem}</p>}
+    {(failure || shownProblem) && <FieldError className="font-sans text-xs leading-relaxed break-words">{failure || shownProblem}</FieldError>}
     <EditorFooter
       busy={busy}
       submitDisabled={Boolean(urlProblem || problem || listProblem || nothingToAdd)}

@@ -1,13 +1,26 @@
-import { t, useI18n } from '@/i18n'
-import { FolderClosed, LoaderCircle, Trash2 } from 'lucide-react'
-import { Refusal } from '@/components/refusal'
 import { useEffect, useRef, useState } from 'react'
+import { FolderClosed, Trash2 } from 'lucide-react'
 import { projectKey, type ProjectSummary, type SandboxInfo } from '@shared/host-api'
 
 import { StoreLine, storeFacts, useStorageView } from '@/components/projects/store-facts'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { LoadError } from '@/components/projects/states'
+import { Refusal } from '@/components/refusal'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
 import { host, HostError } from '@/host/client'
+import { t, useI18n } from '@/i18n'
 
 interface DeleteProjectDialogProps {
   project: ProjectSummary
@@ -20,22 +33,31 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
   useI18n()
   const store = storeFacts(project, useStorageView())
   const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Error | null>(null)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [uncertain, setUncertain] = useState(false)
   const [refused, setRefused] = useState<unknown>(null)
   const inFlight = useRef(false)
   const cancel = useRef<HTMLButtonElement>(null)
-  const returnFocus = useRef(document.activeElement as HTMLElement | null)
-  // project.remove is refused InUse while any of its Sandbox records exists: list them first
+  const returnFocus = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null)
   const [sandboxes, setSandboxes] = useState<SandboxInfo[] | null>(null)
   const [unknown, setUnknown] = useState<string[]>([])
-  const readSandboxes = () => host.projectSandboxes(projectKey(project)).then(setSandboxes, () => setSandboxes([]))
-  useEffect(() => { void readSandboxes() }, [project.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const readSandboxes = () =>
+    host.projectSandboxes(projectKey(project)).then(
+      (list) => setSandboxes(list),
+      () => setSandboxes([]),
+    )
+  useEffect(() => {
+    void readSandboxes()
+  }, [project.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function remove(close: boolean, force = false) {
     if (inFlight.current) return
     inFlight.current = true
     setDeleting(true)
-    setError('')
+    setError(null)
+    setErrorMessage('')
+    setUncertain(false)
     setRefused(null)
     try {
       if (close) {
@@ -46,12 +68,17 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
       onClose()
     } catch (cause) {
       const code = cause instanceof HostError ? cause.code : ''
+      const failure = cause instanceof Error ? cause : new Error(String(cause))
       setRefused(cause)
-      setError(code === 'InUse'
-        ? 'A Sandbox of this project is still open. Close its Sandboxes, then delete.'
-        : code === 'Unsupported' && store.family === 'postgresql'
-          ? 'A project in a PostgreSQL Store cannot be deleted by LayerFS 2.0 yet. Disconnect the Store on Storage to drop it from this home.'
-          : (cause as Error).message)
+      setError(failure)
+      setUncertain(close || (cause instanceof HostError && cause.status === 0))
+      setErrorMessage(
+        code === 'InUse'
+          ? 'A Sandbox of this project is still open. Close its Sandboxes, then delete.'
+          : code === 'Unsupported' && store.family === 'postgresql'
+            ? 'A project in a PostgreSQL Store cannot be deleted by LayerFS 2.0 yet. Disconnect the Store on Storage to drop it from this home.'
+            : failure.message,
+      )
       void readSandboxes()
       inFlight.current = false
       setDeleting(false)
@@ -60,68 +87,128 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
   const open = sandboxes ?? []
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !inFlight.current) onClose() }}>
-      <DialogContent
-        role="alertdialog"
-        showCloseButton={!deleting}
-        className="max-h-[calc(100dvh-3rem)] gap-5 overflow-y-auto rounded-3xl [--dialog-inset:1.5rem] sm:max-w-[420px]"
+    <AlertDialog open onOpenChange={(next) => { if (!next && !inFlight.current) onClose() }}>
+      <AlertDialogContent
+        size="default"
+        className="max-h-[calc(100dvh-3rem)] gap-4 overflow-y-auto rounded-2xl sm:max-w-md"
         onOpenAutoFocus={(event) => { event.preventDefault(); cancel.current?.focus() }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          const target = returnFocus.current?.isConnected ? returnFocus.current : document.querySelector<HTMLElement>('[data-slot="sidebar-menu-button"][data-active="true"]')
+          const target = returnFocus.current?.isConnected
+            ? returnFocus.current
+            : document.querySelector<HTMLElement>('[data-slot="sidebar-menu-button"][data-active="true"]')
           target?.focus()
         }}
       >
-        <DialogHeader className="gap-3">
-          <DialogTitle className="flex items-start gap-2.5 text-base font-semibold">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-destructive/[0.07] text-destructive"><Trash2 className="size-4" /></span>
-            <span className="min-w-0">{t("Delete project?")}</span>
-          </DialogTitle>
-          <DialogDescription className="text-xs leading-relaxed">
-            {t("This permanently deletes the project and its history from the Store {store}. This cannot be undone.", { store: store.name })}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex min-w-0 items-start gap-3 rounded-2xl border border-foreground/[0.06] bg-background/40 px-3.5 py-3">
-          <FolderClosed className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0">
-            <p className="text-sm font-medium [overflow-wrap:anywhere]">{project.name}</p>
-            <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{project.key}</p>
-          </div>
-        </div>
+        <AlertDialogHeader>
+          <AlertDialogMedia className="bg-destructive/[0.08] text-destructive">
+            <Trash2 aria-hidden="true" />
+          </AlertDialogMedia>
+          <AlertDialogTitle className="text-base font-medium">{t('Delete project?')}</AlertDialogTitle>
+          <AlertDialogDescription className="font-sans text-xs leading-relaxed">
+            {t('This permanently deletes the project and its history from the Store {store}. This cannot be undone.', { store: store.name })}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+
+        <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-xl border bg-muted/30 px-3 py-2.5 text-xs">
+          <dt className="text-muted-foreground">{t('Object')}</dt>
+          <dd className="flex min-w-0 items-center gap-2">
+            <FolderClosed aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 truncate font-medium text-foreground" title={project.name}>{project.name}</span>
+            <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={project.key}>{project.key}</span>
+          </dd>
+          <dt className="text-muted-foreground">{t('Current status')}</dt>
+          <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <Badge variant="outline">{t('Store: {state}', { state: store.state ? t(store.state) : t('Unknown') })}</Badge>
+            <Badge variant="outline">
+              {sandboxes === null
+                ? t('Reading Sandboxes…')
+                : t('{count} Sandboxes', { count: sandboxes.length })}
+            </Badge>
+          </dd>
+          <dt className="text-muted-foreground">{t('Impact')}</dt>
+          <dd className="min-w-0 text-muted-foreground">
+            {t('Deletes project records and LayerFS history. Source folder and saved conversations stay.')}
+          </dd>
+        </dl>
+
         {store.name && (
-          <div className="min-w-0 space-y-2">
+          <div className="flex min-w-0 flex-col gap-2">
             <StoreLine facts={store} />
             {store.others.length > 0 && (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {t(store.others.length === 1 ? "The Store and its 1 other project stay." : "The Store and its {count} other projects stay.", { count: store.others.length })}
+                {t(store.others.length === 1 ? 'The Store and its 1 other project stay.' : 'The Store and its {count} other projects stay.', { count: store.others.length })}
               </p>
             )}
           </div>
         )}
+
         {open.length > 0 && (
-          <div className="min-w-0 space-y-1.5 rounded-2xl border border-amber-500/25 bg-amber-500/[0.05] px-3.5 py-3 text-xs">
-            <p className="font-medium">{t(open.length === 1 ? 'It has 1 Sandbox, which must close first:' : 'It has {count} Sandboxes, which must close first:', { count: open.length })}</p>
-            <ul className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
-              {open.map((s) => <li key={s.name}>{s.name} · {s.machine ?? '?'} · {t(s.state)}</li>)}
-            </ul>
-            {unknown.length > 0 && <p className="text-destructive">{t('Closed by force; Workspaces of unknown state: {list}', { list: unknown.join(', ') })}</p>}
+          <Alert role="status" className="rounded-xl px-3 py-2.5 text-xs">
+            <AlertTitle className="font-sans text-xs font-medium">
+              {t(open.length === 1 ? 'It has 1 Sandbox, which must close first:' : 'It has {count} Sandboxes, which must close first:', { count: open.length })}
+            </AlertTitle>
+            <AlertDescription className="font-sans text-xs">
+              <ul className="mt-1 flex flex-col gap-1">
+                {open.map((s) => (
+                  <li key={s.name} className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[11px]">{s.name}</span>
+                    <span>· {s.machine ?? '?'}</span>
+                    <Badge variant="outline">{t(s.state)}</Badge>
+                  </li>
+                ))}
+              </ul>
+              {unknown.length > 0 && (
+                <p className="mt-1.5 text-destructive">{t('Closed by force; Workspaces of unknown state: {list}', { list: unknown.join(', ') })}</p>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {error && (
+          <div className="flex flex-col gap-2">
+            <LoadError error={error} what={t('deleting {name}', { name: project.name })} uncertain={uncertain} className="rounded-xl px-3 py-2.5" />
+            <p className="font-sans text-xs break-words text-destructive">{t(errorMessage)}</p>
+            {refused !== null && <Refusal error={refused} compact />}
           </div>
         )}
-        <p className="text-xs leading-relaxed text-muted-foreground">{t("Your original source folder and saved conversations will stay in place.")}</p>
-        {error && <div role="alert" className="break-words rounded-xl bg-destructive/[0.06] px-3.5 py-3 text-xs leading-relaxed text-destructive"><p>{t(error)}</p>{refused !== null && <Refusal error={refused} className="mt-1.5 text-muted-foreground" />}</div>}
-        <div className="flex justify-end gap-2">
-          <Button ref={cancel} type="button" variant="outline" size="sm" className="h-8 rounded-xl px-3.5" disabled={deleting} onClick={onClose}>{t("Cancel")}</Button>
+
+        <AlertDialogFooter>
+          <AlertDialogCancel
+            ref={cancel}
+            variant="outline"
+            size="sm"
+            disabled={deleting}
+            onClick={(event) => { if (inFlight.current) event.preventDefault() }}
+          >
+            {t('Cancel')}
+          </AlertDialogCancel>
           {open.length > 0 && error && (
-            <Button type="button" variant="outline" size="sm" className="h-8 rounded-xl px-3.5 text-destructive" disabled={deleting} onClick={() => void remove(true, true)} title={t('Closes them even with Workspaces whose state LayerFS cannot learn')}>
+            <AlertDialogAction
+              variant="outline"
+              size="sm"
+              disabled={deleting}
+              onClick={(event) => { event.preventDefault(); void remove(true, true) }}
+              title={t('Closes them even with Workspaces whose state LayerFS cannot learn')}
+            >
               {t('Force close and delete')}
-            </Button>
+            </AlertDialogAction>
           )}
-          <Button type="button" variant="destructive" size="sm" className="h-8 rounded-xl px-3.5" disabled={deleting || sandboxes === null} onClick={() => void remove(open.length > 0)}>
-            {deleting ? <LoaderCircle className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-            {deleting ? t("Deleting…") : open.length ? t(open.length === 1 ? 'Close 1 Sandbox and delete' : 'Close {count} Sandboxes and delete', { count: open.length }) : t("Delete project")}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+          <AlertDialogAction
+            variant="destructive"
+            size="sm"
+            disabled={deleting || sandboxes === null}
+            onClick={(event) => { event.preventDefault(); void remove(open.length > 0) }}
+          >
+            {deleting ? <Spinner data-icon="inline-start" /> : <Trash2 data-icon="inline-start" />}
+            {deleting
+              ? t('Deleting…')
+              : open.length
+                ? t(open.length === 1 ? 'Close 1 Sandbox and delete' : 'Close {count} Sandboxes and delete', { count: open.length })
+                : t('Delete project')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

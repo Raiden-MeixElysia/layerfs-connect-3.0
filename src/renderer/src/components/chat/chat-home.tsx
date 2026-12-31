@@ -27,7 +27,9 @@ import { ProjectView, type EmbeddedProjectView } from '@/components/projects/pro
 import { Tab, TabBar } from '@/components/motion/tabs'
 import { ThinkingLine } from '@/components/chat/markdown'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { FieldError } from '@/components/ui/field'
 import { agentHost, isChatRemoved, onChatRemoved } from '@/host/agent-client'
 import { onHostConnection, onHostEvent, type HostConnection } from '@/host/client'
 import type { ProjectCatalog } from '@/host/use-projects'
@@ -653,7 +655,7 @@ export function ChatHome({ projects, initialProject, initialSession, startNew, o
   )
 
   return (
-    <div className="chat-page relative flex h-svh min-h-0 flex-col overflow-hidden">
+    <div className="chat-page relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {/* the chat's name and project, then its views */}
       <header className={cn('chat-content-gutter w-full shrink-0 pt-1.5', fresh && 'hidden')}>
         <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 py-1.5">
@@ -675,8 +677,8 @@ export function ChatHome({ projects, initialProject, initialSession, startNew, o
           )}
           {openChild
             ? <button type="button" onClick={() => setChildView(null)} className="min-w-0 max-w-[28%] truncate rounded-md text-[15px] font-medium tracking-tight text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">{session?.title ?? t("New chat")}</button>
-            : <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight text-foreground">{session?.title ?? t("New chat")}</h1>}
-          {openChild && <><span aria-hidden="true" className="shrink-0 text-[15px] text-faint">›</span><h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight text-foreground">{openChild.agent}</h1></>}
+            : !fresh ? <h1 className="min-w-0 flex-1 truncate text-xl leading-7 font-medium tracking-normal text-foreground">{session?.title ?? t("New chat")}</h1> : null}
+          {openChild && <><span aria-hidden="true" className="shrink-0 text-[15px] text-muted-foreground">›</span><h1 className="min-w-0 flex-1 truncate text-xl leading-7 font-medium tracking-normal text-foreground">{openChild.agent}</h1></>}
           {session && <SubagentsMenu children={session.children} open={subagentsOpen} onOpenChange={setSubagentsOpen} current={childView} onOpen={(id) => { setChildView(id); setView('chat') }} />}
           {connection !== 'connected' && <span role="status" title={connection === 'reconnecting' ? t("Connection lost. Reconnecting to the host…") : t("Connecting to the host…")} className="order-2 inline-flex max-w-full items-center gap-1 text-[11px] text-muted-foreground @min-[42rem]/workspace:order-none"><WifiOff className="size-3 shrink-0" /><span>{connection === 'reconnecting' ? t("Reconnecting") : t("Connecting")}</span></span>}
           {running && connection === 'connected' && (
@@ -692,24 +694,28 @@ export function ChatHome({ projects, initialProject, initialSession, startNew, o
                 <Button ref={conversationTrigger} data-conversation-actions variant="ghost" size="icon-sm" aria-label={t("Conversation actions")} title={t("Conversation actions")} disabled={pending || loading} className="shrink-0 rounded-xl text-muted-foreground"><MoreHorizontal className="size-4" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" sideOffset={8} collisionPadding={16} className="chat-choice-menu chat-actions-menu">
-                <DropdownMenuItem onSelect={() => setSessionSettings({ mode: 'rename', session, returnFocus: conversationTrigger.current })}>
-                  <Pencil />{t("Rename chat")}
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={running || !messages.length} onSelect={() => setConversationAction({ action: 'duplicate', session, returnFocus: conversationTrigger.current })}>
-                  <CopyPlus />{t("Duplicate chat")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void exportSession(session, 'copy')}>
-                  <Clipboard />{t("Copy to clipboard")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void exportSession(session, 'md')}>
-                  <FileText />{t("Export Markdown")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void exportSession(session, 'json')}>
-                  <FileJson />{t("Export JSON")}
-                </DropdownMenuItem>
-                <DropdownMenuItem className="chat-actions-archive" disabled={running} onSelect={() => void archiveSession(session)}>
-                  {session.archived ? <ArchiveRestore /> : <Archive />}{session.archived ? t("Restore chat") : t("Archive chat")}
-                </DropdownMenuItem>
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onSelect={() => setSessionSettings({ mode: 'rename', session, returnFocus: conversationTrigger.current })}>
+                    <Pencil />{t("Rename chat")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={running || !messages.length} onSelect={() => setConversationAction({ action: 'duplicate', session, returnFocus: conversationTrigger.current })}>
+                    <CopyPlus />{t("Duplicate chat")}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onSelect={() => void exportSession(session, 'copy')}>
+                    <Clipboard />{t("Copy to clipboard")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void exportSession(session, 'md')}>
+                    <FileText />{t("Export Markdown")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void exportSession(session, 'json')}>
+                    <FileJson />{t("Export JSON")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="chat-actions-archive" disabled={running} onSelect={() => void archiveSession(session)}>
+                    {session.archived ? <ArchiveRestore /> : <Archive />}{session.archived ? t("Restore chat") : t("Archive chat")}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
                 {running && <p className="chat-actions-hint">{t("Stop the agent before duplicating or archiving.")}</p>}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -777,10 +783,10 @@ export function ChatHome({ projects, initialProject, initialSession, startNew, o
             </div>
           ) : fresh ? (
             <div className="chat-welcome-heading">
-              <h2 className="chat-welcome-identity">
-                <ConnectMark className="size-10 shrink-0" />
+              <h1 className="chat-welcome-identity">
+                <ConnectMark className="size-7 shrink-0" />
                 <span>LayerFS Connect</span>
-              </h2>
+              </h1>
             </div>
           ) : messages.length > 0 ? (
             <ConversationMessages
@@ -812,19 +818,13 @@ export function ChatHome({ projects, initialProject, initialSession, startNew, o
           </div>
 
           {visibleError && (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-2xl border border-destructive/20 bg-destructive/[0.06] px-4 py-3 text-xs text-destructive"
-            >
-              <CircleHelp className="mt-0.5 size-4 shrink-0" />
-              <span className="min-w-0 flex-1 break-words leading-relaxed">{t(visibleError)}</span>
-              {!models && (
-                <Button size="xs" variant="ghost" onClick={() => void load()}>
-
-                  {t("Reload")}
-                </Button>
-              )}
-            </div>
+            <Alert variant="destructive" className="rounded-xl font-sans text-xs">
+              <CircleHelp aria-hidden="true" />
+              <AlertDescription className="flex flex-wrap items-center gap-3 font-sans text-xs leading-relaxed">
+                <span className="min-w-0 flex-1 break-words">{t(visibleError)}</span>
+                {!models && <Button size="xs" variant="outline" onClick={() => void load()}>{t("Reload")}</Button>}
+              </AlertDescription>
+            </Alert>
           )}
 
           {notice && (
@@ -875,7 +875,7 @@ export function ChatHome({ projects, initialProject, initialSession, startNew, o
               {fresh && connection !== 'connected' && <span role="status" className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground"><WifiOff className="size-3" />{connection === 'reconnecting' ? t("Reconnecting") : t("Connecting")}</span>}
             </div>
           </div>
-          {drafts.storageError && <p role="alert" className="mb-2 text-xs text-destructive">{t(drafts.storageError)}</p>}
+          {drafts.storageError && <FieldError className="mb-2 font-sans text-xs leading-relaxed break-words">{t(drafts.storageError)}</FieldError>}
           {session && (
             <QueuedMessages
               key={session.id}

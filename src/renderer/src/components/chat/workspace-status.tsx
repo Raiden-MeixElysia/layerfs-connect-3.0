@@ -5,6 +5,7 @@ import { projectLabel } from '@shared/host-api'
 
 import { GapLine } from '@/components/gap-line'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
 
 const labels: Record<AgentWorkspace['state'], string> = {
@@ -52,7 +53,7 @@ export function WorkspaceStatus({ project, workspace, started, onOpenProject }: 
             {!workspace.path && !workspace.head && <span>{t("Workspace location appears when it is ready.")}</span>}
           </div>
         ) : !started && <p className="mt-1 text-muted-foreground">{t("Changes save automatically to this session’s branch. Main stays unchanged.")}</p>}
-        {workspace?.error && <p role="alert" className="mt-1.5 break-words text-destructive">{workspace.error}</p>}
+        {workspace?.error && <FieldError className="mt-1.5 font-sans text-xs leading-relaxed break-words">{workspace.error}</FieldError>}
         {workspace && <GapLine what="Live output, Stop and background commands in this Workspace" className="mt-1.5 text-[10.5px]" />}
       </div>
     </section>

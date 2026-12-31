@@ -8,18 +8,21 @@ import { t, useI18n } from '@/i18n'
 // (workspace.unmount). The menu opens the project and closes the
 // Sandbox; a refused close offers Force close, which names the Workspaces of
 // unknown state. An unresolved Sandbox shows the call that clears it.
-import { ChevronDown, Disc3, LoaderCircle, MessageSquare, Users, X } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, Disc3, LoaderCircle, MessageSquare, Unplug, Users, X } from 'lucide-react'
+import { useRef, useState } from 'react'
 
 import { LfsBranch, LfsProject, LfsSandbox, LfsWorkspace } from '@/components/lfs-icons'
 import { Collapse } from '@/components/motion'
 import { StoreChip } from '@/components/projects/where-chips'
 import { Refusal } from '@/components/refusal'
+import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog'
+import { uncertainError } from '@/components/projects/states'
 import { StateChip } from '@/components/state-chip'
 import { Bar } from '@/components/storage/meters'
 import { Card, MoreButton } from '@/components/storage/overview/row-parts'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { chatsOn } from '@/data/compute'
 import { shortDigest } from '@/data/format'
 import { clearingCall } from '@/data/states'
@@ -83,7 +86,7 @@ function SandboxImage({ image, backend, machineImage }: { image?: string | null;
     <span className="inline-flex min-w-0 items-center gap-1.5" title={image}>
       <Disc3 aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate font-mono text-[11.5px] text-foreground/85">{label}</span>
-      {tag && <span className={cn('shrink-0 rounded-full px-1.5 py-px text-[10.5px] font-medium', tag === 'custom' ? 'bg-primary/10 text-primary' : 'bg-foreground/[0.05] text-muted-foreground')}>{t(tag)}</span>}
+      {tag && <Badge variant="outline" className="shrink-0 text-[10.5px] font-medium">{t(tag)}</Badge>}
     </span>
   )
 }
@@ -125,9 +128,31 @@ function SandboxPanel({ b, index, ops, machineImage, chats, expanded, onToggle, 
         </div>
       </header>
 
+      <ConfirmActionDialog
+        open={closing.confirmOpen}
+        onOpenChange={(next) => closing.setConfirmOpen(next)}
+        icon={X}
+        title={closing.error !== null ? t('Force close Sandbox {name}?', { name: b.name }) : t('Close Sandbox {name}?', { name: b.name })}
+        description={closing.error !== null
+          ? t('A normal close was refused. Force close closes the Sandbox even with Workspaces whose state LayerFS cannot learn.')
+          : t('Closes this Sandbox and its mounted Workspaces. Uncommitted changes may be lost if LayerFS cannot flush them.')}
+        subject={b.name}
+        statusText={`${t(b.state ?? 'unknown')}${b.op ? ` · ${b.op.name}` : ''} · ${b.workspaces === null || b.workspaces === undefined ? t('Workspaces unknown') : t('{n} Workspaces', { n: used })}`}
+        impact={t('Affects this Sandbox on {machine} and its {count} mounted Workspaces.', { machine: b.machine ?? t('unknown machine'), count: used })}
+        confirmLabel={closing.error !== null ? 'Force close' : 'Close Sandbox'}
+        pendingLabel="Closing…"
+        pending={closing.busy}
+        error={closing.error instanceof Error ? closing.error : closing.error !== null ? new Error(String(closing.error)) : null}
+        errorTitle={t('Could not close {name}', { name: b.name })}
+        uncertain={uncertainError(closing.error)}
+        onConfirm={() => void closing.close(closing.error !== null).then(() => {
+          if (!closing.failedRef.current) closing.setConfirmOpen(false)
+        })}
+      />
+
       {(b.state === 'unresolved' || closing.error !== null || (closing.unknown && closing.unknown.length > 0)) && (
         <div className="flex flex-col gap-0.5 px-3.5 pb-2.5 text-[11.5px] text-destructive">
-          {b.state === 'unresolved' && <p className="font-mono break-words">{t('see {status} · clear: {clear}', clearingCall('sandbox', b.name, b.op))}</p>}
+          {b.state === 'unresolved' && <p className="font-sans break-words">{t('see {status} · clear: {clear}', clearingCall('sandbox', b.name, b.op))}</p>}
           {closing.error !== null && <Refusal error={closing.error} compact />}
           {closing.unknown && closing.unknown.length > 0 && <span title={closing.unknown.join('\n')}>{t('Closed by force; Workspaces of unknown state: {list}', { list: closing.unknown.join(', ') })}</span>}
         </div>
@@ -165,35 +190,41 @@ function useClose(b: MachineSandbox, ops: SandboxOps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [unknown, setUnknown] = useState<string[] | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const failedRef = useRef(false)
   const close = async (force: boolean) => {
     setBusy(true)
     setError(null)
+    failedRef.current = false
     try {
       setUnknown(await ops.close(b.name, force))
     } catch (e) {
+      failedRef.current = true
       setError(e)
     } finally {
       setBusy(false)
     }
   }
-  return { busy, error, unknown, close }
+  return { busy, error, unknown, close, confirmOpen, setConfirmOpen, failedRef }
 }
 
 /** The card's menu: its project, and Close (Force close once a close was refused). */
 function SandboxMenu({ b, closing, onOpenProject }: { b: MachineSandbox; closing: ReturnType<typeof useClose>; onOpenProject?: Props['onOpenProject'] }) {
   useI18n()
-  const { busy, error, close } = closing
+  const { busy, error, setConfirmOpen } = closing
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <MoreButton label={t('More for Sandbox {name}', { name: b.name })} className="-my-1 -mr-1.5 size-7 shrink-0" disabled={busy} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
-        {b.project && onOpenProject && <DropdownMenuItem onSelect={() => onOpenProject(b.project!, 'sandboxes')}>{t('Open project')}</DropdownMenuItem>}
-        <DropdownMenuItem variant="destructive" disabled={busy || b.state === 'gone'} onSelect={() => void close(error !== null)} title={error !== null ? t('Close even with Workspaces whose state LayerFS cannot learn') : t('Close this Sandbox')}>
-          <X />
-          {error !== null ? t('Force close') : t('Close Sandbox')}
-        </DropdownMenuItem>
+        <DropdownMenuGroup>
+          {b.project && onOpenProject && <DropdownMenuItem onSelect={() => onOpenProject(b.project!, 'sandboxes')}>{t('Open project')}</DropdownMenuItem>}
+          <DropdownMenuItem variant="destructive" disabled={busy || b.state === 'gone'} onSelect={() => setConfirmOpen(true)} title={error !== null ? t('Close even with Workspaces whose state LayerFS cannot learn') : t('Close this Sandbox')}>
+            <X />
+            {error !== null ? t('Force close…') : t('Close Sandbox…')}
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -245,7 +276,9 @@ const FIRST_ROWS = 4
 function WorkspaceRow({ sandbox, w, ops, chats, onOpenChat, onDone }: { sandbox: string; w: WorkspaceInfo; ops: SandboxOps; chats: AgentSessionSummary[]; onOpenChat?: (session: string) => void; onDone: () => void }) {
   useI18n()
   const handle = w.ws || `${sandbox}:${w.path}`
-  const unmount = useUnmount(handle, chats.length > 0, ops, onDone)
+  const unmount = useUnmount(handle, ops, onDone)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const dirty = w.dirty?.entries ?? null
   return (
     <li className="group/ws flex min-w-0 flex-col gap-0.5 rounded-lg px-1.5 py-1 hover:bg-foreground/[0.03]">
       <span className="relative flex h-5 min-w-0 items-center gap-2 pr-5">
@@ -260,15 +293,14 @@ function WorkspaceRow({ sandbox, w, ops, chats, onOpenChat, onDone }: { sandbox:
         </span>
         <Button
           size="sm"
-          variant={unmount.sure ? 'destructive' : 'ghost'}
-          className={cn('absolute top-0 -right-1 h-5 min-w-5 rounded-md px-1 text-[11px]', !unmount.sure && !unmount.busy && 'opacity-0 group-hover/ws:opacity-100 focus-visible:opacity-100')}
+          variant="ghost"
+          className={cn('absolute top-0 -right-1 h-5 min-w-5 rounded-md px-1 text-[11px]', !unmount.busy && 'opacity-0 group-hover/ws:opacity-100 focus-visible:opacity-100')}
           disabled={unmount.busy}
           title={t('Unmount {ws}', { ws: handle })}
           aria-label={t('Unmount {ws}', { ws: handle })}
-          onClick={() => void unmount.run()}
-          onBlur={() => unmount.setSure(false)}
+          onClick={() => setConfirmOpen(true)}
         >
-          {unmount.busy ? <LoaderCircle className="size-3 animate-spin" /> : unmount.sure ? t('Close anyway') : <X className="size-3" />}
+          {unmount.busy ? <LoaderCircle className="size-3 animate-spin" /> : <Unplug className="size-3" />}
         </Button>
       </span>
       <span className="flex min-h-5 min-w-0 flex-col justify-center gap-0.5 pl-5.5">
@@ -279,6 +311,25 @@ function WorkspaceRow({ sandbox, w, ops, chats, onOpenChat, onDone }: { sandbox:
         )}
       </span>
       {unmount.failed != null && <Refusal error={unmount.failed} compact className="pl-5.5 text-destructive" />}
+      <ConfirmActionDialog
+        open={confirmOpen}
+        onOpenChange={(next) => { if (!unmount.busy || next) setConfirmOpen(next) }}
+        icon={Unplug}
+        title={t('Unmount Workspace {name}?', { name: w.name || w.path || handle })}
+        description={t('Unmounts this Workspace from its Sandbox. Uncommitted changes are not discarded by LayerFS, and chats using it may lose their mount.')}
+        subject={`${w.name || handle} (${w.path || handle})`}
+        statusText={dirty === null ? t('Dirty state unknown') : dirty > 0 ? t('{count} uncommitted changes', { count: dirty }) : t('Clean')}
+        impact={chats.length > 0
+          ? t('Used by {count} chat(s); unmounting detaches their Workspace from this Sandbox.', { count: chats.length })
+          : t('Detaches this Workspace from {sandbox}.', { sandbox })}
+        confirmLabel="Unmount"
+        pendingLabel="Unmounting…"
+        pending={unmount.busy}
+        error={unmount.failed instanceof Error ? unmount.failed : unmount.failed != null ? new Error(String(unmount.failed)) : null}
+        errorTitle={t('Could not unmount {name}', { name: w.name || handle })}
+        uncertain={uncertainError(unmount.failed)}
+        onConfirm={() => void unmount.run().then((ok) => { if (ok) setConfirmOpen(false) })}
+      />
     </li>
   )
 }
@@ -306,24 +357,23 @@ function ChatLink({ chat, onOpenChat }: { chat: AgentSessionSummary; onOpenChat?
   )
 }
 
-/** Closes one Workspace (workspace.unmount; its uncommitted changes are not discarded); one a chat uses asks again first. LayerFS's refusal shows under it. */
-function useUnmount(ws: string, used: boolean, ops: SandboxOps, onDone: () => void) {
+/** Unmounts one Workspace (workspace.unmount) after its AlertDialog confirms. LayerFS's refusal is returned to the dialog. */
+function useUnmount(ws: string, ops: SandboxOps, onDone: () => void) {
   const [busy, setBusy] = useState(false)
-  const [sure, setSure] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
   const run = async () => {
-    if (used && !sure) return setSure(true)
     setBusy(true)
     setFailed(null)
     try {
       await ops.unmount(ws)
       onDone()
+      return true
     } catch (e) {
       setFailed(e)
+      return false
     } finally {
       setBusy(false)
-      setSure(false)
     }
   }
-  return { busy, sure, setSure, failed, run }
+  return { busy, failed, run }
 }

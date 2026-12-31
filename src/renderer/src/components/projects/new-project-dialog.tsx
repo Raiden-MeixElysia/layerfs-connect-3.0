@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { bytes } from '@/data/format'
 import { HostError, host } from '@/host/client'
 import { cn } from '@/lib/utils'
@@ -224,7 +225,7 @@ export function NewProjectDialog({ open, onOpenChange, onCreated, initialFolder 
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (next || canClose) onOpenChange(next) }}>
-      <DialogContent showCloseButton={canClose} className="flex max-h-[calc(100dvh-3rem)] flex-col gap-0 overflow-hidden rounded-3xl p-0 [--dialog-inset:1.5rem] sm:max-w-[480px]">
+      <DialogContent showCloseButton={canClose} className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 [--dialog-inset:1.5rem] sm:max-w-[480px]">
         <DialogHeader className="shrink-0 px-6 pt-6 pb-5">
           <DialogTitle className="flex items-start gap-2.5 text-base font-semibold">
             <span className="glass-liquid flex size-7 shrink-0 items-center justify-center rounded-lg text-(--icon-accent)"><FolderPlus className="size-4" /></span>
@@ -234,13 +235,13 @@ export function NewProjectDialog({ open, onOpenChange, onCreated, initialFolder 
         </DialogHeader>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); void create() }}>
           <div className="min-h-0 overflow-y-auto overscroll-contain px-6 pb-5">
-            <fieldset disabled={busy || browsing} className="min-w-0 space-y-5">
-              <div className="space-y-2">
+            <fieldset disabled={busy || browsing} className="flex flex-col min-w-0 gap-5">
+              <div className="flex flex-col gap-2">
                 <Label htmlFor="new-project-name" className="text-xs">{t("Project name")}</Label>
                 <Input id="new-project-name" value={name} maxLength={63} autoComplete="off" spellCheck={false} placeholder={t("my-project")} className="h-10 rounded-xl text-sm" onChange={(event) => { setName(event.target.value); if (!storeNamed) setNewStore(storeName(event.target.value.trim())); setError('') }} />
                 <p className="text-[11px] leading-relaxed text-muted-foreground">{t("Lowercase letters, numbers, dots, hyphens and underscores.")}</p>
               </div>
-              <fieldset className="min-w-0 space-y-2">
+              <fieldset className="flex flex-col min-w-0 gap-2">
                 <legend className="mb-2 text-xs font-medium">{t("Start with")}</legend>
                 <div className="grid grid-cols-2 gap-2.5">
                   {([
@@ -251,14 +252,14 @@ export function NewProjectDialog({ open, onOpenChange, onCreated, initialFolder 
                       <input type="radio" name="project-source" value={option.id} checked={source === option.id} onChange={() => { setSource(option.id); setError('') }} className="peer sr-only" />
                       <span className={cn('flex min-w-0 flex-col gap-2 rounded-2xl border px-3.5 py-3 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary/30', source === option.id ? 'border-primary/30 bg-primary/[0.06]' : 'border-foreground/[0.08] bg-background/40 hover:bg-background/70')}>
                         <option.icon className={cn('size-4', source === option.id ? 'text-(--icon-accent)' : 'text-muted-foreground')} />
-                        <span className="space-y-1"><span className="block text-xs font-medium">{t(option.label)}</span><span className="block text-[10.5px] text-muted-foreground">{t(option.description)}</span></span>
+                        <span className="flex flex-col gap-1"><span className="block text-xs font-medium">{t(option.label)}</span><span className="block text-[10.5px] text-muted-foreground">{t(option.description)}</span></span>
                       </span>
                     </label>
                   ))}
                 </div>
               </fieldset>
               {source === 'folder' && (
-                <div className="space-y-2">
+                <div className="flex flex-col gap-2">
                   <Label htmlFor="new-project-folder" className="text-xs">{t("Source folder")}</Label>
                   <div className="flex min-w-0 gap-2">
                     <Input id="new-project-folder" value={folder} title={folder || undefined} autoComplete="off" spellCheck={false} placeholder={t("Choose a local folder…")} className="h-9 min-w-0 flex-1 font-mono text-xs md:text-xs" onChange={(event) => { setFolder(event.target.value); setError('') }} />
@@ -289,27 +290,31 @@ export function NewProjectDialog({ open, onOpenChange, onCreated, initialFolder 
               </div>
             )}
             {made && (
-              <div className="mt-4 space-y-2.5 rounded-2xl border border-foreground/[0.08] bg-background/40 px-3.5 py-3">
+              <div className="flex flex-col mt-4 gap-2.5 rounded-2xl border border-foreground/[0.08] bg-background/40 px-3.5 py-3">
                 <p className="text-xs font-medium">{t("{project} is ready on native.", { project: made.key })}</p>
                 <p className="text-[11px] leading-relaxed text-muted-foreground">{t("Push its Store to another machine? The whole Store goes, every project in it, and their Sandboxes then run there.")}</p>
                 <div className="flex gap-2">
                   <Select value={moveTo || undefined} onValueChange={setMoveTo}>
                     <SelectTrigger type="button" className="h-9 flex-1 rounded-xl text-xs"><SelectValue placeholder={t("Keep it on native")} /></SelectTrigger>
                     <SelectContent>
-                      {(storage?.machines ?? []).filter((m) => m.name !== 'native' && m.supports?.sqlite !== false).map((m) => <SelectItem key={m.name} value={m.name}>{m.name} ({m.platform})</SelectItem>)}
+                      <SelectGroup>
+                        {(storage?.machines ?? []).filter((m) => m.name !== 'native' && m.supports?.sqlite !== false).map((m) => <SelectItem key={m.name} value={m.name}>{m.name} ({m.platform})</SelectItem>)}
+                      </SelectGroup>
                     </SelectContent>
                   </Select>
                   <Button type="button" size="sm" className="h-9 rounded-xl" disabled={!moveTo || moving} onClick={() => void moveStore()}>{moving ? <LoaderCircle className="size-3.5 animate-spin" /> : <HardDriveUpload className="size-3.5" />}{t("Push Store")}</Button>
                 </div>
               </div>
             )}
-            {failure && <p role="alert" className="mt-4 break-words rounded-xl bg-destructive/[0.06] px-3.5 py-3 text-xs leading-relaxed text-destructive">{t(failure)}</p>}
+            {failure && <Alert variant="destructive" className="mt-4 rounded-xl px-3.5 py-3 font-sans text-xs"><AlertDescription className="font-sans text-xs leading-relaxed break-words">{t(failure)}</AlertDescription></Alert>}
             {pollError && (
-              <div role="alert" className="mt-4 rounded-xl bg-warning/[0.06] px-3.5 py-3 text-xs leading-relaxed">
-                <p className="font-medium">{t("Could not update creation status")}</p>
-                <p className="mt-1 break-words text-muted-foreground">{pollError}</p>
-                <p className="mt-1 text-muted-foreground">{t("Creation may still be running. Check its status before starting another project.")}</p>
-              </div>
+              <Alert className="mt-4 rounded-xl border-warning/30 bg-warning/[0.06] px-3.5 py-3 font-sans text-xs leading-relaxed">
+                <AlertTitle className="font-sans text-xs font-medium">{t("Could not update creation status")}</AlertTitle>
+                <AlertDescription className="font-sans text-xs leading-relaxed break-words">
+                  <span className="block">{pollError}</span>
+                  <span className="mt-1 block text-muted-foreground">{t("Creation may still be running. Check its status before starting another project.")}</span>
+                </AlertDescription>
+              </Alert>
             )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-foreground/[0.06] bg-background/25 px-6 py-4">
@@ -346,7 +351,7 @@ function StoreField({ stores, value, chosen, newStore, problem, onChange, onNewS
   const making = value === NEW_STORE
   const pending = value && !making && !chosen ? value : null
   return (
-    <div className="space-y-2">
+    <div className="flex flex-col gap-2">
       <Label htmlFor="new-project-store" className="text-xs">{t("Store")}</Label>
       <Select value={value || undefined} onValueChange={onChange} disabled={!stores}>
         <SelectTrigger id="new-project-store" type="button" className="w-full min-w-0 gap-2.5 rounded-xl border-foreground/[0.09] bg-background/55 px-3 text-xs shadow-none data-[size=default]:h-10 focus-visible:border-primary/30 focus-visible:ring-2 focus-visible:ring-primary/10 [&>svg:last-child]:size-3.5">
@@ -430,7 +435,7 @@ function StartFirst({ machine }: { machine: string }) {
     }
   }
   return (
-    <div role="status" className="space-y-2 rounded-xl bg-warning/[0.06] px-3.5 py-3 text-xs leading-relaxed">
+    <div role="status" className="flex flex-col gap-2 rounded-xl bg-warning/[0.06] px-3.5 py-3 text-xs leading-relaxed">
       <p>{t("{machine} is stopped, so this Store is down. Start it to add a project here.", { machine })}</p>
       <Button type="button" size="sm" variant="outline" className="h-8 rounded-xl" disabled={starting} onClick={() => void start()}>
         {starting && <LoaderCircle className="size-3.5 animate-spin" />}

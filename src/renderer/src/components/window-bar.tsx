@@ -16,6 +16,7 @@ export function WindowBar() {
       {!sidebar.open && (
         <button
           type="button"
+          id="sidebar-toggle"
           onClick={() => sidebar.setOpen(true)}
           aria-label={t('Show sidebar')}
           title={`${t('Show sidebar')} (${isMac ? '⌘B' : 'Ctrl+B'})`}

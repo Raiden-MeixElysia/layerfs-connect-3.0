@@ -14,7 +14,7 @@ import { revealStyle } from '@/components/motion'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   freeMachineName,
   emptyVm,
@@ -214,10 +214,12 @@ function VmMachineForm({ kind, machines, platforms, act, onDone, onCancel }: { k
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="default">
-                {t('The bundle’s image')}
-              </SelectItem>
-              <SelectItem value={ARCHIVE}>{t('Choose an archive…')}</SelectItem>
+              <SelectGroup>
+                <SelectItem value="default">
+                  {t('The bundle’s image')}
+                </SelectItem>
+                <SelectItem value={ARCHIVE}>{t('Choose an archive…')}</SelectItem>
+              </SelectGroup>
             </SelectContent>
           </Select>
         </Field>}

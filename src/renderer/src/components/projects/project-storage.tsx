@@ -10,6 +10,7 @@ import { type CSSProperties, useEffect, useState } from 'react'
 import { Info, LoaderCircle, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { host } from '@/host/client'
 
 import { CountUp, spotlight } from '@/components/motion'
@@ -226,7 +227,7 @@ function StoreCard({ s, store }: { s: ProjectState; store: StoreFacts }) {
       {s.storage ? (
         <StoreStatsBody s={s} t={s.storage} />
       ) : (
-        <div className="space-y-1.5 px-6 py-5 text-sm text-muted-foreground">
+        <div className="flex flex-col gap-1.5 px-6 py-5 text-sm text-muted-foreground">
           <p>{tr("Store file with its WAL: ")}<span className="tabular-nums">{bytes(s.store.bytes)}</span></p>
           <GapLine what="Store totals (dedupe, compression, what each Commit stored)" />
         </div>
@@ -342,11 +343,11 @@ function SandboxesCard({ sandboxes, branches, reading, unavailable, onBrowseFile
 export function ProjectSandboxesContent({ project, state, tick, onBrowseFiles }: { project: string; state: ProjectState; tick?: unknown; onBrowseFiles?: (branch: string) => void }) {
   const { t } = useI18n()
   const q = useProjectSandboxes(project, 5000, tick)
-  return <div className="space-y-3">
-    {q.error && <div role="alert" className="flex items-center gap-3 rounded-xl border border-destructive/15 bg-destructive/[0.03] px-4 py-3 text-xs">
-      <p className="min-w-0 flex-1 break-words text-destructive">{q.error.message}</p>
-      <button type="button" onClick={q.reload} disabled={q.loading} className="shrink-0 rounded-lg px-2 py-1.5 font-medium outline-none hover:bg-destructive/5 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">{t('Retry')}</button>
-    </div>}
+  return <div className="flex flex-col gap-3">
+    {q.error && <Alert variant="destructive" className="flex flex-row items-center gap-3 rounded-xl px-4 py-3 font-sans text-xs">
+      <AlertDescription className="min-w-0 flex-1 break-words font-sans text-xs text-destructive">{q.error.message}</AlertDescription>
+      <Button type="button" size="xs" variant="outline" onClick={q.reload} disabled={q.loading} className="shrink-0 rounded-lg">{t('Retry')}</Button>
+    </Alert>}
     <SandboxesCard sandboxes={q.data ?? state.sandboxes} branches={state.branches.filter((b) => b.name !== 'main').map((b) => b.name)} reading={q.loading && !q.data} unavailable={!!q.error && !q.data} onBrowseFiles={onBrowseFiles} onChanged={q.reload}
       create={<NewSandbox project={project} state={state} taken={(q.data ?? state.sandboxes).map((s) => s.name)} onMade={q.reload} />} />
   </div>

@@ -26,7 +26,7 @@ const REFERENCE_HINT = 'A reference: file:/absolute/path (readable by you only) 
 
 /** A bucket's health dot: listed fine, refused, or not listed yet. */
 function Health({ bucket }: { bucket: BucketRow }) {
-  const tone = bucket.error ? 'bg-destructive' : bucket.listed ? 'bg-emerald-500' : 'bg-idle'
+  const tone = bucket.error ? 'bg-destructive' : bucket.listed ? 'bg-success' : 'bg-idle'
   return <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', tone)} />
 }
 

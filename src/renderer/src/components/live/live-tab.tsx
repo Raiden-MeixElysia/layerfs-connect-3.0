@@ -45,6 +45,8 @@ import {
   sandboxViews,
 } from '@/components/live/live-model'
 import { HubNode, IdleAgents, IdleSandboxes, SandboxLine, SandboxNode, SessionGroup, ZoneLabel, count } from '@/components/live/live-nodes'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { agentColors, ago, isLive } from '@/components/live/run-format'
 import { useNow } from '@/lib/use-now'
 import { useI18n } from '@/i18n'
@@ -168,11 +170,13 @@ export function LiveTab({ project, runs, onOpenRun }: LiveTabProps) {
         </div>
       </header>
 
-      {sandboxRead.error && <div role="alert" className="live-error">
-        <span>{t('Could not load sandboxes.')}</span>
-        <button type="button" onClick={sandboxRead.reload}>{t('Retry')}</button>
-        <details><summary>{t('Details')}</summary><p>{sandboxRead.error.message}</p></details>
-      </div>}
+      {sandboxRead.error && <Alert variant="destructive" className="rounded-xl font-sans text-xs">
+        <AlertDescription className="flex flex-wrap items-center gap-3 font-sans text-xs">
+          <span>{t('Could not load sandboxes.')}</span>
+          <Button type="button" size="xs" variant="outline" onClick={sandboxRead.reload}>{t('Retry')}</Button>
+          <details><summary className="cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">{t('Details')}</summary><p className="mt-1 font-sans text-xs break-words">{sandboxRead.error.message}</p></details>
+        </AlertDescription>
+      </Alert>}
 
       <FlowGraph
         key={project}

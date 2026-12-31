@@ -3,7 +3,8 @@ import { ArrowUp, LoaderCircle, Paperclip, Plus, Sparkles, Square } from 'lucide
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { AgentAttachment } from '@shared/agent-api'
 import { AttachmentList, readAttachments } from '@/components/chat/attachments'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { FieldError } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
 
 const SEND_KEY_STORAGE = 'connect.agent.send-key'
@@ -247,7 +248,7 @@ export function Composer({
       >
         {onAttachments && <input ref={picker} type="file" multiple className="hidden" tabIndex={-1} accept="text/*,application/json,application/javascript,application/typescript,application/xml,application/yaml,application/x-yaml,image/png,image/jpeg,image/webp,image/gif,.md,.ts,.tsx,.jsx,.py,.sh,.toml,.log" aria-label={t("Attach files")} onChange={(event) => { void addFiles([...event.target.files ?? []]); event.target.value = '' }} />}
         {!!attachments.length && <div className="px-2 pt-1"><AttachmentList attachments={attachments} disabled={disabled || reading} onRemove={(id) => onAttachments?.(attachments.filter((attachment) => attachment.id !== id))} /></div>}
-        {attachmentError && <p role="alert" className="px-3 pt-1 text-xs text-destructive">{t(attachmentError)}</p>}
+        {attachmentError && <FieldError className="px-3 pt-1 font-sans text-xs leading-relaxed break-words">{t(attachmentError)}</FieldError>}
         <textarea
           ref={textareaRef}
           data-chat-composer
@@ -277,7 +278,9 @@ export function Composer({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" side="top" sideOffset={8} collisionPadding={16} className="chat-popover chat-choice-menu chat-composer-options" onCloseAutoFocus={(event) => { event.preventDefault(); textareaRef.current?.focus() }}>
                 {onAttachments && <>
-                  <DropdownMenuItem disabled={disabled || reading} onSelect={() => picker.current?.click()}><Paperclip className="size-3.5 text-muted-foreground" />{t("Add attachments")}</DropdownMenuItem>
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem disabled={disabled || reading} onSelect={() => picker.current?.click()}><Paperclip className="size-3.5 text-muted-foreground" />{t("Add attachments")}</DropdownMenuItem>
+                  </DropdownMenuGroup>
                   <DropdownMenuSeparator />
                 </>}
                 <DropdownMenuLabel>{t("Send shortcut")}</DropdownMenuLabel>

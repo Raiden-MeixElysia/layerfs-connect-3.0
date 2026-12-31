@@ -1,17 +1,18 @@
 import { useI18n } from '@/i18n'
 import type { LucideIcon } from 'lucide-react'
 
+import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 
 export type Tone = 'neutral' | 'success' | 'info' | 'warning' | 'danger'
 
 // Literal class names, so Tailwind sees them.
 const TONE: Record<Tone, string> = {
-  neutral: 'bg-muted/80 text-muted-foreground ring-foreground/10',
-  success: 'bg-success/10 text-success ring-success/25',
-  info: 'bg-primary/10 text-primary ring-primary/25',
-  warning: 'bg-warning/10 text-warning ring-warning/25',
-  danger: 'bg-destructive/10 text-destructive ring-destructive/25',
+  neutral: 'bg-muted text-foreground',
+  success: 'bg-success/10 text-success border-success/25',
+  info: 'bg-info/10 text-info border-info/25',
+  warning: 'bg-warning/10 text-warning border-warning/25',
+  danger: 'bg-destructive/10 text-destructive border-destructive/25',
 }
 
 /** A dot's fill, and its text colour, which a live dot's ring and glow take (`pulse-ring`). */
@@ -21,15 +22,6 @@ export const DOT: Record<Tone, string> = {
   info: 'bg-primary text-primary',
   warning: 'bg-warning text-warning',
   danger: 'bg-destructive text-destructive',
-}
-
-/** A live chip's glow, in its tone: the same breathing glow (live-glow), tinted. */
-const GLOW: Record<Tone, string> = {
-  neutral: '',
-  success: 'live-glow [--live-c:var(--success)]',
-  info: 'live-glow',
-  warning: 'live-glow [--live-c:var(--warning)]',
-  danger: 'live-glow [--live-c:var(--destructive)]',
 }
 
 interface ChipProps {
@@ -42,19 +34,21 @@ interface ChipProps {
   /** The icon turns (a check or transfer in flight); it settles under reduced motion. */
   spin?: boolean
   className?: string
+  title?: string
   children: React.ReactNode
 }
 
-/** A small status label: tinted, with a hairline ring and one icon. A live chip glows and its dot pulses. */
-export function Chip({ tone, icon: Icon, live, dashed, spin, className, children }: ChipProps) {
+/** A small status label built on shadcn Badge, with an icon or dot plus words (never colour alone). */
+export function Chip({ tone, icon: Icon, live, dashed, spin, className, title, children }: ChipProps) {
   useI18n()
   return (
-    <span
+    <Badge
+      variant={tone === 'neutral' ? 'secondary' : tone === 'danger' ? 'destructive' : 'outline'}
+      title={title}
       className={cn(
-        'inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold tracking-tight whitespace-nowrap ring-1 ring-inset shadow-2xs transition-shadow duration-(--dur-base)',
+        'h-[22px] gap-1.5 px-2.5 text-xs font-medium tracking-normal',
         TONE[tone],
-        live && GLOW[tone],
-        dashed && 'border border-dashed border-current/35 shadow-none ring-0',
+        dashed && 'border border-dashed border-current/45 bg-transparent',
         className,
       )}
     >
@@ -63,7 +57,7 @@ export function Chip({ tone, icon: Icon, live, dashed, spin, className, children
       )}
       {Icon && <Icon aria-hidden="true" className={cn('size-3', spin && 'motion-safe:animate-spin')} strokeWidth={2.5} />}
       {children}
-    </span>
+    </Badge>
   )
 }
 

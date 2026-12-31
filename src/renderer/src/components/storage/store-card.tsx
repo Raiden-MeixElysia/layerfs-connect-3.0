@@ -10,7 +10,7 @@
 // failed until dismissed; or an operation another client runs on it. A Store
 // that needs you (or whose job failed) gets a tinted ring. A sqlite Store moves as a whole: a push, pull or move carries
 // every project in it. The card opens the Store's page.
-import { Archive, ArrowRightLeft, Database, Folder, FolderPlus, HardDrive, HardDriveDownload, HardDriveUpload, House, type LucideIcon, Power, RefreshCw, Trash2, Unplug } from 'lucide-react'
+import { Archive, ArrowRightLeft, Database, Folder, FolderPlus, HardDrive, HardDriveDownload, HardDriveUpload, History, House, type LucideIcon, Power, RefreshCw, RotateCw, Trash2, TriangleAlert, Unplug } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useState } from 'react'
 
 import { runsOn } from '@/components/projects/where-chips'
@@ -19,11 +19,13 @@ import { BACKUP } from '@/components/storage/bucket-card'
 import { Chip } from '@/components/storage/chips'
 import { StoreIcon } from '@/components/storage/identity/store-icon'
 import { JobPanel, OpPanel } from '@/components/storage/job-progress'
+import { Bar } from '@/components/storage/meters'
 import { Card, MoreButton } from '@/components/storage/overview/row-parts'
 import { go } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ago, bytes } from '@/data/format'
+import { jobOutcome, jobUncertain } from '@/data/job-progress'
 import { clearingCall } from '@/data/states'
 import { t, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -56,6 +58,8 @@ interface StoreCardProps {
   buckets: BucketRow[]
   /** The job it shows: running on it, ended well a moment ago, or failed and not dismissed (cardJob). */
   job: StorageJob | undefined
+  /** Largest sqlite Store size on the current page, for a relative size bar (not a quota). */
+  sizeScaleBytes?: number
   /** Sandboxes by project key; null when the machines were not read (the column is left out). */
   sandboxes: Map<string, MachineSandbox[]> | null
   on: StoreActions
@@ -128,18 +132,60 @@ export function movesOf(s: StoreRow, machine: Machine | undefined, buckets: Buck
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="pt-px text-[11px] text-muted-foreground/80">{label}</dt>
+      <dt className="pt-px text-[11px] text-muted-foreground">{label}</dt>
       <dd className="flex min-w-0 flex-col gap-1 text-xs">{children}</dd>
     </>
   )
 }
 
-export function StoreCard({ store: s, index, machine, buckets, job, sandboxes, on, onOpenProject, onOpen }: StoreCardProps) {
+const LOW_SPACE_CODES = new Set(['NoSpace', 'InsufficientSpace', 'InsufficientStorage', 'DiskFull', 'StorageFull', 'QuotaExceeded', 'ENOSPC'])
+function lowSpaceEvidence(s: StoreRow, job?: StorageJob): string | null {
+  const candidates = [
+    s.refusal ? { code: s.refusal.code, message: s.refusal.message } : null,
+    job?.error ? { code: job.error.code, message: job.error.message } : null,
+  ]
+  for (const c of candidates) {
+    if (!c) continue
+    if (LOW_SPACE_CODES.has(c.code) || /ENOSPC|no space left|not enough (disk )?space|disk full|insufficient (disk )?space/i.test(c.message ?? '')) return `${c.code}: ${c.message}`
+  }
+  return null
+}
+
+/** Extra state facts with an icon and words: connection loss, active restore, low space evidence. */
+export function StoreStateBadges({ store: s, machine, job }: { store: StoreRow; machine?: StorageView['machines'][number]; job?: StorageJob }) {
+  useI18n()
+  const disconnected = machine?.state === 'stopped' || s.postgresql?.reachable === false
+  const restoring = !!job && !job.ended && job.kind === 'restore'
+  const lowSpace = lowSpaceEvidence(s, job)
+  if (!disconnected && !restoring && !lowSpace) return null
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-1.5 font-sans">
+      {disconnected && (
+        <Chip tone="warning" icon={Unplug} title={machine?.state === 'stopped' ? t('{machine} is stopped, so this Store cannot be reached.', { machine: s.machine ?? '' }) : s.postgresql?.error ?? t('The PostgreSQL server did not answer store.status.')}>
+          {t('Connection lost')}
+        </Chip>
+      )}
+      {restoring && (
+        <Chip tone="info" icon={RotateCw} spin>
+          {t('Restoring…')}
+        </Chip>
+      )}
+      {lowSpace && (
+        <Chip tone="warning" icon={TriangleAlert} title={lowSpace}>
+          {t('Low space reported')}
+        </Chip>
+      )}
+    </span>
+  )
+}
+
+export function StoreCard({ store: s, index, machine, buckets, job, sizeScaleBytes, sandboxes, on, onOpenProject, onOpen }: StoreCardProps) {
   useI18n()
   const [all, setAll] = useState(false)
   const pg = s.kind === 'postgresql'
   const canAdd = canAddProject(s, on)
-  const attention = job?.ended && job.error ? 'danger' : attentionOf(s, machine, buckets)
+  const baseAttention = attentionOf(s, machine, buckets)
+  const attention = job && jobOutcome(job) === 'failed' ? 'danger' : job && jobUncertain(job) && baseAttention !== 'danger' ? 'warning' : baseAttention
   const shown = all ? s.projects : s.projects.slice(0, SHOWN)
   const more = s.projects.length - SHOWN
   const moves = movesOf(s, machine, buckets, on)
@@ -148,27 +194,23 @@ export function StoreCard({ store: s, index, machine, buckets, job, sandboxes, o
       index={index}
       data-focus={`store:${s.name}`}
       aria-label={s.name}
-      className={cn('group/card relative flex scroll-mt-24 flex-col gap-3 p-4', onOpen && 'transition-shadow hover:shadow-md', attention === 'warning' && 'ring-1 ring-amber-500/45', attention === 'danger' && 'ring-1 ring-destructive/45')}
+      className={cn('group/card relative flex scroll-mt-24 flex-col gap-3 p-4', onOpen && 'transition-shadow hover:shadow-md', attention === 'warning' && 'ring-1 ring-warning/45', attention === 'danger' && 'ring-1 ring-destructive/45')}
       style={{ '--i': index, '--flash': 'var(--primary)' } as CSSProperties}
     >
       <header className="flex min-w-0 items-start gap-3">
         <StoreIcon family={s.kind} size="sm" />
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-mono text-[14.5px] font-semibold tracking-tight" title={s.name}>
+          <h3 className="truncate font-sans text-sm font-medium tracking-tight" title={s.name}>
             {onOpen ? (
               // the name stretches over the card: a click anywhere opens the Store, its own controls sit above
-              <button type="button" onClick={(e) => onOpen(e.metaKey || e.ctrlKey)} onAuxClick={(e) => e.button === 1 && onOpen(true)} title={t('Open {name}', { name: s.name })} className="rounded-md text-left font-mono outline-none after:absolute after:inset-0 after:rounded-2xl after:content-[''] group-hover/card:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" onClick={(e) => onOpen(e.metaKey || e.ctrlKey)} onAuxClick={(e) => e.button === 1 && onOpen(true)} title={t('Open {name}', { name: s.name })} className="rounded-md text-left font-sans outline-none after:absolute after:inset-0 after:rounded-xl after:content-[''] group-hover/card:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
                 {s.name}
               </button>
             ) : s.name}
           </h3>
-          <div className="relative z-10 mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="relative z-10 mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <StateChip entity="store" state={s.state} op={s.op} className="shrink" />
-            {!pg && (
-              <span className="shrink-0 tabular-nums" title={s.size ? t('{file} file, {wal} WAL', { file: bytes(s.size.file), wal: bytes(s.size.wal) }) : undefined}>
-                {s.size ? bytes(s.size.bytes) : t('size unknown')}
-              </span>
-            )}
+            <StoreStateBadges store={s} machine={machine} job={job} />
           </div>
         </div>
         <span className="relative z-10">
@@ -184,7 +226,21 @@ export function StoreCard({ store: s, index, machine, buckets, job, sandboxes, o
           <Fact label={t('Server')}>
             <PgState store={s} />
           </Fact>
+        ) : s.size ? (
+          <Fact label={t('Size')}>
+            <span className="font-medium tabular-nums">{bytes(s.size.bytes)}</span>
+            <span className="text-[11px] text-muted-foreground tabular-nums">{t('{file} file · {wal} WAL', { file: bytes(s.size.file), wal: bytes(s.size.wal) })}</span>
+            {sizeScaleBytes !== undefined && sizeScaleBytes > 0 && (
+              <>
+                <Bar share={s.size.bytes / sizeScaleBytes} className="mt-0.5 w-full" />
+                <span className="text-[10.5px] text-muted-foreground">{t('Relative to largest Store ({size})', { size: bytes(sizeScaleBytes) })}</span>
+              </>
+            )}
+          </Fact>
         ) : (
+          <Fact label={t('Size')}><span className="text-muted-foreground">{t('size unknown')}</span></Fact>
+        )}
+        {!pg && (
           <Fact label={t('Backup')}>
             <Backups store={s} buckets={buckets} />
           </Fact>
@@ -196,8 +252,8 @@ export function StoreCard({ store: s, index, machine, buckets, job, sandboxes, o
           <span>{t('No projects yet')}</span>
           {/* a PostgreSQL Store's footer has Add project already */}
           {!pg && (
-            <Button size="xs" variant="ghost" className="rounded-lg" onClick={on.addProject} disabled={!canAdd}>
-              <FolderPlus /> {t('Add project')}
+              <Button size="xs" variant="ghost" className="rounded-lg" onClick={on.addProject} disabled={!canAdd}>
+                <FolderPlus data-icon="inline-start" /> {t('Add project')}
             </Button>
           )}
         </div>
@@ -239,17 +295,18 @@ export function StoreCard({ store: s, index, machine, buckets, job, sandboxes, o
         ) : (
           <>
             {s.down ? (
-              <p className="truncate text-xs text-destructive" title={s.down}>{s.down}</p>
+              <p className="line-clamp-2 font-sans text-xs leading-relaxed break-words text-destructive" title={s.down}>{s.down}</p>
             ) : s.state === 'unresolved' ? (
-              <p className="truncate font-mono text-[11px] text-destructive" title={t('see {status} · clear: {clear}', clearingCall('store', s.name, s.op))}>
-                {t('see {status} · clear: {clear}', clearingCall('store', s.name, s.op))}
-              </p>
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="font-sans text-[11px] text-muted-foreground">{t('An earlier operation is unresolved. Check its status, then run the matching LayerFS command to resolve it.')}</p>
+                <code className="block font-mono text-[11px] leading-relaxed break-all text-foreground">{t('see {status} · clear: {clear}', clearingCall('store', s.name, s.op))}</code>
+              </div>
             ) : null}
             {moves.length > 0 && (
               <div className="flex min-w-0 flex-wrap gap-2">
                 {moves.map((m, i) => (
                   <Button key={m.key} size="xs" variant={i === 0 ? 'outline' : 'ghost'} className={cn('min-w-0 flex-1 rounded-lg', i > 0 && 'ring-1 ring-foreground/[0.08] ring-inset')} onClick={m.run} disabled={m.disabled || !m.run} title={m.title}>
-                    <m.icon /> <span className="truncate">{m.label}</span>
+                    <m.icon data-icon="inline-start" /> <span className="truncate">{m.label}</span>
                   </Button>
                 ))}
               </div>
@@ -309,7 +366,7 @@ function PgState({ store: s }: { store: StoreRow }) {
     return (
       <span className="flex min-w-0 flex-col gap-1">
         <Chip tone="danger" className="self-start">{t('Not reachable')}</Chip>
-        {server.error && <span className="truncate text-[11px] text-destructive" title={server.error}>{server.error}</span>}
+        {server.error && <span className="line-clamp-2 font-sans text-[11px] leading-relaxed break-words text-destructive" title={server.error}>{server.error}</span>}
       </span>
     )
   return (
@@ -335,16 +392,21 @@ export function StoreMenu({ store: s, on, className }: { store: StoreRow; on: St
       <DropdownMenuContent align="end" className="min-w-56">
         {pg ? (
           <>
-            <DropdownMenuItem onSelect={on.addProject} disabled={!canAdd}>
-              <FolderPlus /> {t('Add project')}
-            </DropdownMenuItem>
+            <DropdownMenuGroup>
+              <DropdownMenuItem onSelect={on.addProject} disabled={!canAdd}>
+                <FolderPlus /> {t('Add project')}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={on.disconnect}>
-              <Unplug /> {t('Disconnect…')}
-            </DropdownMenuItem>
+            <DropdownMenuGroup>
+              <DropdownMenuItem variant="destructive" onSelect={on.disconnect}>
+                <Unplug /> {t('Disconnect…')}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
           </>
         ) : (
           <>
+            <DropdownMenuGroup>
             {native ? (
               <DropdownMenuItem onSelect={on.push} disabled={s.state !== 'idle'}>
                 <HardDriveUpload /> <Described label={t('Push to…')} note={moves} />
@@ -359,16 +421,34 @@ export function StoreMenu({ store: s, on, className }: { store: StoreRow; on: St
                 </DropdownMenuItem>
               </>
             )}
-            <DropdownMenuItem onSelect={on.backup} disabled={s.state === 'down' || s.state === 'busy'}>
-              <Archive /> {t('Back up to…')}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={on.addProject} disabled={!canAdd}>
-              <FolderPlus /> {t('Add project')}
-            </DropdownMenuItem>
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={on.remove}>
-              <Trash2 /> {t('Remove…')}
-            </DropdownMenuItem>
+            <DropdownMenuGroup>
+              <DropdownMenuItem onSelect={on.backup} disabled={s.state === 'down' || s.state === 'busy'}>
+                <Archive /> {t('Back up to…')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={on.addProject} disabled={!canAdd}>
+                <FolderPlus /> {t('Add project')}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {s.links.length ? s.links.map((l) => (
+                <DropdownMenuItem key={`${l.bucket}/${l.file}`} onSelect={() => on.restore(l.bucket, l.file)} disabled={s.state === 'busy'}>
+                  <History /> <Described label={t('Restore…')} note={`${l.bucket}/${l.file}`} />
+                </DropdownMenuItem>
+              )) : (
+                <DropdownMenuItem disabled>
+                  <History /> <Described label={t('Restore…')} note={t('No backup links to restore from')} />
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem variant="destructive" onSelect={on.remove}>
+                <Trash2 /> <Described label={t('Remove…')} note={t('Deletes this Store and its projects')} />
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
           </>
         )}
       </DropdownMenuContent>
@@ -388,7 +468,7 @@ function Described({ label, note }: { label: string; note: string }) {
   return (
     <span className="flex min-w-0 flex-col">
       <span>{label}</span>
-      <span className="max-w-60 truncate text-[11px] text-muted-foreground">{note}</span>
+      <span className="max-w-60 truncate text-[11px] text-muted-foreground" title={note}>{note}</span>
     </span>
   )
 }
@@ -403,7 +483,7 @@ export function Backups({ store: s, buckets }: { store: StoreRow; buckets: Bucke
   useI18n()
   if (!s.links.length)
     return (
-      <span className="inline-flex items-center gap-1.5 text-muted-foreground/70">
+      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
         <Archive aria-hidden="true" className="size-3" /> {t('No backup location')}
       </span>
     )
@@ -426,7 +506,7 @@ export function Backups({ store: s, buckets }: { store: StoreRow; buckets: Bucke
                   {t(chip.label)}
                 </Chip>
               ) : (
-                <span className="text-muted-foreground/70">{t('not listed')}</span>
+                <span className="text-muted-foreground">{t('not listed')}</span>
               )}
               {l.last?.at != null && <span className="truncate tabular-nums text-faint">{ago(l.last.at)}</span>}
             </span>

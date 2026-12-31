@@ -4,6 +4,7 @@ import type { AgentExtensionInfo } from '@shared/agent-api'
 import { CapabilityRow, CapabilityStatus, Facts } from '@/components/settings/capability-parts'
 import { SmallModal } from '@/components/settings/parts'
 import { useCapabilities } from '@/components/settings/use-capabilities'
+import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 
 /**
@@ -42,17 +43,17 @@ export function ExtensionsSection() {
     </ul>}
     <SmallModal
       open={!!confirm}
-      role="alertdialog"
+      alertDialog
       title={t('Turn off {name}?', { name: confirm?.title ?? '' })}
       description={confirm ? t('Chats lose its tools ({tools}) and its {hooks} hooks. Each chat starts its agent again on its next message; history and files stay as they are.', { tools: confirm.tools.join(', '), hooks: confirm.hooks.length }) : undefined}
       onClose={() => setConfirm(undefined)}
       footer={<>
-        <button type="button" className="st-btn" onClick={() => setConfirm(undefined)}>{t('Cancel')}</button>
-        <button type="button" className="st-btn-danger" data-confirm-off onClick={() => {
+        <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => setConfirm(undefined)}>{t('Cancel')}</Button>
+        <Button type="button" variant="destructive" size="sm" className="rounded-lg" data-confirm-off onClick={() => {
           const target = confirm
           setConfirm(undefined)
           if (target) void caps.change({ kind: 'extension', id: target.id, enabled: false })
-        }}>{t('Turn off')}</button>
+        }}>{t('Turn off')}</Button>
       </>}
     />
   </div>

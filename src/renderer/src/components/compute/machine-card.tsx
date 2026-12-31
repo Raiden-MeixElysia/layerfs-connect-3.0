@@ -14,9 +14,10 @@ import { Refusal } from '@/components/refusal'
 import { StateChip } from '@/components/state-chip'
 import { Bar } from '@/components/storage/meters'
 import { Card, MoreButton } from '@/components/storage/overview/row-parts'
+import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { BUILT_IN, downReason, gib, inUse, kindLabel, machineState, type Os, sizeOf, storesOn } from '@/data/compute'
 import type { MachineAction } from '@/data/machine-actions'
@@ -77,39 +78,43 @@ export function MachineMenu({ m, pending, run, onOpen, onDialog, className }: { 
         <MoreButton label={t('More for {name}', { name: m.name })} className={className} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
-        {onOpen && (
-          <DropdownMenuItem onSelect={onOpen}>
-            <ArrowRight />
-            {t('Open')}
-          </DropdownMenuItem>
-        )}
-        {power && (
-          <DropdownMenuItem disabled={pending !== null} onSelect={() => void run(power, { kind: power, name: m.name })}>
-            <Power />
-            {t(power === 'stop' ? 'Stop' : 'Start')}
-          </DropdownMenuItem>
-        )}
-        {builtIn ? (
-          <>
+        <DropdownMenuGroup>
+          {onOpen && (
+            <DropdownMenuItem onSelect={onOpen}>
+              <ArrowRight />
+              {t('Open')}
+            </DropdownMenuItem>
+          )}
+          {power && (
+            <DropdownMenuItem disabled={pending !== null} onSelect={() => void run(power, { kind: power, name: m.name })}>
+              <Power />
+              {t(power === 'stop' ? 'Stop' : 'Start')}
+            </DropdownMenuItem>
+          )}
+          {builtIn && (
             <DropdownMenuItem onSelect={() => onDialog('settings')}>
               <Settings2 />
               {t('Update settings…')}
             </DropdownMenuItem>
+          )}
+        </DropdownMenuGroup>
+        {builtIn ? (
+          <DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
               <Lock aria-hidden="true" className="size-3" />
               {t('Built in · can’t be removed')}
             </DropdownMenuLabel>
-          </>
+          </DropdownMenuGroup>
         ) : (
-          <>
+          <DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" disabled={!!held || pending !== null} onSelect={() => onDialog('remove')}>
               <Trash2 />
               {t('Remove…')}
             </DropdownMenuItem>
             {held && <DropdownMenuLabel className="max-w-64 text-xs font-normal text-muted-foreground">{heldWords(held)}</DropdownMenuLabel>}
-          </>
+          </DropdownMenuGroup>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -117,11 +122,11 @@ export function MachineMenu({ m, pending, run, onOpen, onDialog, className }: { 
 }
 
 /** The menu's dialogs: a built-in's settings, or removing a VM. */
-export function MachineDialogs({ m, os, dialog, onClose, pending, run, onRemoved }: { m: MachineInfo; os: Os; dialog: 'settings' | 'remove' | null; onClose: () => void; pending: string | null; run: Run; onRemoved?: () => void }) {
+export function MachineDialogs({ m, os, dialog, onClose, pending, run, onRemoved, error }: { m: MachineInfo; os: Os; dialog: 'settings' | 'remove' | null; onClose: () => void; pending: string | null; run: Run; onRemoved?: () => void; error?: unknown }) {
   return BUILT_IN.has(m.platform) ? (
     <SettingsDialog key={String(dialog === 'settings')} m={m} os={os} open={dialog === 'settings'} onClose={onClose} pending={pending} run={run} />
   ) : (
-    <RemoveDialog m={m} open={dialog === 'remove'} onClose={onClose} pending={pending} run={run} onRemoved={onRemoved} />
+    <RemoveDialog m={m} open={dialog === 'remove'} onClose={onClose} pending={pending} run={run} onRemoved={onRemoved} error={error} />
   )
 }
 
@@ -172,7 +177,7 @@ export function MachineTile({ m, view, os, index, act, chats, onOpen }: TileProp
       index={index}
       data-focus={`machine:${m.name}`}
       aria-labelledby={`machine-${m.name}-title`}
-      className={cn('group/card relative flex flex-col gap-3 p-4 transition-shadow hover:shadow-md', attention === 'warning' && 'ring-1 ring-amber-500/45', attention === 'danger' && 'ring-1 ring-destructive/45')}
+      className={cn('group/card relative flex flex-col gap-3 p-4 transition-shadow hover:shadow-md', attention === 'warning' && 'ring-1 ring-warning/45', attention === 'danger' && 'ring-1 ring-destructive/45')}
     >
       <header className="flex min-w-0 items-start gap-3">
         <KindLabel platform={m.platform} os={os} hideName className="pt-0.5" />
@@ -243,7 +248,7 @@ export function MachineTile({ m, view, os, index, act, chats, onOpen }: TileProp
           <PowerButton m={m} pending={pending} run={run} />
         </span>
       </footer>
-      <MachineDialogs m={m} os={os} dialog={dialog} onClose={() => setDialog(null)} pending={pending} run={run} />
+      <MachineDialogs m={m} os={os} dialog={dialog} onClose={() => setDialog(null)} pending={pending} run={run} error={error} />
     </Card>
   )
 }
@@ -373,23 +378,27 @@ function SettingsDialog({ m, os, open, onClose, pending, run }: { m: MachineInfo
 }
 
 /** Remove a VM and its disk; LayerFS's refusal shows in the card. */
-function RemoveDialog({ m, open, onClose, pending, run, onRemoved }: { m: MachineInfo; open: boolean; onClose: () => void; pending: string | null; run: Run; onRemoved?: () => void }) {
+function RemoveDialog({ m, open, onClose, pending, run, onRemoved, error }: { m: MachineInfo; open: boolean; onClose: () => void; pending: string | null; run: Run; onRemoved?: () => void; error?: unknown }) {
   useI18n()
+  const busy = pending === 'remove'
+  const status = machineState(m).label
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('Remove {name} and its disk?', { name: m.name })}</DialogTitle>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            {t('Cancel')}
-          </Button>
-          <Button variant="destructive" disabled={pending !== null} onClick={() => void run('remove', { kind: 'remove', name: m.name }).then((ok) => (onClose(), ok && onRemoved?.()))}>
-            {pending === 'remove' ? t('Removing…') : t('Remove')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmActionDialog
+      open={open}
+      onOpenChange={(next) => { if (!busy || next) onClose() }}
+      icon={Trash2}
+      title={t('Remove {name} and its disk?', { name: m.name })}
+      description={t('This permanently removes the virtual machine and its virtual disk. Stores and Sandboxes on it must be moved or closed first.')}
+      subject={m.name}
+      statusText={`${t(status)} · ${t(kindLabel(m.platform))}`}
+      impact={t('Deletes this machine and its disk. LayerFS refuses removal while it holds Stores or Sandboxes.')}
+      confirmLabel="Remove"
+      pendingLabel="Removing…"
+      pending={busy}
+      error={error instanceof Error ? error : null}
+      errorTitle={t('Could not remove {name}', { name: m.name })}
+      uncertain={Boolean(error && typeof error === 'object' && 'status' in error && (error as { status?: number }).status === 0)}
+      onConfirm={() => void run('remove', { kind: 'remove', name: m.name }).then((ok) => { if (ok) { onClose(); onRemoved?.() } })}
+    />
   )
 }

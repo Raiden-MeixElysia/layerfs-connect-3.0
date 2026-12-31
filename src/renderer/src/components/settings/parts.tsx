@@ -1,7 +1,16 @@
 import { Eye, EyeOff } from 'lucide-react'
-import { Dialog as DialogPrimitive } from 'radix-ui'
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Spinner } from '@/components/ui/spinner'
 import { useI18n } from '@/i18n'
 
 /** The API protocols a custom provider can speak (Pi's `api`). */
@@ -32,8 +41,10 @@ export function ApiKeyInput({ value, onChange, ...props }: Omit<InputHTMLAttribu
       value={value}
       onChange={(event) => { setRevealed(false); onChange(event.target.value) }}
     />
-    {value.length > 0 && <button
+    {value.length > 0 && <Button
       type="button"
+      variant="ghost"
+      size="icon-xs"
       className="st-key-toggle"
       aria-label={shown ? t('Hide secret') : t('Show secret')}
       aria-pressed={shown}
@@ -41,7 +52,7 @@ export function ApiKeyInput({ value, onChange, ...props }: Omit<InputHTMLAttribu
       onClick={() => setRevealed(!shown)}
     >
       {shown ? <EyeOff /> : <Eye />}
-    </button>}
+    </Button>}
   </div>
 }
 
@@ -56,30 +67,50 @@ export function EditorFooter({ busy, submitDisabled, label, busyLabel, onCancel,
 }) {
   const { t } = useI18n()
   return <div className="st-actions">
-    <button type="button" className="st-btn" disabled={busy} onClick={onCancel}>{t('Cancel')}</button>
-    <button type="button" className="st-btn-primary" disabled={submitDisabled || busy} onClick={onSubmit}>{busy ? busyLabel : label}</button>
+    <Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={busy} onClick={onCancel}>{t('Cancel')}</Button>
+    <Button type="button" size="sm" className="rounded-lg" disabled={submitDisabled || busy} onClick={onSubmit}>
+      {busy && <Spinner data-icon="inline-start" />}
+      {busy ? busyLabel : label}
+    </Button>
   </div>
 }
 
 /** A small modal over the Settings panel: a title, a line of text, a body and a footer. */
-export function SmallModal({ open, title, description, onClose, footer, children, role }: {
+export function SmallModal({ open, title, description, onClose, footer, children, alertDialog }: {
   open: boolean
   title: string
   description?: string
   onClose: () => void
   footer: ReactNode
   children?: ReactNode
-  role?: 'dialog' | 'alertdialog'
+  alertDialog?: boolean
 }) {
-  return <DialogPrimitive.Root open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-    <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="st-mask st-modal-mask" />
-      <DialogPrimitive.Content className="st-root st-modal" role={role}>
-        <DialogPrimitive.Title className="st-modal-title">{title}</DialogPrimitive.Title>
-        {description ? <DialogPrimitive.Description className="st-modal-text">{description}</DialogPrimitive.Description> : <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>}
+  const contentClass = 'max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg gap-4 overflow-y-auto rounded-2xl p-5'
+  const footerNode = <div className="flex flex-wrap items-center justify-end gap-2">{footer}</div>
+  if (alertDialog) {
+    return <AlertDialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+      <AlertDialogContent className={contentClass}>
+        <AlertDialogHeader className="text-left">
+          <AlertDialogTitle className="text-base font-medium">{title}</AlertDialogTitle>
+          {description
+            ? <AlertDialogDescription className="text-sm leading-relaxed text-muted-foreground">{description}</AlertDialogDescription>
+            : <AlertDialogDescription className="sr-only">{title}</AlertDialogDescription>}
+        </AlertDialogHeader>
+          {children}
+          {footerNode}
+      </AlertDialogContent>
+    </AlertDialog>
+  }
+  return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+    <DialogContent className={contentClass}>
+      <DialogHeader>
+        <DialogTitle className="text-base font-medium">{title}</DialogTitle>
+        {description
+          ? <DialogDescription className="text-sm leading-relaxed text-muted-foreground">{description}</DialogDescription>
+          : <DialogDescription className="sr-only">{title}</DialogDescription>}
+      </DialogHeader>
         {children}
-        <div className="st-actions">{footer}</div>
-      </DialogPrimitive.Content>
-    </DialogPrimitive.Portal>
-  </DialogPrimitive.Root>
+        {footerNode}
+    </DialogContent>
+  </Dialog>
 }

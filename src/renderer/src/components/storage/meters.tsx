@@ -5,6 +5,8 @@ import { t, useI18n } from '@/i18n'
 import type { CSSProperties } from 'react'
 
 import { CountBytes } from '@/components/projects/store-visuals'
+import { Badge } from '@/components/ui/badge'
+import { CheckCircle2, TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 import '@/components/storage/storage.css'
@@ -27,20 +29,20 @@ interface BarProps {
 
 const FILL = {
   brand: 'sc-bar-brand',
-  success: 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]',
-  warning: 'bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.4)]',
-  danger: 'bg-destructive shadow-[0_0_10px_rgba(239,68,68,0.4)]',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-destructive',
 }
 
 /** A thin track whose fill grows from the left when it first shows and eases when it changes. */
-export function Bar({ share, tone = 'brand', wait = 0, className, live }: BarProps) {
+export function Bar({ share, tone = 'brand', wait = 0, className }: BarProps) {
   useI18n()
   const s = Math.min(1, Math.max(0, share))
   return (
     <span className={cn('relative block h-1.5 overflow-hidden rounded-full bg-muted/90 ring-1 ring-foreground/[0.06] ring-inset', className)}>
       <span
         className={cn('sc-fill-x absolute inset-y-0 left-0 w-full rounded-full transition-transform duration-(--dur-slow) ease-out-expo', FILL[tone])}
-        style={{ '--d': `${wait}ms`, transform: `scaleX(${s})`, boxShadow: live ? '0 0 10px 0 var(--glow)' : undefined } as CSSProperties}
+        style={{ '--d': `${wait}ms`, transform: `scaleX(${s})` } as CSSProperties}
       />
     </span>
   )
@@ -68,21 +70,23 @@ export function DiskGauge({
     <div className="reveal min-w-0 flex flex-col justify-between" style={{ '--i': index } as CSSProperties}>
       <div>
         <dt className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-foreground/90">{label}</span>
+          <span className="font-medium text-foreground">{label}</span>
           {free !== null && (
-            <span
+            <Badge
+              variant="outline"
               className={cn(
-                'rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-tight ring-1 ring-inset',
-                low ? 'bg-amber-500/15 text-amber-600 ring-amber-500/30' : 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/25',
+                'font-medium',
+                low ? 'border-warning/30 bg-warning/10 text-warning' : 'border-success/25 bg-success/[0.06] text-success',
               )}
             >
+              {low ? <TriangleAlert aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
               {low ? t("Low Space") : t("Healthy")}
-            </span>
+            </Badge>
           )}
         </dt>
         <dd className="mt-2">
           <div className="flex items-baseline gap-2">
-            <span className={cn('text-2xl font-medium tracking-tight tabular-nums', low ? 'text-amber-600' : 'text-foreground')}>
+            <span className={cn('text-2xl font-medium tracking-tight tabular-nums', low ? 'text-warning' : 'text-foreground')}>
               {free === null ? (
                 <span className="text-base font-medium text-muted-foreground">{unknown}</span>
               ) : (
@@ -101,10 +105,10 @@ export function DiskGauge({
               style={{ left: `${(LOW_DISK / GAUGE_TOP) * 100}%` }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground/80 tabular-nums">
+          <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
             <span>{t("0 GB")}</span>
             <span className="text-[10.5px] font-medium text-muted-foreground">
-              {free !== null ? t("{value1}% of 100 GB cap", {value1: percent}) : t("Offline")}
+              {free !== null ? t("{value1}% of 100 GB scale", {value1: percent}) : t("Offline")}
             </span>
             <span>{t("100 GB+")}</span>
           </div>

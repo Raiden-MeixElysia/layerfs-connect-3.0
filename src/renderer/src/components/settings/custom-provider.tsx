@@ -5,6 +5,7 @@ import { fromDrafts, modelListProblem, ModelListEditor, type ModelDraft } from '
 import { ApiKeyInput, EditorFooter, PROTOCOLS } from '@/components/settings/parts'
 import { validUrl } from '@/components/settings/provider-editor'
 import { agentHost } from '@/host/agent-client'
+import { FieldError } from '@/components/ui/field'
 import { useI18n } from '@/i18n'
 
 const ROUTE = /^[a-z][a-z0-9-]*$/
@@ -104,7 +105,7 @@ export function CustomProviderCard({ taken, onCreated, onClose, onBusyChange }: 
       probe={baseUrl.trim() && !urlInvalid ? { provider: id || 'custom', baseUrl: baseUrl.trim(), api, ...(key.trim() ? { apiKey: key.trim() } : {}) } : undefined}
       probeBlocked={!baseUrl.trim() ? 'Enter the base URL first, then fetch.' : urlInvalid ? 'Enter a valid HTTP or HTTPS URL.' : undefined}
     />
-    {failure && <p className="st-error" role="alert">{failure}</p>}
+    {failure && <FieldError className="font-sans text-xs leading-relaxed break-words">{failure}</FieldError>}
     {!failure && hint && <p className="st-hint">{hint}</p>}
     <EditorFooter busy={busy} submitDisabled={!ready} label={t('Create provider')} busyLabel={t('Creating…')} onCancel={onClose} onSubmit={() => void create()} />
   </div>

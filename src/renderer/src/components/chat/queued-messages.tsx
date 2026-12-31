@@ -3,6 +3,8 @@ import type { QueuedAgentMessage } from '@shared/agent-api'
 import { ChevronDown, CornerDownRight, ListEnd, LoaderCircle, Trash2, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 
 interface QueuedMessagesProps {
   messages: QueuedAgentMessage[]
@@ -97,10 +99,10 @@ export function QueuedMessages({ messages, disabled, onSteer, onRemove }: Queued
         </>
       )}
       {error && (
-        <div role="alert" className="mx-3 mb-2 flex items-center gap-2 rounded-lg bg-destructive/[0.06] px-2.5 py-2 text-[11px] leading-relaxed text-destructive">
-          <span className="min-w-0 flex-1 break-words">{t(error)}</span>
-          <button type="button" aria-label={t("Dismiss queue error")} onClick={() => setError('')} className="inline-flex size-5 shrink-0 items-center justify-center rounded outline-none hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" /></button>
-        </div>
+        <Alert variant="destructive" className="mx-3 mb-2 flex items-center gap-2 rounded-xl px-2.5 py-2 font-sans text-[11px] leading-relaxed">
+          <AlertDescription className="min-w-0 flex-1 break-words font-sans text-[11px] leading-relaxed">{t(error)}</AlertDescription>
+          <Button type="button" variant="ghost" size="icon-xs" aria-label={t("Dismiss queue error")} onClick={() => setError('')} className="shrink-0 rounded-md"><X className="size-3" /></Button>
+        </Alert>
       )}
     </section>
   )

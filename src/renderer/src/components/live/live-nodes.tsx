@@ -17,6 +17,7 @@ import { type Group, type GroupLayout, type HubRows, type SandboxView, type Tree
 import { RunDot, Spinner } from '@/components/live/run-badges'
 import { type AgentColor, activity, ago, duration, isLive } from '@/components/live/run-format'
 import { Chip } from '@/components/storage/chips'
+import { FieldError } from '@/components/ui/field'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 
@@ -230,7 +231,7 @@ export function SessionGroup({ layout, dense, now, onOpen, onFold }: SessionProp
           <SquareArrowOutUpRight className="size-3.5" />
         </button>
       </div>
-      {run.error && <p role="alert" className="px-2 py-1 text-xs leading-relaxed break-words text-destructive">{run.error}</p>}
+      {run.error && <FieldError className="px-2 py-1 font-sans text-xs leading-relaxed break-words">{run.error}</FieldError>}
       {nodes
         .filter((n) => n.visible)
         .map((n) => (

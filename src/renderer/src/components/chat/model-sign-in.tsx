@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { AgentModels, AgentProvider, ModelLogin } from '@shared/agent-api'
 
 import { Button } from '@/components/ui/button'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
 import { agentHost } from '@/host/agent-client'
 import { cn } from '@/lib/utils'
@@ -29,7 +30,7 @@ export function SubscriptionShortcuts({ providers, disabled, onSignIn }: {
 }) {
   const { t } = useI18n()
   if (providers.length === 0) return null
-  return <section aria-label={t("Subscriptions")} className="space-y-2">
+  return <section aria-label={t("Subscriptions")} className="flex flex-col gap-2">
     <span className="text-[11px] font-medium text-muted-foreground">{t("Use a subscription")}</span>
     <div className="flex flex-wrap gap-2">
       {providers.map((p) => <button
@@ -160,7 +161,7 @@ export function ModelSignIn({ provider: p, autoStart, onAutoStarted, onSignedIn,
   const question = prompt && prompt.type !== 'select' ? prompt : null
   const expiresIn = step?.type === 'device_code' && step.expires ? Math.max(0, Math.ceil((step.expires - Date.now()) / 60000)) : null
 
-  const answerField = question && <div className="space-y-1.5">
+  const answerField = question && <div className="flex flex-col gap-1.5">
     <p className="text-[11px] leading-relaxed text-muted-foreground">
       {step?.type === 'auth_url' ? t("If the browser cannot reach Connect, paste the address it ended on:") : t(question.message)}
     </p>
@@ -183,7 +184,7 @@ export function ModelSignIn({ provider: p, autoStart, onAutoStarted, onSignedIn,
     </div>
   </div>
 
-  return <div className="space-y-3 rounded-2xl border border-primary/15 bg-primary/[0.035] px-3.5 py-3">
+  return <div className="flex flex-col gap-3 rounded-2xl border border-primary/15 bg-primary/[0.035] px-3.5 py-3">
     <div className="flex flex-wrap items-center gap-3">
       <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-(--icon-accent)">
         <LogIn className="size-3.5" />
@@ -216,8 +217,8 @@ export function ModelSignIn({ provider: p, autoStart, onAutoStarted, onSignedIn,
       </span>
     </div>
 
-    {live && login && <div className="space-y-3 border-t border-foreground/[0.06] pt-3 animate-in fade-in duration-(--dur-base)">
-      {choice ? <div className="space-y-2">
+    {live && login && <div className="flex flex-col gap-3 border-t border-foreground/[0.06] pt-3 animate-in fade-in duration-(--dur-base)">
+      {choice ? <div className="flex flex-col gap-2">
         <span className="text-[11px] font-medium text-muted-foreground">{choice.message ? t(choice.message) : t("How to sign in")}</span>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {choice.options!.map((o) => <button
@@ -233,7 +234,7 @@ export function ModelSignIn({ provider: p, autoStart, onAutoStarted, onSignedIn,
             </span>
           </button>)}
         </div>
-      </div> : step?.type === 'device_code' ? <div className="space-y-2.5">
+      </div> : step?.type === 'device_code' ? <div className="flex flex-col gap-2.5">
         <p className="text-[11px] leading-relaxed text-muted-foreground">{t("Open the sign-in page, sign in, and enter this code:")}</p>
         <div className="flex flex-wrap items-center gap-2">
           <code className="rounded-xl border border-foreground/[0.07] bg-background/70 px-3 py-1.5 font-mono text-lg font-semibold tracking-[0.12em] select-all">{step.userCode}</code>
@@ -259,7 +260,7 @@ export function ModelSignIn({ provider: p, autoStart, onAutoStarted, onSignedIn,
         </div>
         <Waiting text={expiresIn !== null ? t("Waiting for you to approve it… The code expires in {minutes} min.", { minutes: expiresIn }) : t("Waiting for you to approve it…")} />
         {answerField}
-      </div> : step?.type === 'auth_url' ? <div className="space-y-2.5">
+      </div> : step?.type === 'auth_url' ? <div className="flex flex-col gap-2.5">
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           {t("Your browser opened {host}. Sign in there and come back; this finishes by itself.", { host: hostOf(step.url) })}
         </p>
@@ -275,14 +276,15 @@ export function ModelSignIn({ provider: p, autoStart, onAutoStarted, onSignedIn,
       {login.progress && (step || choice || question) && <p className="text-[10.5px] text-faint">{t(login.progress)}</p>}
     </div>}
 
-    {login?.state === 'done' && <p role="status" className="flex items-center gap-2 rounded-xl border border-success/20 bg-success/[0.08] px-3 py-2 text-xs font-medium text-success">
-      <Check className="size-3.5 shrink-0" />{t("Signed in to {plan}. Its models are ready to use.", { plan: signIn.plan })}
-    </p>}
-    {login?.state === 'failed' && <p role="alert" className="rounded-xl border border-destructive/20 bg-destructive/[0.07] px-3 py-2 text-xs break-words text-destructive">
-      {t("Sign-in failed: {error}", { error: login.error ? t(login.error) : t("unknown error") })}
-    </p>}
+    {login?.state === 'done' && <Alert role="status" variant="default" className="rounded-xl border-success/25 bg-success/[0.06] font-sans text-xs text-success">
+      <Check aria-hidden="true" className="size-3.5 shrink-0" />
+      <AlertDescription className="font-sans text-xs font-medium text-success">{t("Signed in to {plan}. Its models are ready to use.", { plan: signIn.plan })}</AlertDescription>
+    </Alert>}
+    {login?.state === 'failed' && <Alert variant="destructive" className="rounded-xl font-sans text-xs">
+      <AlertDescription className="font-sans text-xs break-words">{t("Sign-in failed: {error}", { error: login.error ? t(login.error) : t("unknown error") })}</AlertDescription>
+    </Alert>}
     {login?.state === 'cancelled' && <p role="status" className="text-[11px] text-muted-foreground">{t("Sign-in cancelled.")}</p>}
-    {error && <p role="alert" className="rounded-xl border border-destructive/20 bg-destructive/[0.07] px-3 py-2 text-xs break-words text-destructive">{t(error)}</p>}
+    {error && <Alert variant="destructive" className="rounded-xl font-sans text-xs"><AlertDescription className="font-sans text-xs break-words">{t(error)}</AlertDescription></Alert>}
   </div>
 }
 

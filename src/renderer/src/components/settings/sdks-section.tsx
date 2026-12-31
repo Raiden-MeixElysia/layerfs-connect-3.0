@@ -3,6 +3,9 @@ import type { AgentKind, AgentSdkCall, AgentSdkInfo, AgentSdks } from '@shared/a
 
 import { CapabilityRow, Facts } from '@/components/settings/capability-parts'
 import { agentHost } from '@/host/agent-client'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
 import { useI18n } from '@/i18n'
 
 const AGENTS: Record<AgentKind, string> = { main: 'Main agent', worker: 'Worker', lead: 'Lead' }
@@ -46,16 +49,18 @@ export function SdksSection() {
   return <div className="st-section" data-testid="sdks-section">
     <p className="st-intro">{t('Libraries the agents can work with. Each one that is on goes into the instructions of the agents it lists, with its calls. They are kept in sdks.json; edit it to add an SDK or change one.')}</p>
     {error ? <>
-      <p className="st-error" role="alert">{t('Could not load the SDKs')}: {error}</p>
-      <div><button type="button" className="st-btn st-sm" onClick={() => void load()}>{t('Retry')}</button></div>
+      <Alert variant="destructive" className="rounded-xl font-sans">
+        <AlertDescription className="font-sans text-xs break-words">{t('Could not load the SDKs')}: {error}</AlertDescription>
+      </Alert>
+      <div><Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => void load()}>{t('Retry')}</Button></div>
     </> : !data ? <p className="st-hint" role="status">{t('Loading…')}</p> : <>
-      {data.error && <p className="st-error" role="alert">{data.error}</p>}
+      {data.error && <FieldError className="font-sans text-xs leading-relaxed break-words">{data.error}</FieldError>}
       {busy.length > 0 && <p className="st-notice" role="status">
         {busy.length === 1
           ? t('“{chat}” is working. Switches wait until it finishes or you stop it.', { chat: busy[0] })
           : t('{count} chats are working. Switches wait until they finish or you stop them.', { count: busy.length })}
       </p>}
-      {changeError && <p className="st-error" role="alert">{changeError}</p>}
+      {changeError && <FieldError className="font-sans text-xs leading-relaxed break-words">{changeError}</FieldError>}
       {saved && !changeError && <p className="st-saved" role="status" aria-live="polite">{t('Saved. Each chat uses the new setup from its next message.')}</p>}
       {!data.error && !data.sdks.length && <p className="st-empty-line">{t('No SDKs in sdks.json.')}</p>}
       <ul className="st-rows">
@@ -118,10 +123,10 @@ export function OpenSdkConfigAction() {
   const { t } = useI18n()
   const [error, setError] = useState('')
   return <>
-    {error && <span className="st-error" title={error} style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t('Could not open sdks.json')}</span>}
-    <button type="button" className="st-btn st-sm" onClick={() => {
+    {error && <FieldError className="max-w-md font-sans text-xs leading-relaxed break-words">{t('Could not open sdks.json')}: {error}</FieldError>}
+    <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => {
       setError('')
       agentHost.openSdkConfig().catch((cause: Error) => setError(cause.message))
-    }}>{t('Open sdks.json')}</button>
+    }}>{t('Open sdks.json')}</Button>
   </>
 }

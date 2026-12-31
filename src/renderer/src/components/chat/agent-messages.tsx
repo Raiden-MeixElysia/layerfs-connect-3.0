@@ -9,6 +9,7 @@ import { ToolOutputDialog } from '@/components/chat/tool-output'
 import { spotlight } from '@/components/motion/spotlight'
 import { Markdown, SayText, ThinkingLine } from '@/components/chat/markdown'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
 import { highlight, highlightOutput, type Token } from '@/lib/highlight'
 import { cn } from '@/lib/utils'
 
@@ -95,7 +96,7 @@ function ToolMessage({ message, sessionId, onInspect }: { message: ChatMessage; 
         <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--dur-base)', open && 'rotate-90')} />
       </button>
       {open && (
-        <div className="space-y-2.5 border-t border-foreground/[0.06] p-3">
+        <div className="flex flex-col gap-2.5 border-t border-foreground/[0.06] p-3">
           {inputLines && (
             <div className="chat-inset max-h-64 overflow-auto rounded-xl border border-foreground/[0.06] px-4 py-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">
               <div className="mb-2 font-sans text-[10px] font-semibold tracking-[0.08em] text-muted-foreground">{isBash ? t("COMMAND") : t("TASK")}</div>
@@ -154,7 +155,7 @@ export const AgentMessage = memo(function AgentMessage({ message, sessionId, dis
 
   return (
     <div className="group/message min-w-0 py-1">
-      <div aria-busy={message.status === 'running'} onPointerMove={spotlight} className="chat-assistant-message chat-glass-card glass-liquid spotlight w-full min-w-0 space-y-3 rounded-2xl px-4 py-3.5 sm:px-5">
+      <div aria-busy={message.status === 'running'} onPointerMove={spotlight} className="flex flex-col chat-assistant-message chat-glass-card glass-liquid spotlight w-full min-w-0 gap-3 rounded-2xl px-4 py-3.5 sm:px-5">
         {message.thinking && (
           <div className="chat-inset overflow-hidden rounded-xl border border-foreground/[0.06] text-xs text-muted-foreground">
             <button
@@ -175,7 +176,7 @@ export const AgentMessage = memo(function AgentMessage({ message, sessionId, dis
           </div>
         )}
         {message.text ? <Markdown text={message.text} className="chat-message-body text-[14px] leading-[1.8] text-foreground" /> : message.status === 'running' && !message.thinking ? <ThinkingLine /> : null}
-        {message.status === 'error' && <p role="alert" className="text-xs text-destructive">{t("The response ended with an error.")}</p>}
+        {message.status === 'error' && <FieldError className="font-sans text-xs leading-relaxed">{t("The response ended with an error.")}</FieldError>}
         {message.text && message.status !== 'running' && (
           <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-muted-foreground">
             <Button
@@ -222,7 +223,7 @@ export function ChildRuns({ children, onStop }: { children: ChildRun[]; onStop?:
     <section
       aria-label={t("Subagents")}
       onPointerMove={spotlight}
-      className="chat-glass-card glass-liquid spotlight space-y-3 rounded-2xl p-4"
+      className="flex flex-col chat-glass-card glass-liquid spotlight gap-3 rounded-2xl p-4"
     >
       <div className="flex items-center gap-2 px-1 text-xs font-medium text-foreground">
         <GitFork className="size-3.5" />
@@ -231,8 +232,8 @@ export function ChildRuns({ children, onStop }: { children: ChildRun[]; onStop?:
           {children.length}
         </span>
       </div>
-      <div className="space-y-1.5">
-        {error && <p role="alert" className="text-xs text-destructive">{t(error)}</p>}
+      <div className="flex flex-col gap-1.5">
+        {error && <FieldError className="font-sans text-xs leading-relaxed">{t(error)}</FieldError>}
         {children.map((child) => (
           <details key={child.id} className="chat-inset group/child overflow-hidden rounded-xl border border-foreground/[0.06] px-3.5 py-3">
             <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring">

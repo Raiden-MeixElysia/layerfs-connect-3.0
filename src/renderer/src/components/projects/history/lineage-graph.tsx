@@ -2,12 +2,12 @@ import { t, useI18n } from '@/i18n'
 import './history.css'
 
 import { ChevronRight, CornerDownRight, Ellipsis } from 'lucide-react'
-import { type CSSProperties, type KeyboardEvent, useEffect, useMemo, useRef } from 'react'
+import { type CSSProperties, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 
 
 import { laneColor } from '@/components/projects/history/branch-tree'
 import { HashChip } from '@/components/projects/history/parts'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { type ForkBranch, type ForkTree, type HistoryCommit, type Layer, ancestry } from '@/data/forks'
 import { agentColor, when } from '@/data/format'
 import { cn } from '@/lib/utils'
@@ -76,6 +76,8 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
   const lanes = path.length
   const width = PAD * 2 + (lanes - 1) * LANE
   const list = useRef<HTMLDivElement>(null)
+  const focusId = useRef<string | null>(null)
+  const refocusBranch = useRef(false)
   const x = (lane: number) => PAD + lane * LANE
   const y = (i: number) => i * ROW + ROW / 2
 
@@ -86,27 +88,47 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
 
   const selectable = rows.map((r, i) => (rowId(r) ? i : -1)).filter((i) => i >= 0)
   const onKeyDown = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement | null)?.closest?.('button:not([data-lineage-option])')) return
     const at = selectable.indexOf(selectedIndex)
     let next: number | undefined
     if (e.key === 'ArrowDown') next = selectable[Math.min(at + 1, selectable.length - 1)]
     else if (e.key === 'ArrowUp') next = selectable[Math.max(at - 1, 0)]
+    else if (e.key === 'Home') next = selectable[0]
+    else if (e.key === 'End') next = selectable[selectable.length - 1]
     else if (e.key === 'ArrowLeft' && parent) {
       e.preventDefault()
+      refocusBranch.current = true
       onFocus(parent.name)
       return
     } else if (e.key === 'ArrowRight') {
       const kid = branch.children.map((k) => tree.branches.get(k)!).find((k) => k.state !== 'merged') ?? tree.branches.get(branch.children[0] ?? '')
       if (kid) {
         e.preventDefault()
+        refocusBranch.current = true
         onFocus(kid.name)
       }
       return
     } else return
     e.preventDefault()
     const r = next !== undefined ? rows[next] : undefined
+    const targetId = r ? rowId(r) : null
+    if (targetId) focusId.current = targetId
     if (r?.kind === 'commit') onSelect({ kind: 'commit', id: r.commit.id })
     if (r?.kind === 'layer') onSelect({ kind: 'layer', id: r.layer.id })
   }
+
+  useLayoutEffect(() => {
+    if (!focusId.current && !refocusBranch.current) return
+    const id = focusId.current
+    focusId.current = null
+    refocusBranch.current = false
+    const root = list.current
+    if (!root) return
+    const target = id ? root.querySelector<HTMLButtonElement>(`[data-row-id="${CSS.escape(id)}"]`) : null
+    const current = root.querySelector<HTMLButtonElement>('[data-lineage-option][aria-pressed="true"]') ?? root.querySelector<HTMLButtonElement>('[data-lineage-option]')
+    const nextFocus = target ?? current
+    nextFocus?.focus()
+  })
 
   // Each lane runs from the row its fork point sits on to its newest row.
   const segments = path.flatMap((b, lane) => {
@@ -142,12 +164,14 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
                     <Ellipsis className="size-4" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
-                    {folded.map((f) => (
-                      <DropdownMenuItem key={f.name} onSelect={() => onFocus(f.name)}>
-                        <span aria-hidden="true" className="size-2 rounded-full" style={{ background: laneColor(f.depth) }} />
-                        {f.name}
-                      </DropdownMenuItem>
-                    ))}
+                    <DropdownMenuGroup>
+                      {folded.map((f) => (
+                        <DropdownMenuItem key={f.name} onSelect={() => onFocus(f.name)}>
+                          <span aria-hidden="true" className="size-2 rounded-full" style={{ background: laneColor(f.depth) }} />
+                          {f.name}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : !b ? null : i === crumbs.length - 1 ? (
@@ -178,11 +202,10 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
 
       <div
         ref={list}
-        role="listbox"
+        role="group"
         aria-label={t("Ancestry of {value1}", {value1: branch.name})}
-        tabIndex={0}
         onKeyDown={onKeyDown}
-        className="relative min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="relative min-h-0 flex-1 overflow-y-auto"
       >
         {rows.length === 0 && <p className="px-4 py-6 text-xs text-faint">{t("No Commits or Layers yet.")}</p>}
         {/* One stable list with a quiet selection highlight. */}
@@ -284,6 +307,7 @@ export function LineageGraph({ tree, focus, onFocus, selected, onSelect }: Linea
             <RowLine
               key={rowId(r) ?? `${r.kind}-${i}`}
               row={r}
+              rowIndex={i}
               top={i * ROW}
               indent={width}
               tree={tree}
@@ -313,6 +337,7 @@ function LaneMark({ b }: { b: ForkBranch }) {
 
 interface RowLineProps {
   row: Row
+  rowIndex: number
   top: number
   indent: number
   tree: ForkTree
@@ -323,7 +348,7 @@ interface RowLineProps {
   onFocus: (name: string) => void
 }
 
-function RowLine({ row, top, indent, tree, selected, label, onSelect, onFocus }: RowLineProps) {
+function RowLine({ row, rowIndex, top, indent, tree, selected, label, onSelect, onFocus }: RowLineProps) {
   useI18n()
   const style = { top, height: ROW, paddingLeft: indent + 6 }
   if (row.kind === 'earlier' || row.kind === 'empty')
@@ -347,33 +372,21 @@ function RowLine({ row, top, indent, tree, selected, label, onSelect, onFocus }:
     <div className="absolute inset-x-0 flex items-center gap-2 pr-3" style={{ top, height: ROW, paddingLeft: indent }}>
       <button
         type="button"
-        role="option"
-        aria-selected={selected}
+        data-lineage-option=""
+        data-row-id={id}
+        data-row-index={rowIndex}
+        aria-pressed={selected}
         aria-current={selected ? 'true' : undefined}
         data-active={selected}
-        tabIndex={-1}
+        tabIndex={selected ? 0 : -1}
         onClick={() => onSelect({ kind: row.kind, id })}
         title={message}
         className={cn(
-          'flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left outline-none transition-colors duration-(--dur-fast)',
+          'flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left outline-none transition-colors duration-(--dur-fast) focus-visible:ring-2 focus-visible:ring-ring',
           selected ? 'hist-row-indicator text-foreground' : 'hover:bg-muted/60',
         )}
       >
         <HashChip id={id} dim={dim} className="w-[4.75rem] shrink-0 justify-center" />
-        {label && label.name !== 'main' && (
-          <span
-            role="link"
-            tabIndex={-1}
-            onClick={(e) => {
-              e.stopPropagation()
-              onFocus(label.name)
-            }}
-            className="lane-chip max-w-[7.5rem] shrink-0 cursor-pointer truncate rounded px-1.5 py-px text-[11px] font-medium"
-            style={{ '--lane': laneColor(label.depth) } as CSSProperties}
-          >
-            {label.name}
-          </span>
-        )}
         {row.kind === 'commit' && by && (
           <span
             title={by}
@@ -386,6 +399,19 @@ function RowLine({ row, top, indent, tree, selected, label, onSelect, onFocus }:
           {age.replace(' ago', '')}
         </span>
       </button>
+      {label && label.name !== 'main' && (
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={() => onFocus(label.name)}
+          title={t('Open {name}', { name: label.name })}
+          aria-label={t('Open {name}', { name: label.name })}
+          className="lane-chip max-w-[7.5rem] shrink-0 truncate rounded px-1.5 py-px text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          style={{ '--lane': laneColor(label.depth) } as CSSProperties}
+        >
+          {label.name}
+        </button>
+      )}
       {shownForks.length > 0 && (
         <span className="flex shrink-0 items-center gap-1">
           {shownForks.map((name) => {

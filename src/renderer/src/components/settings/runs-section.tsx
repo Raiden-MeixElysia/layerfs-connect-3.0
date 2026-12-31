@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import type { RunLimitSettings } from '@shared/agent-api'
 
 import { agentHost } from '@/host/agent-client'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
 import { useI18n } from '@/i18n'
 
 type Limits = RunLimitSettings['limits']
@@ -36,7 +39,9 @@ export function RunsSection() {
   }, [waiting])
 
   if (!settings || !draft) return <div className="st-section" data-testid="runs-section">
-    {error ? <p className="st-error" role="alert">{error}</p> : <p className="st-hint">{t('Loading…')}</p>}
+    {error
+      ? <div className="flex flex-col items-start gap-2"><FieldError className="font-sans text-xs leading-relaxed break-words">{error}</FieldError><Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => void load()}>{t('Retry')}</Button></div>
+      : <p className="st-hint" role="status">{t('Loading…')}</p>}
   </div>
 
   const values = Object.fromEntries(FIELDS.map(({ key, min, max }) => [key, parse(draft[key], min, max)])) as Record<Field, number | null>
@@ -82,13 +87,13 @@ export function RunsSection() {
         />
       </label>)}
     </div>
-    {invalid && <p className="st-error" role="alert">{t('Use whole numbers within each field’s range.')}</p>}
+    {invalid && <FieldError className="font-sans text-xs leading-relaxed break-words">{t('Use whole numbers within each field’s range.')}</FieldError>}
     {busy && <p className="st-notice">{t('Wait for running chats to finish, or stop them, before changing run limits.')}</p>}
-    {error && <p className="st-error" role="alert">{error}</p>}
+    {error && <Alert variant="destructive" className="rounded-xl font-sans"><AlertDescription className="font-sans text-xs break-words">{error}</AlertDescription></Alert>}
     {saved && !changed && <p className="st-saved">{t('Run limits saved')}</p>}
     <div className="st-actions">
-      <button type="button" className="st-btn" disabled={saving || isDefault} onClick={() => { setSaved(false); setError(''); setDraft(text(settings.defaults)) }}>{t('Reset to defaults')}</button>
-      <button type="button" className="st-btn-primary" disabled={saving || busy || invalid || !changed} onClick={() => void save()}>{saving ? t('Saving…') : t('Save')}</button>
+      <Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={saving || isDefault} onClick={() => { setSaved(false); setError(''); setDraft(text(settings.defaults)) }}>{t('Reset to defaults')}</Button>
+      <Button type="button" size="sm" className="rounded-lg" disabled={saving || busy || invalid || !changed} onClick={() => void save()}>{saving ? t('Saving…') : t('Save')}</Button>
     </div>
   </div>
 }

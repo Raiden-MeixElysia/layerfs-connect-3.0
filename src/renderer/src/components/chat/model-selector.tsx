@@ -3,7 +3,7 @@ import { Brain, Check, ChevronDown, LoaderCircle, Settings2 } from 'lucide-react
 import type { AgentModel } from '@shared/agent-api'
 
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
@@ -41,6 +41,7 @@ export function ModelSelector({ models, provider, modelId, thinking, thinkingOpt
     <DropdownMenuContent align="start" side="top" className="chat-popover w-72 p-1.5">
       <DropdownMenuLabel className="px-2.5 text-[11px]">{t("Model")} {disabled && <span className="font-normal text-faint">{t("· available after this turn")}</span>}</DropdownMenuLabel>
       <div className="max-h-60 overflow-y-auto">
+        <DropdownMenuGroup>
         {models.length === 0 ? <p className="px-2.5 py-3 text-xs text-muted-foreground">{t("Add a provider in Manage models to get started.")}</p> : models.map((model) => {
           const selected = provider === model.provider && modelId === model.id
           return <DropdownMenuItem key={`${model.provider}/${model.id}`} disabled={disabled} onSelect={() => onModel(model.provider, model.id)} className="gap-2 rounded-lg px-2.5 py-2">
@@ -48,9 +49,12 @@ export function ModelSelector({ models, provider, modelId, thinking, thinkingOpt
             {selected && <Check className="size-3.5 shrink-0 text-foreground" />}
           </DropdownMenuItem>
         })}
+        </DropdownMenuGroup>
       </div>
       <DropdownMenuSeparator />
-      <DropdownMenuItem disabled={disabled} onSelect={onManage} aria-label={t("Manage models")} className="gap-2 rounded-lg px-2.5 py-2 text-xs"><Settings2 className="size-3.5 text-muted-foreground" /> {t("Manage models…")}</DropdownMenuItem>
+      <DropdownMenuGroup>
+        <DropdownMenuItem disabled={disabled} onSelect={onManage} aria-label={t("Manage models")} className="gap-2 rounded-lg px-2.5 py-2 text-xs"><Settings2 className="size-3.5 text-muted-foreground" /> {t("Manage models…")}</DropdownMenuItem>
+      </DropdownMenuGroup>
     </DropdownMenuContent>
   </DropdownMenu>
   <DropdownMenu>

@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DiscoveredModel, ModelDiscoveryInput, ProviderModel } from '@shared/agent-api'
 
 import { SmallModal } from '@/components/settings/parts'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { agentHost } from '@/host/agent-client'
 import { useI18n } from '@/i18n'
 import { imageInputSupport } from '@/lib/model-input'
@@ -143,15 +145,17 @@ export function ModelListEditor({ models, onChange, probe, probeBlocked, meta, d
         <span className="st-models-title">{t('Model list')}</span>
         {meta && <span className="st-models-meta">{meta}</span>}
       </div>
-      <button
+      <Button
         type="button"
-        className="st-link"
+        variant="link"
+        size="sm"
+        className="h-auto rounded-md px-1 font-normal"
         disabled={disabled || fetching || !probe || Boolean(probeBlocked)}
         title={probeBlocked ? t(probeBlocked) : undefined}
         onClick={() => void fetchModels()}
       >
         {fetching ? t('Asking the provider…') : t('Fetch available models')}
-      </button>
+      </Button>
     </div>
     {models.length === 0 && <p className="st-models-empty">{t('No models will be shown in the selector.')}</p>}
     <div className="st-model-list">
@@ -206,14 +210,14 @@ export function ModelListEditor({ models, onChange, probe, probeBlocked, meta, d
         </div>
       })}
     </div>
-    <button type="button" className="st-add-model" disabled={disabled} onClick={() => {
+    <Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={disabled} onClick={() => {
       const row = toDraft({ id: '' })
       setAdded(row.key)
       onChange([...models, row])
     }}>
-      <Plus /> {t('Add model')}
-    </button>
-    {failure && <p className="st-error">{failure}</p>}
+      <Plus data-icon="inline-start" /> {t('Add model')}
+    </Button>
+    {failure && <Alert variant="destructive" className="rounded-xl font-sans"><AlertDescription className="font-sans text-xs break-words">{failure}</AlertDescription></Alert>}
     {notice && <p className="st-hint" role="status">{notice}</p>}
     <SmallModal
       open={candidates !== undefined}
@@ -221,20 +225,20 @@ export function ModelListEditor({ models, onChange, probe, probeBlocked, meta, d
       description={t('These are the models this provider has available. Choose the ones to add.')}
       onClose={() => setCandidates(undefined)}
       footer={<>
-        <button type="button" className="st-btn" onClick={() => setCandidates(undefined)}>{t('Cancel')}</button>
-        <button type="button" className="st-btn-primary" disabled={picked.size === 0} onClick={adopt}>{t('Add selected')}</button>
+        <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => setCandidates(undefined)}>{t('Cancel')}</Button>
+        <Button type="button" size="sm" className="rounded-lg" disabled={picked.size === 0} onClick={adopt}>{t('Add selected')}</Button>
       </>}
     >
       <div className="st-candidates-bar">
         <input className="st-input" type="search" value={query} placeholder={t('Search models')} aria-label={t('Search models')} onChange={(event) => setQuery(event.target.value)} />
-        <button type="button" className="st-link" disabled={visible.length === 0} onClick={() => setPicked((current) => {
+        <Button type="button" variant="ghost" size="sm" className="rounded-lg" disabled={visible.length === 0} onClick={() => setPicked((current) => {
           const next = new Set(current)
           for (const model of visible) {
             if (allPicked) next.delete(model.id)
             else next.add(model.id)
           }
           return next
-        })}>{allPicked ? t('Deselect all') : t('Select all')}</button>
+        })}>{allPicked ? t('Deselect all') : t('Select all')}</Button>
       </div>
       {visible.length === 0
         ? <p className="st-candidates-empty" role="status">{t('No matching models.')}</p>

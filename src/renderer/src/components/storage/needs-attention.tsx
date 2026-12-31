@@ -33,7 +33,7 @@ export function DoctorBadge({ read, open, onToggle }: { read: Loaded<DoctorRepor
       aria-expanded={openable ? open : undefined}
       onClick={onToggle}
       title={read.data ? t('layerfs doctor · checked {when}', { when: ago(read.data.at) }) : 'layerfs doctor'}
-      className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs whitespace-nowrap transition-colors', openable ? 'hover:bg-foreground/[0.05]' : 'cursor-default', errors || read.error ? 'text-destructive' : findings.length ? 'text-amber-600' : 'text-muted-foreground')}
+      className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs whitespace-nowrap transition-colors', openable ? 'hover:bg-foreground/[0.05]' : 'cursor-default', errors || read.error ? 'text-destructive' : findings.length ? 'text-warning' : 'text-muted-foreground')}
     >
       {!read.data && !read.error ? <LoaderCircle className="size-3.5 animate-spin" /> : findings.length === 0 && !read.error ? <CircleCheck className="size-3.5 text-success" /> : <Stethoscope className="size-3.5" />}
       {words}

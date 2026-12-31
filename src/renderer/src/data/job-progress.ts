@@ -27,7 +27,7 @@ const WIDE = new Set(['send', 'upload', 'download'])
 /** A step's width in the bar: the byte steps take most of it. */
 export const weightOf = (step: string) => (WIDE.has(step) ? 8 : 1)
 
-export type StepState = 'done' | 'now' | 'failed' | 'todo'
+export type StepState = 'done' | 'now' | 'failed' | 'todo' | 'unknown'
 
 export interface Segment {
   step: string
@@ -37,16 +37,32 @@ export interface Segment {
   share: number | null
 }
 
+/** How a job ended in the Host's own outcome vocabulary; unknown never reads as success. */
+export function jobOutcome(j: StorageJob): 'running' | 'succeeded' | 'failed' | 'unknown' | 'interrupted' {
+  if (!j.ended) return 'running'
+  if (j.outcome === 'unknown' || j.outcome === 'interrupted') return j.outcome
+  if (j.error) return 'failed'
+  if (j.outcome === 'succeeded' || j.outcome == null) return 'succeeded'
+  return 'unknown'
+}
+
+export const jobUncertain = (j: StorageJob) => {
+  const outcome = jobOutcome(j)
+  return outcome === 'unknown' || outcome === 'interrupted'
+}
+
 /** A running job's share of its step done, when its call gives a total. */
 export const stepShare = (j: StorageJob) => (j.total && !j.ended ? Math.min(1, Math.max(0, (j.done ?? 0) / j.total)) : null)
 
 /** The bar's segments for one run of a call's steps (a move's half is one run). */
 export function segmentsOf(j: StorageJob): Segment[] {
   const steps = STEPS[j.kind]
-  const ok = j.ended !== null && j.error === null
-  const at = j.error ? steps.indexOf(j.error.phase ?? '') : j.phase ? steps.indexOf(j.phase) : j.ended ? -1 : 0
+  const outcome = jobOutcome(j)
+  const ok = outcome === 'succeeded'
+  const rawAt = (j.error || j.ended) ? steps.indexOf(j.error?.phase ?? j.phase ?? '') : j.phase ? steps.indexOf(j.phase) : 0
+  const at = rawAt < 0 && !j.error ? 0 : rawAt
   return steps.map((step, i) => {
-    const state: StepState = ok || i < at ? 'done' : i === at ? (j.error ? 'failed' : 'now') : 'todo'
+    const state: StepState = ok || i < at ? 'done' : i === at ? (outcome === 'failed' ? 'failed' : outcome === 'running' ? 'now' : outcome === 'unknown' || outcome === 'interrupted' ? 'unknown' : 'done') : 'todo'
     return { step, weight: weightOf(step), state, share: state === 'now' ? stepShare(j) : null }
   })
 }
@@ -100,6 +116,8 @@ export function doingWords(j: StorageJob): string {
 /** How it ended, in words: "Pushed to docker", "Push to docker failed in verify". */
 export function endedWords(j: StorageJob): string {
   const to = j.kind === 'pull' ? place(j.from) : j.kind === 'backup' || j.kind === 'restore' ? j.target : place(j.target)
+  if (jobOutcome(j) === 'interrupted') return t('Interrupted · Final result unavailable')
+  if (jobOutcome(j) === 'unknown') return t('Outcome unknown · Inspect')
   if (j.error) {
     const what = { push: 'Push to {place}', pull: 'Pull from {place}', move: 'Move to {place}', backup: 'Backup to {place}', restore: 'Restore from {place}' }[j.kind]
     return t('{what} failed in {phase}', { what: t(what, { place: to }), phase: j.error.phase ?? t('an unknown phase') })
@@ -175,13 +193,17 @@ export function cardJob(jobs: StorageJob[], store: string, dismissed: ReadonlySe
   if (running) return running
   const last = mine.filter((j) => j.ended).sort((a, b) => b.ended! - a.ended!)[0]
   if (!last || dismissed.has(last.id)) return undefined
-  return last.error || now - last.ended! < SHOW_DONE_MS ? last : undefined
+  return last.error || jobUncertain(last) || now - last.ended! < SHOW_DONE_MS ? last : undefined
 }
 
-/** How many jobs run, and how many failed and are not dismissed: the header's and the sidebar's marks. */
+/** How many jobs run, failed, or ended unknown, undismissed and one per Store: the header's and the sidebar's marks. */
 export function jobCounts(jobs: StorageJob[], dismissed: ReadonlySet<string>) {
   const latest = new Map<string, StorageJob>()
   for (const j of jobs) if (!latest.has(j.store) || j.started > latest.get(j.store)!.started) latest.set(j.store, j)
-  const last = [...latest.values()]
-  return { running: last.filter((j) => !j.ended).length, failed: last.filter((j) => j.ended && j.error && !dismissed.has(j.id)).length }
+  const last = [...latest.values()].filter((j) => !dismissed.has(j.id))
+  return {
+    running: last.filter((j) => jobOutcome(j) === 'running').length,
+    failed: last.filter((j) => jobOutcome(j) === 'failed').length,
+    unknown: last.filter((j) => jobUncertain(j)).length,
+  }
 }

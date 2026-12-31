@@ -9,7 +9,7 @@
 .chat-user-message { --chat-glass-base: var(--surface-pressed); }
 
 /* The optical highlight stays underneath text, syntax and action controls. */
-.chat-glass-card.spotlight::after { z-index: 0; }
+.chat-glass-card.spotlight::after { display: none; }
 .chat-glass-card > * { position: relative; z-index: 1; }
 
 .chat-inset,
@@ -252,11 +252,11 @@
   align-items: center;
   gap: 12px;
   color: var(--foreground);
-  font-size: clamp(21px, 3vw, 28px);
-  font-weight: 550;
+  font-size: 20px;
+  font-weight: 500;
   letter-spacing: -0.025em;
 }
-.chat-welcome-heading h2 { margin: 0; }
+.chat-welcome-heading h1 { margin: 0; }
 .chat-composer-surface {
   border: 1px solid var(--border);
   border-radius: 12px;

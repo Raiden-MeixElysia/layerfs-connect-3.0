@@ -117,7 +117,7 @@ function StoreTile({ name, size, names, running, onOpen, job }: { name: string; 
             const here = running.has(key)
             return (
               <button key={p} type="button" onClick={() => onOpen(key)} title={here ? t('{project} runs here', { project: p }) : t('Open {project}', { project: p })} className={cn('inline-flex items-center gap-1 rounded-sm underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring', here && 'text-foreground/85')}>
-                {here && <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />}
+                {here && <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />}
                 {p}
               </button>
             )

@@ -65,7 +65,7 @@ export function StatePill({ tone, label, className }: { tone: MachineTone; label
   useI18n()
   return (
     <Chip tone={tone} live={tone === 'warning'} className={className}>
-      {tone !== 'neutral' && tone !== 'warning' && <span aria-hidden="true" className={cn('size-1.5 rounded-full', tone === 'success' ? 'bg-emerald-500' : 'bg-destructive')} />}
+      {tone !== 'neutral' && tone !== 'warning' && <span aria-hidden="true" className={cn('size-1.5 rounded-full', tone === 'success' ? 'bg-success' : 'bg-destructive')} />}
       {t(label)}
     </Chip>
   )

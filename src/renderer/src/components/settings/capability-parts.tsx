@@ -3,6 +3,9 @@ import type { ReactNode } from 'react'
 import type { AgentExtensionInfo } from '@shared/agent-api'
 
 import type { Capabilities } from '@/components/settings/use-capabilities'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
 
@@ -11,8 +14,10 @@ export function CapabilityStatus({ caps, switches = true }: { caps: Capabilities
   const { t } = useI18n()
   const { data, error, reload, changeError, saved } = caps
   if (error) return <>
-    <p className="st-error" role="alert">{t('Could not load the agent setup')}: {t(error)}</p>
-    <div><button type="button" className="st-btn st-sm" onClick={() => void reload()}>{t('Retry')}</button></div>
+    <Alert variant="destructive" className="rounded-xl font-sans">
+      <AlertDescription className="font-sans text-xs break-words">{t('Could not load the agent setup')}: {t(error)}</AlertDescription>
+    </Alert>
+    <div><Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => void reload()}>{t('Retry')}</Button></div>
   </>
   if (!data) return <p className="st-hint" role="status">{t('Loading…')}</p>
   return <>
@@ -21,7 +26,7 @@ export function CapabilityStatus({ caps, switches = true }: { caps: Capabilities
         ? t('“{chat}” is working. Switches wait until it finishes or you stop it.', { chat: data.busy[0] })
         : t('{count} chats are working. Switches wait until they finish or you stop them.', { count: data.busy.length })}
     </p>}
-    {changeError && <p className="st-error" role="alert">{t(changeError)}</p>}
+    {changeError && <FieldError className="font-sans text-xs leading-relaxed break-words">{t(changeError)}</FieldError>}
     {saved && !changeError && <p className="st-saved" role="status" aria-live="polite">{t('Saved. Each chat uses the new setup from its next message.')}</p>}
   </>
 }

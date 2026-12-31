@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { GapLine } from '@/components/gap-line'
 import { Segmented } from '@/components/motion'
 import { PageHeader } from '@/components/motion/page-header'
-import { Empty, LoadError, Loading } from '@/components/projects/states'
+import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
 import { Refusal } from '@/components/refusal'
 import { BucketCard } from '@/components/storage/bucket-card'
 import { ConfirmByName } from '@/components/storage/dialogs/confirm-by-name'
@@ -29,11 +29,12 @@ import { type StorageDialog, StorageDialogs } from '@/components/storage/storage
 import { flashStore, JobsChip, useNow } from '@/components/storage/job-progress'
 import { inHome, StoreCard } from '@/components/storage/store-card'
 import { StorePage } from '@/components/storage/store-page'
+import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { focusOf } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { bytes } from '@/data/format'
-import { cardJob, jobCounts } from '@/data/job-progress'
+import { cardJob, jobCounts, jobUncertain } from '@/data/job-progress'
 import { host, onHostEvent, onProjectsChanged } from '@/host/client'
 import { dismissJob, seedJobs, useStorageJobs } from '@/host/storage-jobs'
 import { useHostQuery, usePoll } from '@/host/use-host'
@@ -75,6 +76,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   const machinesRead = useHostQuery(() => host.machines(), [look])
   const doctor = useDoctor(checks)
   const known = useStorageJobs()
+  const bridge = useHostBridgeState()
   const now = useNow(10_000)
   const [tab, setTab] = useState<'stores' | 'backups'>('stores')
   const [doctorOpen, setDoctorOpen] = useState(false)
@@ -121,7 +123,19 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   const jobOf = (store: string) => cardJob(allJobs, store, known.dismissed, now)
   const counts = jobCounts(allJobs, known.dismissed)
   /** The first card with a running job, else with a failed one: where the header's chip goes. */
-  const jobStore = (counts.running ? allJobs.find((j) => !j.ended) : allJobs.find((j) => j.ended && j.error && !known.dismissed.has(j.id)))?.store
+  const jobStore = (counts.running ? allJobs.find((j) => !j.ended) : allJobs.find((j) => j.ended && (j.error || jobUncertain(j)) && !known.dismissed.has(j.id)))?.store
+  const bridgeBanners = (
+    <>
+      {bridge.state !== 'connected' && <AsyncBanner kind="reconnecting" detail={bridge.lastError ?? undefined} />}
+      {view && storage.error && (
+        <AsyncBanner
+          kind="stale"
+          detail={storage.error.message}
+          action={<Button variant="outline" size="sm" className="rounded-lg" onClick={storage.reload}>{t('Retry')}</Button>}
+        />
+      )}
+    </>
+  )
   /** Starts a failed job again: the same call (a move whose push failed: that push). */
   const retry = (j: StorageJob) => {
     if (j.kind === 'push' || (j.kind === 'move' && j.error?.note === 'pulled')) return host.pushStore(j.store, j.target)
@@ -132,6 +146,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   }
   const stores = useMemo(() => [...(view?.stores ?? [])].sort(byName), [view])
   const sqlite = stores.filter((s) => s.kind === 'sqlite')
+  const sizeScaleBytes = Math.max(0, ...sqlite.map((s) => s.size?.bytes ?? 0))
   const total = sizeOf(sqlite)
   // every card in one grid: the home's Stores, then those on machines (by machine), then PostgreSQL
   const ordered = [...sqlite.filter(inHome), ...sqlite.filter((s) => !inHome(s)).sort((a, b) => (a.machine ?? '').localeCompare(b.machine ?? '') || byName(a, b)), ...stores.filter((s) => s.kind === 'postgresql')]
@@ -180,6 +195,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
           machine={view?.machines.find((m) => m.name === s.machine)}
           buckets={view?.buckets ?? []}
           job={jobOf(s.name)}
+          sizeScaleBytes={sizeScaleBytes}
           sandboxes={sandboxes}
           onOpenProject={onOpenProject && ((key: string) => onOpenProject(key))}
           onOpen={onOpenStore && ((newTab) => onOpenStore(s.name, newTab))}
@@ -227,8 +243,9 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
 
   if (detail && view)
     return (
-      <div className="@container/storage h-svh min-w-0 overflow-y-auto">
+      <div className="@container/storage flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex min-w-0 max-w-5xl flex-col gap-4 px-4 pt-6 pb-12 @min-[30rem]/storage:px-6 @min-[56rem]/storage:px-8">
+          {bridgeBanners}
           {failed !== null && (
             <Notice tone="danger" icon={TriangleAlert} title={t('Refused')} actions={<Button size="sm" variant="ghost" className="h-7 rounded-xl px-2 text-xs" onClick={() => setFailed(null)}>{t('Dismiss')}</Button>}>
               <Refusal error={failed} />
@@ -253,7 +270,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
     )
 
   return (
-    <div className="@container/storage h-svh min-w-0 overflow-y-auto">
+    <div className="@container/storage flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
       <PageHeader
         sticky
         className="page-header-solid"
@@ -276,6 +293,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
               <JobsChip
                 running={counts.running}
                 failed={counts.failed}
+                unknown={counts.unknown}
                 onShow={
                   jobStore
                     ? () => {
@@ -291,8 +309,8 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
         actions={
           <div className="flex items-center gap-2">
             {tab === 'stores' ? (
-              <Button size="sm" className="rounded-full px-3.5" onClick={(() => setNewOpen('empty'))} title={t('An empty or restored SQLite Store, or a PostgreSQL database')}>
-                <Plus />
+                <Button size="sm" className="rounded-full px-3.5" onClick={(() => setNewOpen('empty'))} title={t('An empty or restored SQLite Store, or a PostgreSQL database')}>
+                  <Plus data-icon="inline-start" />
                 {t('New Store')}
               </Button>
             ) : (
@@ -306,13 +324,15 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-56">
-                    {sqlite.map((s) => (
-                      <DropdownMenuItem key={s.name} disabled={s.state === 'down' || s.state === 'busy'} onSelect={(() => setDialog({ kind: 'backup', store: s }))}>
-                        {inHome(s) ? <House /> : <HardDrive />}
-                        <span className="font-mono">{s.name}</span>
-                        <span className="ml-auto text-[11px] text-muted-foreground">{inHome(s) ? t('Home') : s.machine}</span>
-                      </DropdownMenuItem>
-                    ))}
+                    <DropdownMenuGroup>
+                      {sqlite.map((s) => (
+                        <DropdownMenuItem key={s.name} disabled={s.state === 'down' || s.state === 'busy'} onSelect={(() => setDialog({ kind: 'backup', store: s }))}>
+                          {inHome(s) ? <House /> : <HardDrive />}
+                          <span>{s.name}</span>
+                          <span className="ml-auto text-[11px] text-muted-foreground">{inHome(s) ? t('Home') : s.machine}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <Button size="sm" className="rounded-full px-3.5" onClick={(() => setDialog({ kind: 'bucket' }))}>
@@ -328,8 +348,9 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
         }
       />
       <div className="mx-auto flex min-w-0 max-w-5xl flex-col gap-3 px-4 pt-2 pb-12 @min-[30rem]/storage:px-6 @min-[56rem]/storage:px-8">
+        {bridgeBanners}
         {!view ? (
-          storage.error ? <LoadError error={storage.error} what={t('the storage')} onRetry={storage.reload} /> : <Loading label={t('Reading the Stores')} />
+          storage.error ? <LoadError error={storage.error} what={t('Storage')} onRetry={storage.reload} /> : <Loading label={t('Reading the Stores')} />
         ) : (
           <>
             {failed && (

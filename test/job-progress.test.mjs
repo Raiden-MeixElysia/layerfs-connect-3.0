@@ -130,6 +130,38 @@ test('the header and sidebar count running jobs and undismissed failures, one pe
   const fail = (id, store, started) => job({ id, store, started, ended: started + 1, error: { code: 'Failed', message: 'x', phase: 'send' } })
   const jobs = [job({ id: 'r', store: 'a' }), fail('f', 'b', 10), fail('old', 'c', 10), job({ id: 'again', store: 'c', started: 20, ended: 30 })]
   // c's failure was followed by a push that ended well: it no longer counts
-  assert.deepEqual(m.jobCounts(jobs, new Set()), { running: 1, failed: 1 })
-  assert.deepEqual(m.jobCounts(jobs, new Set(['f'])), { running: 1, failed: 0 })
+  assert.deepEqual(m.jobCounts(jobs, new Set()), { running: 1, failed: 1, unknown: 0 })
+  assert.deepEqual(m.jobCounts(jobs, new Set(['f'])), { running: 1, failed: 0, unknown: 0 })
+})
+
+test('unknown and interrupted ended jobs never read as success, even when an error field is present', () => {
+  for (const outcome of ['unknown', 'interrupted']) {
+    const bare = job({ ended: 5_000, phase: 'verify', outcome })
+    const withError = job({ ended: 5_000, phase: 'install', outcome, error: { code: 'Unknown', message: 'transport lost', phase: 'install' } })
+    assert.equal(m.jobOutcome(bare), outcome)
+    assert.equal(m.jobOutcome(withError), outcome)
+    assert.equal(m.jobUncertain(bare), true)
+    assert.equal(m.jobUncertain(withError), true)
+    assert.notEqual(m.endedWords(bare), m.endedWords(job({ ended: 9_000 })))
+    assert.equal(m.endedWords(bare), outcome === 'interrupted' ? 'Interrupted · Final result unavailable' : 'Outcome unknown · Inspect')
+    const segs = m.segmentsOf(bare)
+    assert.ok(segs.some((s) => s.state === 'unknown'), `${outcome} bar marks a segment unknown`)
+    assert.ok(!segs.slice(0, segs.findIndex((s) => s.state === 'unknown')).some((s) => s.state === 'failed'), 'earlier segments are not failed')
+    assert.equal(m.segmentsOf(withError).some((s) => s.state === 'done' && s.step === 'retire'), false, 'trailing segments are not all done')
+  }
+  assert.equal(m.jobOutcome(job({ ended: 5_000, error: { code: 'Failed', message: 'x', phase: 'send' } })), 'failed')
+  assert.equal(m.jobOutcome(job({ ended: 5_000 })), 'succeeded')
+  assert.equal(m.jobOutcome(job({})), 'running')
+})
+
+test('uncertain ended jobs stay on their card until inspected and dismissed', () => {
+  const none = new Set()
+  for (const outcome of ['unknown', 'interrupted']) {
+    const uncertain = job({ id: `u-${outcome}`, ended: 100_000, outcome, phase: 'record' })
+    assert.equal(m.cardJob([uncertain], 'mobile', none, 100_000 + m.SHOW_DONE_MS * 10)?.id, uncertain.id)
+    assert.equal(m.cardJob([uncertain], 'mobile', new Set([uncertain.id]), 100_000 + m.SHOW_DONE_MS), undefined)
+    assert.deepEqual(m.jobCounts([uncertain], none), { running: 0, failed: 0, unknown: 1 })
+    const withError = { ...uncertain, id: `err-${outcome}`, error: { code: 'Unknown', message: 'lost', phase: 'record' } }
+    assert.deepEqual(m.jobCounts([withError], none), { running: 0, failed: 0, unknown: 1 })
+  }
 })

@@ -95,7 +95,7 @@ export function MachinePage({ name, view, os, act, ops, chats, open, onToggle, o
               <Crumbs back={backTo} items={[{ label: t('Machines'), onClick: onBack, title: t('All machines') }]} className="shrink-0" />
               <span aria-hidden="true" className="shrink-0 text-[13px] text-faint">/</span>
               <KindLabel platform={m.platform} os={os} hideName className="ml-1 shrink-0 [&>span]:size-5 [&>span]:rounded-md [&>span_svg]:size-3" />
-              <h1 className="truncate px-1 text-[15px] leading-6 font-semibold tracking-[-0.011em]">{m.name}</h1>
+              <h1 title={m.name} className="min-w-0 truncate px-1 text-xl leading-7 font-medium tracking-normal text-foreground">{m.name}</h1>
               <span className="shrink-0 text-xs text-muted-foreground">{t(kindLabel(m.platform))}</span>
               <StateChip entity="machine" state={state.state} op={state.op} className="ml-1" />
             </div>
@@ -126,7 +126,7 @@ export function MachinePage({ name, view, os, act, ops, chats, open, onToggle, o
         {(reason || error !== null || state.state === 'unresolved') && (
           <div className={cn('flex flex-col gap-1 rounded-xl px-3.5 py-2.5 text-xs', attention === 'danger' ? 'bg-destructive/[0.06] text-destructive' : 'bg-muted/60')}>
             {reason && <p className="break-words">{reason}</p>}
-            {state.state === 'unresolved' && <p className="font-mono text-[11.5px]">{t('see {status} · clear: {clear}', { status: calls.status, clear: calls.clear })}</p>}
+            {state.state === 'unresolved' && <p className="font-sans text-xs text-muted-foreground"><span className="mr-2">{t('Unresolved operation:')}</span><code className="font-mono text-[11px] break-all text-foreground">{t('see {status} · clear: {clear}', { status: calls.status, clear: calls.clear })}</code></p>}
             {m.stores.length > 0 && attention === 'danger' && <p className="text-muted-foreground">{t(m.stores.length === 1 ? 'Its Store can’t be used until it answers.' : 'Its {n} Stores can’t be used until it answers.', { n: m.stores.length })}</p>}
             {error !== null && <Refusal error={error} />}
           </div>
@@ -172,7 +172,7 @@ export function MachinePage({ name, view, os, act, ops, chats, open, onToggle, o
         </Card>
       </section>
 
-      <MachineDialogs m={m} os={os} dialog={dialog} onClose={() => setDialog(null)} pending={pending} run={run} onRemoved={onBack} />
+      <MachineDialogs m={m} os={os} dialog={dialog} onClose={() => setDialog(null)} pending={pending} run={run} onRemoved={onBack} error={error} />
     </div>
   )
 }

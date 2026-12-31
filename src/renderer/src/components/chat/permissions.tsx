@@ -50,14 +50,14 @@ export function ApprovalPanel({ approvals, onDecision }: {
   const waiting = approvals.filter((request) => request.status === 'pending' || request.status === 'reviewing')
   const history = approvals.filter((request) => request.status !== 'pending' && request.status !== 'reviewing')
   if (!approvals.length) return null
-  return <section aria-label={t("Command approvals")} className="space-y-3">
+  return <section aria-label={t("Command approvals")} className="flex flex-col gap-3">
     {waiting.length > 0 && <>
       <div className="flex items-center gap-2 px-1 text-[11px] font-medium text-muted-foreground"><ShieldQuestion className="size-3.5 text-warning" /> {t("{count} commands awaiting approval or review", { count: waiting.length })}</div>
       {waiting.map((request) => <ApprovalCard key={request.id} request={request} onDecision={onDecision} />)}
     </>}
     {history.length > 0 && <details onPointerMove={spotlight} className="chat-approval-log chat-glass-card glass-liquid spotlight rounded-2xl px-4 py-3">
       <summary className="cursor-pointer text-[11.5px] font-medium text-muted-foreground">{t("Approval history ·")} {history.length}{history.some((request) => request.source === 'model' && request.status === 'approved') && t(" · Model approved {count}", { count: history.filter((request) => request.source === 'model' && request.status === 'approved').length })}</summary>
-      <div className="mt-3 space-y-2">{[...history].reverse().map((request) => <ApprovalCard key={request.id} request={request} onDecision={onDecision} />)}</div>
+      <div className="flex flex-col mt-3 gap-2">{[...history].reverse().map((request) => <ApprovalCard key={request.id} request={request} onDecision={onDecision} />)}</div>
     </details>}
   </section>
 }

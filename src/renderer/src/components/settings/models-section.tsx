@@ -1,7 +1,10 @@
-import { Plus } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Plus } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { AgentModels, AgentProvider } from '@shared/agent-api'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { CustomProviderCard } from '@/components/settings/custom-provider'
 import { SmallModal } from '@/components/settings/parts'
 import { providerLabel, providerName, ProviderEditor } from '@/components/settings/provider-editor'
@@ -98,8 +101,10 @@ export function ModelsSection() {
     return <div className="st-section">
       <p className="st-intro">{t('Enter your API keys to use models from the following providers.')}</p>
       {loadError && <>
-        <p className="st-error">{t('Loading the provider directory failed')}: {t(loadError)}</p>
-        <div><button type="button" className="st-btn" onClick={() => void load()}>{t('Retry')}</button></div>
+        <Alert variant="destructive" className="rounded-xl font-sans">
+          <AlertDescription className="font-sans text-xs break-words">{t('Loading the provider directory failed')}: {t(loadError)}</AlertDescription>
+        </Alert>
+        <div><Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => void load()}>{t('Retry')}</Button></div>
       </>}
     </div>
   }
@@ -131,13 +136,15 @@ export function ModelsSection() {
               {p.signedIn
                 ? <span className="st-status"><span className="st-dot st-dot-ok" aria-hidden="true" />{t('Signed in')}</span>
                 : p.hasKey
-                  ? <span className="st-dot st-dot-ok" role="img" aria-label={t('API key configured')} title={t('API key configured')} />
-                  : <span className="st-dot st-dot-missing" role="img" aria-label={t('API key missing')} title={t('API key missing')} />}
+                  ? <Badge variant="secondary" className="gap-1 font-normal"><CheckCircle2 className="size-3" aria-hidden="true" />{t('API key configured')}</Badge>
+                  : <Badge variant="outline" className="gap-1 border-warning/40 font-normal text-foreground"><CircleAlert className="size-3" aria-hidden="true" />{t('API key missing')}</Badge>}
             </span>
             <span className="st-row-actions">
-              <button
+              <Button
                 type="button"
-                className="st-btn st-sm"
+                variant="outline"
+                size="sm"
+                className="rounded-lg"
                 aria-label={t('Edit {provider}', { provider: providerLabel(p) })}
                 aria-expanded={open}
                 onClick={() => {
@@ -147,10 +154,12 @@ export function ModelsSection() {
                 }}
               >
                 {t('Edit')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="st-btn-danger st-sm"
+                variant="ghost"
+                size="sm"
+                className="rounded-lg text-destructive hover:text-destructive"
                 aria-label={(p.signedIn ? t('Sign out of {provider}', { provider: providerLabel(p) }) : t('Delete {provider}', { provider: providerLabel(p) }))}
                 onClick={() => {
                   setSaved(undefined)
@@ -159,7 +168,7 @@ export function ModelsSection() {
                 }}
               >
                 {p.signedIn ? t('Sign out') : t('Delete')}
-              </button>
+              </Button>
             </span>
           </div>
           {open && <ProviderEditor
@@ -179,7 +188,20 @@ export function ModelsSection() {
 
     {addOpen ? <div className="st-add-card">
       <div className="st-add-modes">
-        <div className="st-seg" role="tablist" aria-label={t('How to add')}>
+        <div className="st-seg" role="tablist" aria-label={t('How to add')} onKeyDown={(event) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+          event.preventDefault()
+          const enabled = addModes.filter((m) => m.value !== 'catalog' || catalogEnabled)
+          const at = enabled.findIndex((m) => m.value === mode)
+          const next = event.key === 'Home' ? enabled[0]
+            : event.key === 'End' ? enabled.at(-1)
+            : event.key === 'ArrowRight' ? enabled[(at + 1) % enabled.length]
+            : enabled[(at - 1 + enabled.length) % enabled.length]
+          if (!next) return
+          setAddMode(next.value)
+          setVisited((current) => new Set([...current, next.value]))
+          requestAnimationFrame(() => document.getElementById(`${addId}-${next.value}`)?.focus())
+        }}>
           {addModes.map(({ value, label }) => <button
             key={value}
             id={`${addId}-${value}`}
@@ -187,6 +209,7 @@ export function ModelsSection() {
             role="tab"
             aria-selected={mode === value}
             aria-controls={`${addId}-${value}-panel`}
+            tabIndex={mode === value ? 0 : -1}
             disabled={addBusy || (value === 'catalog' && !catalogEnabled)}
             title={value === 'catalog' && !catalogEnabled ? t('Every catalog provider is already configured.') : undefined}
             onClick={() => {
@@ -241,9 +264,10 @@ export function ModelsSection() {
         />
       </div>}
     </div> : <div style={{ display: 'flex' }}>
-      <button
+      <Button
         type="button"
-        className="st-add"
+        variant="outline"
+        className="w-full justify-center rounded-xl border-dashed py-5"
         onClick={() => {
           const initial: AddMode = catalogEnabled ? 'catalog' : 'custom'
           setSaved(undefined)
@@ -254,14 +278,14 @@ export function ModelsSection() {
           setAddOpen(true)
         }}
       >
-        <Plus className="size-3.5" />
+        <Plus className="size-3.5" data-icon="inline-start" />
         {t('Add model provider')}
-      </button>
+      </Button>
     </div>}
 
     <SmallModal
       open={deleteTarget !== undefined}
-      role="alertdialog"
+      alertDialog
       onClose={() => { if (!deleting) setDeleteTarget(undefined) }}
       title={deleteTarget ? (deleteSignsOut ? t('Sign out of {provider}?', { provider: providerLabel(deleteTarget) }) : t('Delete {provider}?', { provider: providerLabel(deleteTarget) })) : ''}
       description={deleteTarget ? (deleteSignsOut
@@ -270,15 +294,15 @@ export function ModelsSection() {
           ? t('Deleting {provider} removes its configuration and stored API key.', { provider: providerLabel(deleteTarget) })
           : t('Deleting {provider} removes its configuration.', { provider: providerLabel(deleteTarget) })) : ''}
       footer={<>
-        <button type="button" className="st-btn" disabled={deleting} onClick={() => setDeleteTarget(undefined)}>{t('Cancel')}</button>
-        <button type="button" className="st-btn st-btn-danger st-outlined" disabled={deleting} onClick={() => void confirmDelete()}>
+        <Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={deleting} onClick={() => setDeleteTarget(undefined)}>{t('Cancel')}</Button>
+        <Button type="button" variant="destructive" size="sm" className="rounded-lg" disabled={deleting} onClick={() => void confirmDelete()}>
           {deleteTarget && (deleteSignsOut
             ? (deleting ? t('Signing out…') : t('Sign out'))
             : deleting ? t('Deleting {provider}…', { provider: providerLabel(deleteTarget) }) : t('Delete {provider}', { provider: providerLabel(deleteTarget) }))}
-        </button>
+        </Button>
       </>}
     >
-      {deleteFailure && <p className="st-error">{deleteFailure}</p>}
+      {deleteFailure && <Alert variant="destructive" className="rounded-xl font-sans"><AlertDescription className="font-sans text-xs break-words">{deleteFailure}</AlertDescription></Alert>}
     </SmallModal>
   </div>
 }

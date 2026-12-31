@@ -1,114 +1,217 @@
-import { t, useI18n } from '@/i18n'
-// The Projects list (docs/ui/projects.md): one row per project with
-// the Store it is stored in, the machines it runs on, its chats and its last
-// activity. A Store's state shows beside its chip only when it is not plainly
-// usable (busy, down, unresolved). Under 44 rem a row folds into two lines.
-import { ChevronRight } from 'lucide-react'
-import { projectKey, type ProjectSummary } from '@shared/host-api'
+import { useI18n } from '@/i18n'
+import { Bot, CheckCircle2, CircleAlert, Clock, FolderGit2, GitBranch, HelpCircle, MessageSquare, PowerOff, RefreshCw, ServerOff, ShieldAlert, Trash2 } from 'lucide-react'
+import type { ProjectSummary } from '@shared/host-api'
 
-import { revealStyle } from '@/components/motion/reveal'
 import type { StoreFacts } from '@/components/projects/store-facts'
-import { type RunsOn, RunsOnChips, StoreChip } from '@/components/projects/where-chips'
+import { type RunsOn, StoreChip } from '@/components/projects/where-chips'
 import { StateChip } from '@/components/state-chip'
-import { ago, when } from '@/data/format'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ago, shortId, when } from '@/data/format'
 import { cn } from '@/lib/utils'
 
-/** Store states that need no word on a project's row. */
 const QUIET = new Set(['idle', 'in_use', 'ready'])
-/** Whether a project's Store needs its state shown. */
 export const storeNeedsWord = (facts: StoreFacts) => (!!facts.state && !QUIET.has(facts.state)) || !!facts.op
 
-/** A project's chats as the list counts them: open ones, working ones, and the newest activity. */
 export interface ProjectChats {
   count: number
   working: number
   updated: number | null
 }
 
+export interface ProjectDetailInfo {
+  state: 'loading' | 'loaded' | 'error'
+  branch: string | null
+  workspace: string | null
+  workspacePath: string | null
+  lastCommit: { id: string; message: string; at: number | null } | null
+  branchHead: string | null
+  error?: Error | null
+}
+
 export interface ProjectRowData {
   project: ProjectSummary
   facts: StoreFacts
   chats: ProjectChats | undefined
-  /** The machines its Sandboxes run on; null when the machines were not read. */
+  lastSession?: { id: string; title: string; updated: number; state: string } | null
   runs: RunsOn[] | null
-  /** The newest chat's activity, else when the project was made. */
   activity: number | null
+  detail: ProjectDetailInfo
 }
 
-/** Columns: Project, Stored in, Runs on, Chats, Last activity, the opener. */
-const COLS = '@min-[44rem]/projects:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,0.75fr)_1rem]'
-
-export function ProjectTable({ rows, now, onOpen }: { rows: ProjectRowData[]; now: number; onOpen: (key: string) => void }) {
-  useI18n()
-  return (
-    <div role="table" aria-label={t('Projects')} className="@container/projects glass-liquid overflow-hidden rounded-2xl">
-      <div role="row" className={cn('hidden gap-x-3 border-b px-4 py-2 text-[11px] font-medium text-faint @min-[44rem]/projects:grid', COLS)}>
-        <span role="columnheader">{t('Project')}</span>
-        <span role="columnheader">{t('Stored in')}</span>
-        <span role="columnheader">{t('Runs on')}</span>
-        <span role="columnheader">{t('Chats')}</span>
-        <span role="columnheader">{t('Last activity')}</span>
-        <span />
-      </div>
-      {rows.map((row, i) => <ProjectRow key={projectKey(row.project)} row={row} index={i} now={now} onOpen={onOpen} />)}
-    </div>
-  )
+export function ProjectRowStatus({ row }: { row: ProjectRowData }) {
+  const { t } = useI18n()
+  const { project, detail, chats } = row
+  const st = project.storeState
+  if (detail.state === 'error' || st === 'down')
+    return <Badge variant="outline" className="border-destructive/30 font-normal text-destructive" title={detail.error?.message ?? project.storeDown ?? undefined}><ServerOff aria-hidden="true" />{st === 'down' ? t('Store down') : t('Unavailable')}</Badge>
+  if (st === 'busy' || project.storeOp)
+    return <Badge variant="outline" className="border-warning/35 font-normal text-warning"><RefreshCw aria-hidden="true" />{t('Busy')}</Badge>
+  if (st === 'unresolved')
+    return <Badge variant="outline" className="font-normal text-muted-foreground"><HelpCircle aria-hidden="true" />{t('Unknown')}</Badge>
+  if (project.refusal)
+    return <Badge variant="outline" className="border-warning/35 font-normal text-warning"><ShieldAlert aria-hidden="true" />{t('Refused')}</Badge>
+  if ((chats?.working ?? 0) > 0)
+    return <Badge variant="outline" className="border-info/30 font-normal text-info"><Bot aria-hidden="true" />{t('Running')}</Badge>
+  if (detail.state === 'loading' && detail.branch === null)
+    return <Badge variant="outline" className="font-normal text-muted-foreground"><Clock aria-hidden="true" />{t('Reading…')}</Badge>
+  if (project.storeDown)
+    return <Badge variant="outline" className="border-destructive/30 font-normal text-destructive" title={project.storeDown}><PowerOff aria-hidden="true" />{t('Store down')}</Badge>
+  return <Badge variant="outline" className="border-success/30 font-normal text-success"><CheckCircle2 aria-hidden="true" />{t('Ready')}</Badge>
 }
 
-function ProjectRow({ row, index, now, onOpen }: { row: ProjectRowData; index: number; now: number; onOpen: (key: string) => void }) {
-  const { project, facts, chats, runs, activity } = row
-  const key = projectKey(project)
-  const open = () => onOpen(key)
-  const word = storeNeedsWord(facts)
+interface ProjectTableProps {
+  rows: ProjectRowData[]
+  now: number
+  onOpen: (key: string) => void
+  onDeleteProject: (project: ProjectSummary) => void
+  onOpenSession?: (sessionId: string) => void
+}
+
+export function ProjectTable({ rows, now, onOpen, onDeleteProject, onOpenSession }: ProjectTableProps) {
+  const { t } = useI18n()
   return (
-    // a row of link chips: a div that opens, so the chips stay buttons of their own
-    <div
-      role="row"
-      tabIndex={0}
-      aria-label={t('Open {name}', { name: key })}
-      onClick={open}
-      onKeyDown={(e) => {
-        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-          e.preventDefault()
-          open()
-        }
-      }}
-      style={revealStyle(index)}
-      className={cn(
-        'reveal group/row grid cursor-pointer grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-        index > 0 && 'border-t',
-        COLS,
-      )}
-    >
-      <span role="cell" className="min-w-0 truncate text-[13.5px] font-semibold tracking-tight" title={key}>{project.name}</span>
-      {/* narrow: one second line; wide: four cells of the grid */}
-      <span className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @min-[44rem]/projects:contents">
-        <span role="cell" className="flex min-w-0 max-w-full flex-col items-start gap-0.5">
-          <span className="flex min-w-0 max-w-full items-center gap-1.5">
-            <StoreChip store={facts.name} className="shrink" />
-            {word && <StateChip entity="store" state={facts.state} op={facts.op} className="max-w-40 shrink-[2]" />}
-          </span>
-          {project.storeDown && <span className="max-w-full truncate text-[11px] text-muted-foreground" title={project.storeDown}>{project.storeDown}</span>}
-        </span>
-        <span role="cell" className="min-w-0 max-w-full"><RunsOnChips runs={runs} /></span>
-        <span role="cell" className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
-          {!chats?.count ? '—' : (
-            <>
-              <span className="text-foreground/85">{chats.count}</span>
-              {chats.working > 0 && (
-                <span className="ml-1.5 inline-flex items-center gap-1 text-primary">
-                  <span aria-hidden="true" className="pulse-ring size-1.5 rounded-full bg-primary text-primary" />
-                  {t('{n} working', { n: chats.working })}
-                </span>
-              )}
-            </>
-          )}
-        </span>
-        <span role="cell" className="min-w-0 truncate text-xs tabular-nums text-muted-foreground" title={activity !== null ? when(activity) : undefined}>
-          {activity !== null ? ago(activity, now) : '—'}
-        </span>
-      </span>
-      <ChevronRight aria-hidden="true" className="col-start-2 row-start-1 size-4 text-faint transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-foreground @min-[44rem]/projects:col-start-auto @min-[44rem]/projects:row-start-auto" />
+    <div className="overflow-hidden rounded-xl border bg-card">
+      <Table aria-label={t('Projects')} className="min-w-[104rem] text-xs">
+        <TableHeader>
+          <TableRow className="bg-muted/25 hover:bg-muted/25">
+            <TableHead className="min-w-56">{t('Project')}</TableHead>
+            <TableHead className="min-w-40">{t('Project key')}</TableHead>
+            <TableHead className="min-w-36">{t('Branch')}</TableHead>
+            <TableHead className="min-w-36">{t('Workspace')}</TableHead>
+            <TableHead className="min-w-64">{t('Recent commit')}</TableHead>
+            <TableHead className="min-w-28">{t('Last activity')}</TableHead>
+            <TableHead className="min-w-28">{t('Machine')}</TableHead>
+            <TableHead className="min-w-40">{t('Store')}</TableHead>
+            <TableHead className="min-w-32">{t('Running agents')}</TableHead>
+            <TableHead className="min-w-48">{t('Recent session')}</TableHead>
+            <TableHead className="w-14 text-right"><span className="sr-only">{t('Actions')}</span></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => {
+            const { project, facts, chats, detail } = row
+            const key = project.key
+            const machineLabel = project.machine ?? row.runs?.[0]?.machine ?? (facts.family === 'postgresql' ? t('Any machine') : null)
+            const last = detail.lastCommit
+            const session = row.lastSession
+            return (
+              <TableRow key={key} className="cursor-pointer align-middle text-xs" onClick={() => onOpen(key)}>
+                <TableCell className="max-w-64 py-2.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <FolderGit2 aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                    <button
+                      type="button"
+                      onClick={(event) => { event.stopPropagation(); onOpen(key) }}
+                      title={key}
+                      className="max-w-44 truncate rounded font-sans text-[13px] font-medium text-foreground underline-offset-2 outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {project.name}
+                    </button>
+                    <ProjectRowStatus row={row} />
+                  </div>
+                </TableCell>
+                <TableCell className="max-w-48 py-2.5">
+                  <code className="block truncate font-mono text-xs text-muted-foreground" title={key}>{key}</code>
+                </TableCell>
+                <TableCell className="max-w-40 py-2.5" onClick={(event) => event.stopPropagation()}>
+                  {detail.branch ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpen(key)}
+                      title={detail.branch}
+                      className="inline-flex max-w-full items-center gap-1 rounded font-mono text-xs text-foreground underline-offset-2 outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <GitBranch aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{detail.branch}</span>
+                    </button>
+                  ) : (
+                    <span className="font-sans text-muted-foreground" title={detail.error?.message}>{detail.state === 'loading' ? t('Reading…') : t('Unknown')}</span>
+                  )}
+                </TableCell>
+                <TableCell className="max-w-44 py-2.5">
+                  {detail.workspace ? (
+                    <span className="block truncate font-mono text-xs text-foreground" title={`${detail.workspace}${detail.workspacePath ? ` · ${detail.workspacePath}` : ''}`}>{detail.workspace}</span>
+                  ) : (
+                    <span className="font-sans text-muted-foreground">{detail.state === 'error' ? t('Unknown') : t('Not mounted')}</span>
+                  )}
+                </TableCell>
+                <TableCell className="max-w-72 py-2.5">
+                  {last ? (
+                    <div className="flex min-w-0 items-center gap-1.5 font-sans text-xs">
+                      <code className="shrink-0 font-mono text-xs text-foreground" title={last.id}>{shortId(last.id)}</code>
+                      <span className="min-w-0 flex-1 truncate text-muted-foreground" title={last.message}>{last.message || t('(no message)')}</span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums" title={last.at !== null ? when(last.at) : undefined}>{ago(last.at, now)}</span>
+                    </div>
+                  ) : detail.branchHead ? (
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <code className="font-mono text-xs text-foreground" title={detail.branchHead}>{shortId(detail.branchHead)}</code>
+                      <span className="truncate font-sans text-xs text-muted-foreground" title={detail.error?.message}>{detail.error ? t('Message unavailable') : '—'}</span>
+                    </div>
+                  ) : (
+                    <span className="font-sans text-muted-foreground">{detail.state === 'error' ? t('Unknown') : detail.state === 'loading' ? t('Reading…') : t('No Commits yet')}</span>
+                  )}
+                </TableCell>
+                <TableCell className="whitespace-nowrap py-2.5 font-sans text-xs text-muted-foreground tabular-nums" title={row.activity !== null ? when(row.activity) : undefined}>
+                  {row.activity !== null ? ago(row.activity, now) : '—'}
+                </TableCell>
+                <TableCell className="max-w-32 py-2.5 font-sans text-xs">
+                  {machineLabel ? (
+                    <span className="block truncate" title={machineLabel}>{machineLabel}</span>
+                  ) : (
+                    <span className="text-muted-foreground">{project.kind === 'postgresql' ? t('Any machine') : t('Unknown')}</span>
+                  )}
+                </TableCell>
+                <TableCell className="py-2.5" onClick={(event) => event.stopPropagation()}>
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <StoreChip store={facts.name} />
+                    {storeNeedsWord(facts) && <StateChip entity="store" state={facts.state} op={facts.op} className="max-w-36 shrink" />}
+                  </div>
+                </TableCell>
+                <TableCell className="py-2.5">
+                  <Badge variant="outline" className={cn('font-normal', chats?.working ? 'border-info/30 text-info' : 'text-muted-foreground')}>
+                    <Bot aria-hidden="true" />
+                    {chats?.working ? t('{n} running', { n: chats.working }) : t('Idle')}
+                  </Badge>
+                </TableCell>
+                <TableCell className="max-w-56 py-2.5" onClick={(event) => event.stopPropagation()}>
+                  {session ? (
+                    <button
+                      type="button"
+                      onClick={() => (onOpenSession ? onOpenSession(session.id) : onOpen(key))}
+                      title={`${session.title || session.id} · ${when(session.updated)}`}
+                      className="flex w-full min-w-0 items-center gap-1.5 rounded text-left outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {session.state === 'error'
+                        ? <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
+                        : session.state === 'running'
+                          ? <RefreshCw aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none" />
+                          : <MessageSquare aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
+                      <span className="min-w-0 flex-1 truncate font-sans text-xs text-foreground">{session.title || session.id}</span>
+                    </button>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+                <TableCell className="py-2.5 text-right" onClick={(event) => event.stopPropagation()}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('Delete project {name}', { name: project.name })}
+                    title={t('Delete project')}
+                    onClick={() => onDeleteProject(project)}
+                    className="rounded-lg text-muted-foreground hover:text-destructive"
+                  >
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
     </div>
   )
 }

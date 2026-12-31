@@ -11,7 +11,7 @@ import { type FieldValues, isBrandMark, type ProviderEntry, PROVIDERS } from '@/
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Notice } from '@/components/storage/notice'
 import { bytes } from '@/data/format'
 import { host } from '@/host/client'
@@ -102,11 +102,13 @@ export function Choice({ label, value, onChange, options, hint }: { label: strin
           <SelectValue placeholder={t('Choose')} />
         </SelectTrigger>
         <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
-            </SelectItem>
-          ))}
+          <SelectGroup>
+            {options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
         </SelectContent>
       </Select>
     </Field>

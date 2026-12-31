@@ -1,7 +1,7 @@
 // Storage's operations tray: the moves, backups and restores this host started
 // (live, or ended in the last minutes) and the operations LayerFS records on
 // Stores this host is not running a job on (the CLI's too).
-import { HardDriveUpload } from 'lucide-react'
+import { CheckCircle2, CircleAlert, CircleHelp, HardDriveUpload, LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
 
 import { Refusal } from '@/components/refusal'
@@ -10,6 +10,7 @@ import { Chip } from '@/components/storage/chips'
 import { Bar } from '@/components/storage/meters'
 import { Button } from '@/components/ui/button'
 import { ago, bytes } from '@/data/format'
+import { endedWords, jobOutcome, jobUncertain } from '@/data/job-progress'
 import { clearingCall, opWords } from '@/data/states'
 import { host } from '@/host/client'
 import { t, useI18n } from '@/i18n'
@@ -47,11 +48,16 @@ function OpRow({ store: s }: { store: StoreRow }) {
     <div className="flex flex-col gap-1 px-4 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <StateChip entity="store" state={s.state} />
-        <span className="font-mono">{s.name}</span>
+        <span className="font-sans font-medium">{s.name}</span>
         <span className="text-muted-foreground">{opWords(s.op)}</span>
         {s.op?.started && <span className="ml-auto text-muted-foreground">{t('started {when}', { when: ago(s.op.started) })}</span>}
       </div>
-      {s.state === 'unresolved' && <p className="font-mono text-[11px] text-destructive">{t('see {status} · clear: {clear}', clearingCall('store', s.name, s.op))}</p>}
+      {s.state === 'unresolved' && (
+        <div className="font-sans text-xs text-muted-foreground">
+          <span className="mr-2">{t('Unresolved operation — inspect status, then clear with:')}</span>
+          <code className="font-mono text-[11px] break-all text-foreground">{t('see {status} · clear: {clear}', clearingCall('store', s.name, s.op))}</code>
+        </div>
+      )}
     </div>
   )
 }
@@ -67,15 +73,18 @@ function JobRow({ job: j }: { job: StorageJob }) {
   const [again, setAgain] = useState<string | null>(null)
   const running = !j.ended
   const share = jobShare(j)
+  const outcome = jobOutcome(j)
+  const uncertain = jobUncertain(j)
+  const StatusIcon = uncertain ? CircleHelp : outcome === 'failed' ? CircleAlert : outcome === 'succeeded' ? CheckCircle2 : LoaderCircle
   return (
     <div className="flex flex-col gap-1.5 px-4 py-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Chip tone={j.error ? 'danger' : running ? 'info' : 'success'} live={running}>
+        <Chip tone={uncertain ? 'warning' : outcome === 'failed' ? 'danger' : running ? 'info' : 'success'} icon={StatusIcon} spin={running} live={false}>
           {t(KIND[j.kind])}
         </Chip>
         <span className="font-mono">{jobRoute(j)}</span>
         {j.kind === 'move' && j.half && <span className="text-muted-foreground">{t(j.half === 'pull' ? '1 of 2: pull to home' : '2 of 2: push to {machine}', { machine: j.target })}</span>}
-        <span className="text-muted-foreground">{j.error ? t('failed in {phase}', { phase: j.error.phase ?? t('an unknown phase') }) : running ? (j.phase ?? t('starting')) : t('done {when}', { when: ago(j.ended) })}</span>
+        <span className="font-sans text-muted-foreground">{outcome === 'failed' ? t('failed in {phase}', { phase: j.error?.phase ?? t('an unknown phase') }) : running ? (j.phase ?? t('starting')) : uncertain ? endedWords(j) : t('done {when}', { when: ago(j.ended) })}</span>
         {share !== null && (
           <span className="ml-auto flex min-w-40 items-center gap-2 tabular-nums text-muted-foreground">
             <Bar share={share} live className="flex-1" />

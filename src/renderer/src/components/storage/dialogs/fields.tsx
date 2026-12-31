@@ -5,13 +5,16 @@
 import { ChevronLeft, type LucideIcon, TriangleAlert } from 'lucide-react'
 
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Alert, AlertTitle } from '@/components/ui/alert'
+import { Field as ShadcnField, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
+import { cloneElement, isValidElement, type ReactElement } from 'react'
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** The dialog sheet: big radius, generous inset, scrolls when tall. */
-export const SHEET = 'max-h-[calc(100dvh-3rem)] gap-5 overflow-y-auto rounded-3xl [--dialog-inset:1.5rem]'
+export const SHEET = 'max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] gap-5 overflow-y-auto rounded-2xl [--dialog-inset:1.5rem]'
 /** A footer button. */
 export const BTN = 'h-8 rounded-xl px-3.5'
 
@@ -25,7 +28,7 @@ const TONE = {
 export function SheetHeader({ icon: Icon, mark, tone = 'brand', title, children }: { icon?: LucideIcon; mark?: React.ReactNode; tone?: keyof typeof TONE; title: React.ReactNode; children?: React.ReactNode }) {
   return (
     <DialogHeader className="gap-3 pr-8">
-      <DialogTitle className="flex items-start gap-2.5 text-base font-semibold">
+      <DialogTitle className="flex items-start gap-2.5 text-base font-medium">
         {mark ?? (Icon && (
           <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', TONE[tone])}>
             <Icon className="size-4" />
@@ -33,20 +36,29 @@ export function SheetHeader({ icon: Icon, mark, tone = 'brand', title, children 
         ))}
         <span className="min-w-0 pt-0.5 [overflow-wrap:anywhere]">{title}</span>
       </DialogTitle>
-      {children && <DialogDescription className="text-xs leading-relaxed text-pretty">{children}</DialogDescription>}
+      {children
+        ? <DialogDescription className="text-xs leading-relaxed text-pretty">{children}</DialogDescription>
+        : <DialogDescription className="sr-only">{title}</DialogDescription>}
     </DialogHeader>
   )
 }
 
 export function Field({ id, label, hint, problem, className, children }: { id: string; label: React.ReactNode; hint?: React.ReactNode; problem?: string | null; className?: string; children: React.ReactNode }) {
+  const messageId = `${id}-message`
+  const enhanced = isValidElement(children)
+    ? cloneElement(children as ReactElement<Record<string, unknown>>, {
+        'aria-invalid': problem ? true : (children.props as Record<string, unknown>)['aria-invalid'],
+        'aria-describedby': (problem || hint) ? messageId : (children.props as Record<string, unknown>)['aria-describedby'],
+      })
+    : children
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-xs font-semibold text-foreground/90">
+    <ShadcnField className={cn('flex min-w-0 flex-col gap-1.5', className)} data-invalid={problem ? true : undefined}>
+      <FieldLabel htmlFor={id} className="text-xs font-medium text-foreground">
         {label}
-      </label>
-      {children}
-      {problem ? <p className="text-[11.5px] text-destructive">{problem}</p> : hint && <p className="text-[11.5px] break-words text-muted-foreground">{hint}</p>}
-    </div>
+      </FieldLabel>
+      {enhanced}
+      {problem ? <FieldError id={messageId} className="text-xs break-words">{problem}</FieldError> : hint ? <FieldDescription id={messageId} className="text-xs break-words text-muted-foreground">{hint}</FieldDescription> : null}
+    </ShadcnField>
   )
 }
 
@@ -54,10 +66,10 @@ export function Field({ id, label, hint, problem, className, children }: { id: s
 export function FormError({ error, className }: { error?: string | null; className?: string }) {
   if (!error) return null
   return (
-    <div role="alert" className={cn('flex items-start gap-2 rounded-xl bg-destructive/[0.06] px-3.5 py-3 text-xs leading-relaxed text-destructive', className)}>
-      <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-      <span className="min-w-0 break-words">{error}</span>
-    </div>
+    <Alert variant="destructive" className={cn('rounded-xl px-3.5 py-2.5 text-xs leading-relaxed', className)}>
+      <TriangleAlert aria-hidden="true" className="size-3.5" />
+      <AlertTitle className="text-xs leading-relaxed font-medium break-words">{error}</AlertTitle>
+    </Alert>
   )
 }
 

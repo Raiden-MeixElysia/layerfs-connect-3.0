@@ -10,8 +10,10 @@ import { projectKey, projectRef, type ProjectSummary } from '@shared/host-api'
 
 import { LfsProject } from '@/components/lfs-icons'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
 
 interface WorkspaceMenusProps {
@@ -87,18 +89,22 @@ export function WorkspaceMenus({
               {recent.filter((path) => path !== cwd).length > 0 && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuLabel className="text-[11px]">{t("Recent folders")}</DropdownMenuLabel>
-                  {recent.filter((path) => path !== cwd).map((path) => (
-                    <DropdownMenuItem key={path} onSelect={() => onDirectory(path)} className="gap-2" title={path}>
-                      <FolderOpen className="size-3.5 text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate text-xs">{lastPart(path)}</span>
-                      <span className="max-w-32 shrink truncate font-mono text-[10px] text-faint">{path}</span>
-                    </DropdownMenuItem>
-                  ))}
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="text-[11px]">{t("Recent folders")}</DropdownMenuLabel>
+                    {recent.filter((path) => path !== cwd).map((path) => (
+                      <DropdownMenuItem key={path} onSelect={() => onDirectory(path)} className="gap-2" title={path}>
+                        <FolderOpen className="size-3.5 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate text-xs">{lastPart(path)}</span>
+                        <span className="max-w-32 shrink truncate font-mono text-[10px] text-faint">{path}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
                 </>
               )}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => void browse()} className="gap-2 text-xs"><FolderSearch className="size-3.5" />{t("Choose folder…")}</DropdownMenuItem>
+              <DropdownMenuGroup>
+                <DropdownMenuItem onSelect={() => void browse()} className="gap-2 text-xs"><FolderSearch className="size-3.5" />{t("Choose folder…")}</DropdownMenuItem>
+              </DropdownMenuGroup>
             </>
           )}
         </DropdownMenuContent>
@@ -112,23 +118,26 @@ export function WorkspaceMenus({
           <DropdownMenuLabel className="flex items-center justify-between gap-2 text-[11px]">
             {t("LayerFS project")}
             {!locked && (
-              <button type="button" onClick={onRefresh} disabled={projectsLoading} aria-label={t("Refresh projects")} title={t("Refresh projects")} className="flex size-5 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+              <Button type="button" variant="ghost" size="icon-xs" onClick={(event) => { event.preventDefault(); onRefresh() }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation() }} disabled={projectsLoading} aria-label={t("Refresh projects")} title={t("Refresh projects")} className="size-5 rounded-md text-muted-foreground">
                 <RefreshCw className={cn('size-3', projectsLoading && 'animate-spin')} />
-              </button>
+              </Button>
             )}
           </DropdownMenuLabel>
           {locked ? (
-            <>
-              {project && <Row checked icon={<LfsProject className="size-3.5 text-primary/80" />} name={projectName} store={projectRef(project).store} />}
+            <DropdownMenuGroup>
+              {project && <DropdownMenuItem onSelect={(event) => event.preventDefault()} className="gap-2"><Row checked icon={<LfsProject className="size-3.5 text-primary/80" />} name={projectName} store={projectRef(project).store} /></DropdownMenuItem>}
               {project && workspace?.path && <p className="truncate px-2 pb-1.5 font-mono text-[10.5px] text-muted-foreground" title={workspace.path}>{workspace.path}</p>}
               {fixed}
-            </>
+            </DropdownMenuGroup>
           ) : (
             <>
-              <DropdownMenuItem onSelect={() => onProject('')} className="gap-2">
-                <Row checked={!project} icon={<FolderOpen className="size-3.5 text-muted-foreground" />} name={t("No project")} hint={t("Work in a local folder")} />
-              </DropdownMenuItem>
+              <DropdownMenuGroup>
+                <DropdownMenuItem onSelect={() => onProject('')} className="gap-2">
+                  <Row checked={!project} icon={<FolderOpen className="size-3.5 text-muted-foreground" />} name={t("No project")} hint={t("Work in a local folder")} />
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
               <div className="max-h-64 overflow-y-auto">
+                <DropdownMenuGroup>
                 {project && !known && (
                   <DropdownMenuItem onSelect={() => onProject(project)} className="gap-2">
                     <Row checked icon={<LfsProject className="size-3.5 text-primary/80" />} name={projectName} store={projectRef(project).store} />
@@ -142,15 +151,20 @@ export function WorkspaceMenus({
                     </DropdownMenuItem>
                   )
                 })}
+                </DropdownMenuGroup>
               </div>
               {projects.length === 0 && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">{projectsLoading ? t("Loading projects…") : t("No LayerFS projects yet")}</p>}
-              {projectError && <p role="alert" className="px-2 py-1.5 text-[11px] text-destructive">{t(projectError)}</p>}
+              {projectError && <FieldError className="px-2 py-1.5 font-sans text-[11px] leading-relaxed break-words">{t(projectError)}</FieldError>}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={onNewProject} className="gap-2 text-xs"><Plus className="size-3.5" />{t("New project…")}</DropdownMenuItem>
+              <DropdownMenuGroup>
+                <DropdownMenuItem onSelect={onNewProject} className="gap-2 text-xs"><Plus className="size-3.5" />{t("New project…")}</DropdownMenuItem>
+              </DropdownMenuGroup>
             </>
           )}
           {project && onOpenProject && (
-            <DropdownMenuItem onSelect={() => onOpenProject(project)} className="gap-2 text-xs"><ArrowUpRight className="size-3.5" />{t("Open project")}</DropdownMenuItem>
+            <DropdownMenuGroup>
+              <DropdownMenuItem onSelect={() => onOpenProject(project)} className="gap-2 text-xs"><ArrowUpRight className="size-3.5" />{t("Open project")}</DropdownMenuItem>
+            </DropdownMenuGroup>
           )}
         </DropdownMenuContent>
       </DropdownMenu>}

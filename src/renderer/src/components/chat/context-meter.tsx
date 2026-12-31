@@ -42,7 +42,7 @@ export function ContextMeter({ usage, recorded, execution }: { usage: AgentConte
           <h3 id={titleId} className="text-xs font-semibold">{t("Context usage")}</h3>
           <span className={cn('text-xs tabular-nums', color)}>{known ? label : t("Unknown")}</span>
         </div>
-        <dl className="space-y-1.5 text-[11px]">
+        <dl className="flex flex-col gap-1.5 text-[11px]">
           <UsageRow label={t("Used")} value={usage?.tokens} />
           <UsageRow label={t("Context window")} value={usage?.contextWindow} />
           <UsageRow label={t("Remaining")} value={remaining} />
@@ -62,7 +62,7 @@ export function ContextMeter({ usage, recorded, execution }: { usage: AgentConte
         </div>}
         {recorded && <div className="mt-3 border-t border-foreground/[0.07] pt-3">
           <h4 className="mb-2 text-[11px] font-medium">{t("Recorded usage")}</h4>
-          <dl className="space-y-1.5 text-[11px]"><UsageRow label={t("Input")} value={recorded.input} /><UsageRow label={t("Output")} value={recorded.output} /><UsageRow label={t("Cache read")} value={recorded.cacheRead} /><UsageRow label={t("Cache write")} value={recorded.cacheWrite} /><div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t("Recorded cost")}</dt><dd className="tabular-nums">${recorded.cost.toFixed(4)}</dd></div></dl>
+          <dl className="flex flex-col gap-1.5 text-[11px]"><UsageRow label={t("Input")} value={recorded.input} /><UsageRow label={t("Output")} value={recorded.output} /><UsageRow label={t("Cache read")} value={recorded.cacheRead} /><UsageRow label={t("Cache write")} value={recorded.cacheWrite} /><div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t("Recorded cost")}</dt><dd className="tabular-nums">${recorded.cost.toFixed(4)}</dd></div></dl>
           <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">{t("Saved agent history totals include copied and branched history. Subagent charges may not be included.")}</p>
         </div>}
       </Popover.Content>

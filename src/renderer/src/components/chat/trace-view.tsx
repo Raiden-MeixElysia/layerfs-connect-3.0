@@ -11,6 +11,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, u
 import { LfsBranch, LfsCommit, LfsFork, LfsLayer, LfsMerge, LfsProject, LfsWorkspace } from '@/components/lfs-icons'
 import { spotlight } from '@/components/motion/spotlight'
 import { LoadError, Loading } from '@/components/projects/states'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { bytes, plural, shortId } from '@/data/format'
@@ -310,7 +311,7 @@ export function TraceView({ source, load, watch, live, started, onOpenHistory }:
           </div>
         </div>
 
-        {error && <p role="alert" className="rounded-xl bg-destructive/[0.06] px-3.5 py-2.5 text-xs text-destructive">{error.message}</p>}
+        {error && <Alert variant="destructive" className="rounded-xl px-3.5 py-2.5 font-sans text-xs"><AlertDescription className="font-sans text-xs leading-relaxed break-words">{error.message}</AlertDescription></Alert>}
 
         {page.from > 0 && (
           <Button variant="outline" size="sm" className="self-center rounded-xl text-xs" onClick={() => void earlier()} disabled={loadingEarlier}>

@@ -7,7 +7,8 @@ import type { ChatMessage, ChildRun } from '@shared/agent-api'
 import { ConversationMessages } from '@/components/chat/conversation-messages'
 import { SayText } from '@/components/chat/markdown'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { FieldError } from '@/components/ui/field'
 import { agentHost } from '@/host/agent-client'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -85,6 +86,7 @@ export function SubagentsMenu({ children, open, onOpenChange, current, onOpen }:
         {running ? t('{running} of {count} running', { running, count: children.length }) : t('Subagents')}
       </DropdownMenuLabel>
       <div className="max-h-[min(28rem,70vh)] overflow-y-auto">
+        <DropdownMenuGroup>
         {children.map((child) => <DropdownMenuItem
           key={child.id}
           data-child={child.id}
@@ -104,6 +106,7 @@ export function SubagentsMenu({ children, open, onOpenChange, current, onOpen }:
           </span>
           <ChevronRight className="size-3.5 shrink-0 text-faint" />
         </DropdownMenuItem>)}
+        </DropdownMenuGroup>
       </div>
     </DropdownMenuContent>
   </DropdownMenu>
@@ -189,10 +192,10 @@ export function ChildConversationView({ sessionId, child, onBack, onStop }: {
           <span className="font-medium text-foreground">{t('Task')}: </span>
           <span className={cn('whitespace-pre-wrap', !taskOpen && 'line-clamp-2')}>{child.task}</span>
         </button>}
-        {child.error && <p role="alert" className="text-xs text-destructive">{child.error}</p>}
+        {child.error && <FieldError className="font-sans text-xs leading-relaxed break-words">{child.error}</FieldError>}
       </div>
 
-      {error && <p role="alert" className="text-xs text-destructive">{t(error)}</p>}
+      {error && <FieldError className="font-sans text-xs leading-relaxed break-words">{t(error)}</FieldError>}
       {!messages && !error && <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin text-primary" />{t('Loading…')}</div>}
       {messages?.length === 0 && <div className="flex flex-col gap-3 rounded-2xl border border-dashed border-foreground/10 px-4 py-4 text-xs text-muted-foreground">
         <span>{active ? t('This subagent’s conversation shows here once it saves; its latest output is below.') : t('This subagent left no conversation to show.')}</span>

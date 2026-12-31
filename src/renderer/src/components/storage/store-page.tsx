@@ -10,7 +10,7 @@ import { t, useI18n } from '@/i18n'
 // is and where its projects run are different things: a project runs in
 // Sandboxes on any machine. Every action is the Storage page's own: its
 // dialogs open over this page.
-import { Archive, ChevronRight, Database, FolderPlus, HardDrive, HardDriveDownload, HardDriveUpload, Power, Trash2, Unplug } from 'lucide-react'
+import { Archive, ChevronRight, CircleAlert, Database, FolderPlus, HardDrive, HardDriveDownload, HardDriveUpload, Power, Trash2, Unplug } from 'lucide-react'
 import { type CSSProperties, useMemo } from 'react'
 
 import { SectionTitle } from '@/components/compute/target-parts'
@@ -22,8 +22,9 @@ import { BACKUP } from '@/components/storage/bucket-card'
 import { Chip } from '@/components/storage/chips'
 import { StoreIcon } from '@/components/storage/identity/store-icon'
 import { JobActivity, JobSteps, OpPanel } from '@/components/storage/job-progress'
+import { Notice } from '@/components/storage/notice'
 import { Card } from '@/components/storage/overview/row-parts'
-import { attentionOf, canAddProject, type StoreActions, StoreMenu } from '@/components/storage/store-card'
+import { canAddProject, type StoreActions, StoreMenu, StoreStateBadges } from '@/components/storage/store-card'
 import { Crumbs } from '@/components/tabs/crumbs'
 import { go } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
@@ -86,7 +87,6 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
   const pg = s.kind === 'postgresql'
   const native = s.machine === 'native'
   const machine = view.machines.find((m) => m.name === s.machine)
-  const attention = attentionOf(s, machine, view.buckets)
   const canAdd = canAddProject(s, on)
   const calls = clearingCall('store', s.name, s.op)
   const stopped = machine?.state === 'stopped'
@@ -100,9 +100,10 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
           <StoreIcon family={s.kind} size="md" />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-              <h1 className="truncate font-mono text-xl font-semibold tracking-tight">{s.name}</h1>
+              <h1 className="min-w-0 truncate font-sans text-xl font-medium tracking-tight">{s.name}</h1>
               <span className="text-[13px] text-muted-foreground">{t('{family} Store', { family: pg ? 'PostgreSQL' : 'SQLite' })}</span>
               <StateChip entity="store" state={s.state} op={s.op} />
+              <StoreStateBadges store={s} machine={machine} job={job} />
             </div>
             <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
               {pg ? (
@@ -121,7 +122,12 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
                     </span>
                   )}
                   <span aria-hidden="true" className="text-faint">·</span>
-                  <span>{s.size ? bytes(s.size.bytes) : t('size unknown')}</span>
+                  {s.size ? (
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <span>{bytes(s.size.bytes)}</span>
+                      <span className="text-xs">({t('{file} file · {wal} WAL', { file: bytes(s.size.file), wal: bytes(s.size.wal) })})</span>
+                    </span>
+                  ) : t('size unknown')}
                 </>
               )}
               {s.created && (
@@ -147,19 +153,27 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
           </span>
         </header>
         {(s.down || s.state === 'unresolved' || stopped) && (
-          <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3.5 py-2.5 text-xs', attention === 'danger' ? 'bg-destructive/[0.06] text-destructive' : 'bg-muted/60')}>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              {s.down && <p className="break-words">{s.down}</p>}
-              {s.state === 'unresolved' && <p className="font-mono text-[11.5px]">{t('see {status} · clear: {clear}', calls)}</p>}
-              {stopped && !s.down && <p>{t('{machine} is stopped: nothing starts it for you.', { machine: s.machine ?? '' })}</p>}
-            </div>
-            {/* U3: nothing starts a machine by being looked at; Start is asked for */}
-            {stopped && (
-              <Button size="xs" variant="outline" className="rounded-lg" onClick={on.start}>
+          <Notice
+            tone={s.down || s.state === 'unresolved' ? 'danger' : 'warning'}
+            icon={s.down || s.state === 'unresolved' ? CircleAlert : Unplug}
+            title={s.state === 'unresolved' ? t('Unresolved operation') : s.down ? t('Store down') : t('Machine stopped')}
+            actions={stopped ? (
+              <Button size="xs" variant="outline" onClick={on.start}>
                 <Power /> {t('Start {machine}', { machine: s.machine ?? '' })}
               </Button>
-            )}
-          </div>
+            ) : undefined}
+          >
+            <div className="flex min-w-0 flex-col gap-1 font-sans">
+              {s.down && <p className="break-words">{s.down}</p>}
+              {s.state === 'unresolved' && (
+                <p className="flex flex-wrap items-center gap-1.5">
+                  <span>{t('Unresolved operation — inspect status, then clear with:')}</span>
+                  <code className="font-mono text-[11px] break-all text-foreground">{t('see {status} · clear: {clear}', calls)}</code>
+                </p>
+              )}
+              {stopped && !s.down && <p>{t('{machine} is stopped: nothing starts it for you.', { machine: s.machine ?? '' })}</p>}
+            </div>
+          </Notice>
         )}
         {job ? (
           <JobSteps job={job} onRetry={on.retry && (() => on.retry!(job))} />
@@ -287,7 +301,7 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
                           <Chip tone={chip.tone} dashed={chip.dashed}>{t(chip.label)}</Chip>
                         </span>
                       ) : (
-                        <span className="text-muted-foreground/80">{t('not listed yet')}</span>
+                        <span className="text-muted-foreground">{t('not listed yet')}</span>
                       )}
                     </span>
                   </div>
