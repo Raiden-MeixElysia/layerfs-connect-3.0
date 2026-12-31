@@ -17,7 +17,9 @@ test('hash routes parse session, project tab/branch/commit and legacy prefixes',
   assert.equal(parseHash('#compute?focus=machine%3Anative'), null)
   assert.equal(parseHash('#/machines'), null)
   assert.equal(parseHash('#/machines?focus=machine%3Anative'), null)
-  assert.deepEqual(parseHash('#chat?session=abc'), { selected: { kind: 'nav', id: 'chat', session: 'abc' }, chat: { session: 'abc' } })
+  assert.equal(parseHash('#chat?session=abc'), null)
+  assert.equal(parseHash('#/chat'), null)
+  assert.equal(parseHash('#/chat?session=abc'), null)
   assert.equal(parseHash('#/unknown-page'), null)
   assert.equal(parseHash(''), null)
 })
@@ -32,4 +34,11 @@ test('serializeHash round-trips branches containing slashes and encoded project 
   assert.deepEqual(parseHash(hash), target)
   assert.equal(serializeHash({ selected: { kind: 'session', id: 'a/b' } }), '#/sessions/a%2Fb')
   assert.deepEqual(parseHash(serializeHash({ selected: { kind: 'nav', id: 'settings' } })), { selected: { kind: 'nav', id: 'settings' } })
+})
+
+test('the four kept navigation routes round-trip through serializeHash', () => {
+  for (const id of ['projects', 'storage', 'activity', 'settings']) {
+    assert.deepEqual(parseHash(serializeHash({ selected: { kind: 'nav', id } })), { selected: { kind: 'nav', id } })
+  }
+  assert.equal(serializeHash({ selected: { kind: 'nav', id: 'projects' } }), '#/projects')
 })

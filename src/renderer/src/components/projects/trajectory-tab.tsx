@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Cpu,
+  FolderInput,
   FilePen,
   Folder,
   FolderTree,
@@ -22,6 +23,7 @@ import type { JournalRow } from '@shared/connect-data'
 import { AttributionBadge, attributionLook } from '@/components/shared/attribution-badge'
 import { durationLabel, journalAttribution, shortRef } from '@/components/shared/attribution-utils'
 import { OutcomeBadge } from '@/components/shared/outcome-badge'
+import { ImportSessionDialog } from '@/components/sessions/import-session-dialog'
 import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
 import { Badge } from '@/components/ui/badge'
@@ -50,11 +52,10 @@ const CALLER_LOOK: Record<string, { icon: typeof Bot; label: string }> = {
   background: { icon: Cpu, label: 'Background' },
 }
 
-export function TrajectoryTab({ project, onOpenSession, onOpenCommit, onNewChat }: {
+export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: {
   project: string
   onOpenSession?: (sessionId: string) => void
   onOpenCommit?: (branch: string | undefined, commitId: string) => void
-  onNewChat?: () => void
 }) {
   const { t } = useI18n()
   const bridge = useHostBridgeState()
@@ -63,6 +64,7 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit, onNewChat 
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
 
   const page = useHostQuery(
     () => host.journal({
@@ -144,11 +146,25 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit, onNewChat 
             </SelectGroup>
           </SelectContent>
         </Select>
+        <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg" onClick={() => setImportOpen(true)}>
+          <FolderInput data-icon="inline-start" />
+          {t('Import session')}
+        </Button>
         <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg" disabled={page.loading} onClick={page.reload}>
           <RotateCw data-icon="inline-start" className={page.loading ? 'animate-spin motion-reduce:animate-none' : ''} />
           {t('Refresh')}
         </Button>
       </div>
+      <ImportSessionDialog
+        project={project}
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={(sessionId) => {
+          setImportOpen(false)
+          page.reload()
+          onOpenSession?.(sessionId)
+        }}
+      />
 
       {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
       {page.data && page.error && <AsyncBanner kind="stale" detail={page.error.message} />}
@@ -171,14 +187,12 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit, onNewChat 
           action={
             q || outcome !== 'all' || caller !== 'all' || category !== 'all'
               ? <Button variant="outline" size="sm" onClick={() => { setQuery(''); setOutcome('all'); setCaller('all'); setCategory('all') }}>{t('Clear filters')}</Button>
-              : onNewChat
-                ? <Button size="sm" onClick={onNewChat}>{t('Start an agent session')}</Button>
-                : undefined
+              : undefined
           }
         >
           {q || outcome !== 'all' || caller !== 'all' || category !== 'all'
             ? t('Try a broader search or clear one of the filters.')
-            : t('Trajectory lists LayerFS calls made by Agent sessions on this project (with Session, Turn, Tool call, Branch, Workspace, Commit, and outcome). Start a session and run a tool to see calls here.')}
+            : t('Trajectory lists LayerFS calls made by external Agent sessions on this project (with Session, Turn, Tool call, Branch, Workspace, Commit, and outcome). Saved session branches can be imported from this project.')}
         </Empty>
       ) : (
         <div className="min-w-0 overflow-hidden rounded-xl border bg-card">

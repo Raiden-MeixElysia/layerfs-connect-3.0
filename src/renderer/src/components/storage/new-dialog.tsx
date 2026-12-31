@@ -2,11 +2,11 @@ import { Database, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { FamilyTile } from '@/components/storage/identity/store-icon'
-import type { FieldValues } from '@/components/storage/identity/providers'
 import { Choice, FormSheet, TextField, TileChoice } from '@/components/storage/storage-dialogs'
 import { host } from '@/host/client'
 import { t, useI18n } from '@/i18n'
 
+type FieldValues = Record<string, string>
 type Pane = 'empty' | 'postgresql'
 const REFERENCE_HINT = 'A reference: file:/absolute/path (readable by you only) or env:LAYERFS_<NAME>.'
 

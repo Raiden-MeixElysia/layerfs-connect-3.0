@@ -315,48 +315,6 @@
   }
 }
 
-/* Multi-color run breathing aura */
-@keyframes aura-pulse-1 {
-  0%, 100% {
-    transform: translate(0, 0) scale(1);
-    opacity: 0.22;
-  }
-  50% {
-    transform: translate(30px, -20px) scale(1.15);
-    opacity: 0.36;
-  }
-}
-@keyframes aura-pulse-2 {
-  0%, 100% {
-    transform: translate(0, 0) scale(1);
-    opacity: 0.18;
-  }
-  50% {
-    transform: translate(-35px, 25px) scale(1.2);
-    opacity: 0.32;
-  }
-}
-@keyframes aura-pulse-3 {
-  0%, 100% {
-    transform: translate(0, 0) scale(1);
-    opacity: 0.16;
-  }
-  50% {
-    transform: translate(20px, 30px) scale(1.12);
-    opacity: 0.28;
-  }
-}
-@keyframes aura-pulse-4 {
-  0%, 100% {
-    transform: translate(0, 0) scale(1);
-    opacity: 0.15;
-  }
-  50% {
-    transform: translate(-25px, -20px) scale(1.18);
-    opacity: 0.26;
-  }
-}
-
 @layer components {
   /* The main canvas: the icon's powder-blue matte, grained, a little lighter where the light falls. */
   .canvas {
@@ -497,17 +455,6 @@
     animation: none;
   }
 
-  /* Live: a surface marked as currently active; clean, static, restrained. */
-  .live-border {
-    position: relative;
-    isolation: isolate;
-    box-shadow:
-      0 0 0 1.5px color-mix(in oklab, var(--primary) 45%, transparent),
-      0 1px 3px 0 rgba(0, 0, 0, 0.04);
-  }
-  .live-border::before {
-    display: none;
-  }
   /* Live: a soft, calm ring for chips and small surfaces; --live-c tints it (primary by default). */
   .live-glow {
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--live-c, var(--primary)) 28%, transparent);
@@ -573,59 +520,13 @@
     transform: translateX(260%);
   }
 }
-@keyframes glow-breathe {
-  50% {
-    opacity: 0.6;
-    transform: scale(1.12);
-  }
-}
 @keyframes side-in {
   from {
     opacity: 0.4;
     transform: translateX(-6px);
   }
 }
-@keyframes side-breathe {
-  50% {
-    box-shadow:
-      inset 0 0 0 1px color-mix(in oklab, var(--pulse) 42%, transparent),
-      0 0 16px -6px color-mix(in oklab, var(--pulse) 50%, transparent);
-  }
-}
 @layer components {
-  /* A hero header's mark: a lit tile on a soft brand glow (<HeroTile>). */
-  .hero-tile {
-    position: relative;
-    display: flex;
-    width: 3.25rem;
-    height: 3.25rem;
-  }
-  .hero-tile-glow {
-    position: absolute;
-    inset: 6px;
-    border-radius: 999px;
-    background-image: var(--brand-gradient);
-    opacity: 0.16;
-    filter: blur(16px);
-    transition: opacity var(--dur-slow) var(--ease-out-soft);
-  }
-  .hero-tile[data-live] .hero-tile-glow {
-    opacity: 0.45;
-    animation: none;
-  }
-  .hero-tile-face {
-    position: relative;
-    display: flex;
-    width: 100%;
-    height: 100%;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid var(--glass-border);
-    border-radius: 0.5rem;
-    background: var(--glass-panel-bg);
-    box-shadow: var(--highlight), var(--elev-2);
-  }
-
   /* Something is playing: a calm, clean hairline along the header's bottom edge. */
   .live-line {
     position: absolute;

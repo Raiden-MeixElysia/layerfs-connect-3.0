@@ -1,18 +1,14 @@
-// The host's HTTP API (README.md, "HTTP API"): routes, the bearer token,
-// CORS and the event stream. It holds no LayerFS state of its own: project
-// routes go to `projects` (projects.js), Store, bucket, PostgreSQL, push,
-// pull, backup and restore routes to `storage` (storage.js), agent routes to the AgentManager
-// (agents/routes.js), and demo and run routes to `runs` (the RunManager of
-// runs/), which may be missing; then those routes answer 503 with the reason
-// it did not load.
+// The host's HTTP API: routes, the bearer token, CORS and the event stream.
+// Project routes go to `projects` (projects.js), Store and storage job routes
+// to `storage` (storage.js), and read-only session journal routes to
+// `sessionRecords` (sessions/service.js). No coding-agent runtime is hosted.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { stringify } from './cli/json.js'
-import { agentRoute } from './agents/routes.js'
+import { sessionRoute } from './sessions/routes.js'
 import { withActivity, requestAction } from './activity/context.js'
 import { sanitizer } from './activity/redact.js'
 import { activityRoute } from './activity/routes.js'
-import { guardFixtureRequest } from './demo-presets/admission.js'
 
 /** A comment line on every event stream this often, so idle proxies and sockets stay open. */
 export const HEARTBEAT_MS = 15_000
@@ -64,16 +60,12 @@ export const newToken = () => randomBytes(32).toString('hex')
 /** An error the routes throw: answered as { code, message } with `status`. */
 export const httpError = (status, code, message) => Object.assign(new Error(message), { status, code })
 
-/** No CLI probes: admission must account for jobs between their child processes. */
-export function runtimeBusy({ projects, storage, doctor, simulations = null, agents = () => null, runs = () => null }) {
-  const reasons = [], agent = agents(), engine = runs()
+/** Work in flight on this Host (project Inits, storage jobs, Doctor jobs). */
+export function runtimeBusy({ projects, storage, doctor }) {
+  const reasons = []
   if ([...(projects?.inits?.values() ?? [])].some(job => !job.ended) || projects?.creations?.size) reasons.push('project creation')
   if ([...(storage?.jobs?.values() ?? [])].some(job => !job.ended)) reasons.push('storage job')
   if ([...(doctor?.jobs?.values() ?? [])].some(job => ['queued', 'running'].includes(job.state))) reasons.push('Doctor job')
-  if ([...(agent?.records?.values() ?? [])].some(record => record.state === 'running' || record.needsStop || record.workspace?.process || record.children?.some(c => ['running', 'pending', 'queued', 'paused'].includes(c.state)))) reasons.push('chat or workspace execution')
-  if (['workspaceExecutions', 'workspacePreparations', 'creatingProjects', 'historyOperations', 'controlMutations', 'scenarioSetups', 'stopping'].some(key => agent?.[key]?.size)) reasons.push('agent operation')
-  if (engine?.starting || engine?.queue?.length || [...(engine?.records?.values() ?? [])].some(record => ['queued', 'starting', 'running'].includes(record.state))) reasons.push('scenario run')
-  if (simulations?.busy?.()) reasons.push('simulation')
   return reasons
 }
 
@@ -119,49 +111,24 @@ export function errorAnswer(error) {
  * @param {object} deps
  * @param {string} deps.token the bearer token every route needs
  * @param {object} deps.projects projects.js's Projects (or a stand-in)
- * @param {() => object | null} deps.runs the RunManager, null while it is missing
- * @param {() => object | null} [deps.agents] the interactive Pi AgentManager
- * @param {() => string | null} [deps.runsError] why the RunManager is missing
- * @param {object} [deps.storage] storage.js's Storage: Stores, buckets, push/pull/move, backup/restore, PostgreSQL, doctor (absent: those routes 404)
- * @param {object} [deps.machines] machines.js's Machines: Compute's machines (absent: those routes 404)
+ * @param {object} [deps.sessionRecords] sessions/service.js's SessionJournalService
+ * @param {object} [deps.storage] storage.js's Storage: Stores, push/pull/move, PostgreSQL, doctor (absent: those routes 404)
+ * @param {object} [deps.machines] machines.js's Machines: machine list and start for Store access (absent: those routes 404)
  * @param {number} [deps.heartbeatMs]
  * @param {(line: string) => void} [deps.log]
  */
 export function createHandler(deps) {
-  const { token, projects, storage = null, machines = null, doctor = null, runs = () => null, agents = () => null, runsError = () => null, heartbeatMs = HEARTBEAT_MS, log = (line) => process.stderr.write(`${line}\n`) } = deps
+  const { token, projects, storage = null, machines = null, doctor = null, sessionRecords = null, heartbeatMs = HEARTBEAT_MS, log = (line) => process.stderr.write(`${line}\n`) } = deps
   const streams = new Set()
   const activity = deps.activity ?? null
-
-  /** The RunManager, or a 503 naming why it is not there. */
-  const engine = () => {
-    const manager = runs()
-    if (!manager) throw httpError(503, 'engine-unavailable', `the demo engine did not load: ${runsError() ?? 'not loaded yet'}`)
-    return manager
-  }
-  const found = (value, what) => {
-    if (value == null) throw httpError(404, 'not-found', `no ${what}`)
-    return value
-  }
 
   /** method + path segments -> the answer, or undefined when no route matches. */
   async function route(method, parts, query, body) {
     const [api, group, id, sub, ...rest] = parts
-    if (api === 'api' && group === 'demo-runtime' && method === 'GET') return { busy: runtimeBusy(deps) }
-    if (api === 'api' && group === 'demo-presets' && deps.presets) return deps.presets.route(method, parts.slice(2), body, query)
     if (api === 'api' && group === 'cli-activity' && activity) return activityRoute(activity, method, parts.slice(2), query)
-    if (api === 'api' && group === 'simulations') {
-      const manager = deps.simulations
-      if (!manager) throw httpError(503, 'simulation-unavailable', 'The simulation runtime has not started.')
-      if (!id && !sub && method === 'POST') return manager.launch(body ?? {})
-      if (!id && !sub && method === 'GET') return manager.list()
-      if (id && !sub && method === 'GET') return manager.get(id)
-      if (id && sub === 'stop' && !rest.length && method === 'POST') return manager.stop(id)
-      return undefined
-    }
-    if (api === 'api' && group === 'agent') {
-      const manager = agents()
-      if (!manager) throw httpError(503, 'agent-unavailable', 'The agent runtime has not started.')
-      return agentRoute(manager, method, parts.slice(2), body, query)
+    if (api === 'api' && group === 'sessions') {
+      if (!sessionRecords) throw httpError(503, 'session-journal-unavailable', 'The session journal service is not available.')
+      return sessionRoute(sessionRecords, method, parts.slice(2), query, body)
     }
     if (api !== 'api' || rest.length) return undefined
     if (doctor && group === 'doctor-jobs' && !sub) {
@@ -169,11 +136,9 @@ export function createHandler(deps) {
       if (!id && method === 'GET') return doctor.list()
       if (id && method === 'GET') return doctor.get(id)
     }
-    // Stores, buckets and the moves, backups and restores this host started (storage.js)
+    // Stores and the push/pull/move jobs this host started (storage.js)
     if (storage) {
       if (group === 'storage' && !id && method === 'GET') return storage.view()
-      // lists the buckets' files again (backup.list, one call per bucket): { bucket? }, empty for all
-      if (group === 'storage' && id === 'check' && !sub && method === 'POST') return storage.check(body ?? {})
       if (group === 'stores') {
         if (!id && method === 'POST') return storage.createStore(body ?? {})
         // a PostgreSQL database: { name, url, password (a reference), synchronousCommit? }
@@ -189,18 +154,6 @@ export function createHandler(deps) {
         if (id && sub === 'pull' && method === 'POST') return storage.pull(id)
         // between two machines, pull then push in one job: { machine }
         if (id && sub === 'move' && method === 'POST') return storage.move(id, body?.machine)
-        // { bucket, file? }
-        if (id && sub === 'backup' && method === 'POST') return storage.backup(id, body ?? {})
-        return undefined
-      }
-      if (group === 'buckets') {
-        // { name, url, key (a reference), region? }
-        if (!id && method === 'POST') return storage.connectBucket(body ?? {})
-        if (id && !sub && method === 'DELETE') return storage.disconnectBucket(id)
-        if (id && sub === 'files' && method === 'GET') return storage.listBucket(id)
-        if (id && sub === 'keys' && method === 'POST') return storage.replaceBucketKeys(id, body)
-        // { store (the new Store's name), file? }: installs on native
-        if (id && sub === 'restore' && method === 'POST') return storage.restore({ ...(body ?? {}), bucket: id })
         return undefined
       }
       if (group === 'storage-jobs' && id && !sub && method === 'GET') return storage.job(id)
@@ -209,19 +162,11 @@ export function createHandler(deps) {
       // layerfs doctor: report-only, starts nothing (#537 §8.7)
       if (group === 'doctor' && !id && method === 'GET') return storage.doctor()
     }
-    // Compute's machines. Power is manual (#535 D11): start and stop are their own calls, and no read starts one
-    if (machines && group === 'platforms' && !id && method === 'GET') return machines.platforms()
+    // Machine names power Store push/pull targets and where chips; only list and start are exposed.
     if (machines && group === 'machines') {
       if (!id && !sub && method === 'GET') return machines.view()
-      if (id && sub === 'inspect' && method === 'GET') return machines.inspect(id)
-      if (id && sub === 'images' && method === 'GET') return machines.images(id)
       if (id && sub === 'start' && method === 'POST') return machines.start(id)
-      if (id && sub === 'stop' && method === 'POST') return machines.stop(id)
-      if (!id && !sub && method === 'POST') return machines.create(body)
-      if (id && !sub && method === 'DELETE') return machines.remove(id)
-      if (id && sub === 'update' && method === 'POST') return machines.update(id, body)
-      // puts a sqlite Store here (push, pull, or pull then push): { store }
-      if (id && sub === 'stores' && method === 'POST') return machines.moveStore(body?.store, id)
+      return undefined
     }
     if (group === 'status' && !id && method === 'GET') return projects.status()
     // `id` is a project key, `<store>/<project>`, sent as one encoded segment
@@ -232,10 +177,7 @@ export function createHandler(deps) {
         return undefined
       }
       if (!sub && method === 'GET') return projects.state(id)
-      if (!sub && method === 'DELETE') {
-        const manager = agents()
-        return manager ? manager.removeProject(id, () => projects.remove(id)) : projects.remove(id)
-      }
+      if (!sub && method === 'DELETE') return projects.remove(id)
       // a new Sandbox: { name, image?, machine? (PostgreSQL projects only) }
       if (sub === 'sandboxes' && method === 'POST') return projects.createSandbox(id, body ?? {})
       // closes every Sandbox of the project: { force? }
@@ -269,46 +211,23 @@ export function createHandler(deps) {
     if (group === 'workspaces' && id && !sub && method === 'DELETE') return projects.unmount(id, { discard: query.get('discard') === '1' })
     if (group === 'project-inits' && !id && method === 'GET') return projects.initJobs()
     if (group === 'project-inits' && id && !sub && method === 'GET') return projects.init(id)
-    if (group === 'demos') {
-      if (!id && method === 'GET') return engine().demos()
-      if (id && !sub && method === 'GET') return found(engine().demo(id), `demo ${id}`)
-      // every scenario at once, each in its own folder of the project: { project }
-      if (id === 'all' && sub === 'runs' && method === 'POST') return engine().startAll({ project: body?.project ?? null })
-      // one scenario in a folder of its own on a project that is there: { project } (a project key)
-      if (id && sub === 'runs' && method === 'POST') return engine().start(id, { project: body?.project ?? null, machine: body?.machine ?? null })
-      return undefined
-    }
-    if (group === 'runs') {
-      if (!id && method === 'GET') return engine().runs(query.get('demo') || undefined)
-      if (id && !sub && method === 'GET') return found(engine().run(id), `run ${id}`)
-      if (id && !sub && method === 'DELETE') return engine().remove(id)
-      if (id && sub === 'trace' && method === 'GET') return engine().trace(id, { agent: query.get('agent'), before: query.get('before'), limit: query.get('limit') ?? undefined })
-      if (id && sub === 'stop' && method === 'POST') return engine().stop(id)
-      return undefined
-    }
     return undefined
   }
 
   /**
-   * The event stream: one `data:` line per HostEvent (the RunManager's
-   * RunEvents, the AgentManager's chat events, and storage.js's
-   * { type: 'sync', job } and { type: 'storage' }), a comment heartbeat,
-   * cleaned up on close.
+   * The event stream: one `data:` line per HostEvent (session journal,
+   * storage, doctor and CLI activity events), a comment heartbeat, cleaned up
+   * on close.
    */
   function events(req, res) {
     res.writeHead(200, { ...CORS, 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive' })
     res.write(': connected\n\n')
-    const manager = runs()
-    const agentManager = agents()
     let closed = false
     const forward = (event) => { if (!closed && !res.writableEnded && !res.destroyed) res.write(`data: ${stringify(event)}\n\n`) }
-    manager?.on('event', forward)
-    agentManager?.on('event', forward)
+    sessionRecords?.on('event', forward)
     storage?.on?.('event', forward)
     doctor?.on?.('event', forward)
     activity?.on('event', forward)
-    deps.presets?.on('event', forward)
-    deps.simulations?.on('event', forward)
     const beat = setInterval(() => { if (!closed && !res.writableEnded && !res.destroyed) res.write(': heartbeat\n\n') }, heartbeatMs)
     const stream = { res, close: () => { done(); res.end() } }
     streams.add(stream)
@@ -316,13 +235,10 @@ export function createHandler(deps) {
       if (closed) return
       closed = true
       clearInterval(beat)
-      manager?.off('event', forward)
-      agentManager?.off('event', forward)
+      sessionRecords?.off('event', forward)
       storage?.off?.('event', forward)
       doctor?.off?.('event', forward)
       activity?.off('event', forward)
-      deps.presets?.off('event', forward)
-      deps.simulations?.off('event', forward)
       streams.delete(stream)
     }
     req.on('close', done)
@@ -352,23 +268,6 @@ export function createHandler(deps) {
     const header = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
     const given = isEvents ? (url.searchParams.get('token') ?? header) : header
     if (!given || !same(given, token)) return send(res, 401, { code: 'unauthorized', message: 'a valid bearer token is required' })
-    if (deps.readOnly && method !== 'GET') return send(res, 409, { code: 'ConnectBusy', message: 'The preset is running. Changes are available when it finishes; you can keep browsing its pages.' })
-    if (activity?.state) {
-      let metadata
-      try { metadata = JSON.parse(decodeURIComponent(String(req.headers['x-lfs-action'] ?? ''))) } catch { /* Optional correlation. */ }
-      try { guardFixtureRequest(activity.state, method, url.pathname, metadata?.id) }
-      catch (e) { const answer = errorAnswer(e); return send(res, answer.status, answer.body) }
-    }
-    if (deps.presets && parts[1] !== 'demo-presets') {
-      if (!['GET', 'OPTIONS'].includes(method) && parts[1] !== 'cli-activity') {
-        deps.presets.mutations++
-        let released = false
-        const release = () => { if (!released) { released = true; deps.presets.mutations-- } }
-        res.once('finish', release); res.once('close', release)
-      }
-      try { if (await deps.presets.forward(req, res, url, send)) return }
-      catch (e) { const answer = errorAnswer(e); return send(res, answer.status, answer.body) }
-    }
     if (isEvents) {
       if (method !== 'GET') return send(res, 405, { code: 'method-not-allowed', message: `${method} ${url.pathname}` })
       return events(req, res)
@@ -388,7 +287,7 @@ export function createHandler(deps) {
       try { metadata = JSON.parse(decodeURIComponent(String(req.headers['x-lfs-action'] ?? ''))) } catch { /* Older clients have no action metadata. */ }
       const action = requestAction(metadata, method, url.pathname)
       // Activity queries do not log themselves or launch additional LayerFS calls.
-      const track = activity && !['cli-activity', 'demo-presets', 'demo-runtime'].includes(parts[1])
+      const track = activity && parts[1] !== 'cli-activity'
       const scrub = sanitizer()
       const safeAction = Object.fromEntries(Object.entries(action).map(([key, value]) => [key, typeof value === 'string' ? scrub.bounded(value, 200).text : value]))
       if (track && safeAction.origin === 'user') activity.record(safeAction, 'action.received')
@@ -409,7 +308,6 @@ export function createHandler(deps) {
   handle.closeStreams = () => {
     for (const stream of [...streams]) stream.close()
   }
-  deps.presets?.on('environment', handle.closeStreams)
   return handle
 }
 

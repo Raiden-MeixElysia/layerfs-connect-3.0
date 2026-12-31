@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { onHostEvent } from '@/host/client'
-import type { HostEvent, RunEvent } from '@shared/host-api'
+import type { HostEvent } from '@shared/host-api'
 
 export interface Loaded<T> {
   data: T | undefined
@@ -74,13 +74,6 @@ export function useHostQuery<T>(load: () => Promise<T>, deps: unknown[], key?: s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, key])
   return { data, error, loading, reload: run }
-}
-
-/** Calls `listener` for every RunEvent while mounted (chat events and Storage's `storage-job` and `storage` events go to onHostEvent's listeners only). */
-export function useHostEvents(listener: (event: RunEvent) => void) {
-  const current = useRef(listener)
-  current.current = listener
-  useEffect(() => onHostEvent((e) => { if (e.type !== 'chat' && e.type !== 'chat-navigate' && e.type !== 'storage-job' && e.type !== 'storage') current.current(e) }), [])
 }
 
 /** Calls `listener` for Storage's events while mounted: each job sample and each `storage` view change. */

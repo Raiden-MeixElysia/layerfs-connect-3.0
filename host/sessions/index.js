@@ -1,7 +1,7 @@
-// Project-owned conversations (docs/specs/chat-session-store.md): each chat's
+// Project-owned session journals (docs/specs/chat-session-store.md): each session's
 // journal, its operation recorders, saves to its project's session branch,
-// reconciliation, copying, migration, the rebuildable catalog and portable
-// reconstruction. AgentManager owns one ConversationSessions.
+// reconciliation, the rebuildable catalog and portable reconstruction.
+// SessionJournalService owns one ConversationSessions.
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -82,7 +82,7 @@ export class ConversationSessions {
   constructor({ dir, state, lfs = () => null, onStatus = () => {} }) {
     this.dir = dir
     this.lfsOf = lfs
-    // told when a conversation's save state changes, so open views refresh (AgentManager)
+    // told when a conversation's save state changes, so open views refresh
     this.onStatus = onStatus
     this.lastStatus = new Map()
     this.journals = new Map()

@@ -1,70 +1,70 @@
 # Settings
 
-Source: `src/renderer/src/components/settings/settings-dialog.tsx`, `src/renderer/src/components/settings/extensions-section.tsx`, `src/renderer/src/components/settings/models-section.tsx`     Opens from: sidebar Settings (`#/settings`), or Manage models in Chat ModelSelector (opens SettingsDialog in place)
+Source: `src/renderer/src/components/settings/settings-page.tsx`     Opens from: sidebar Settings (`#/settings`)
 Legend file paths are relative to `src/renderer/src/`; sample names and values in diagrams are illustrative only.
 
-## Settings page (full route)
+## General settings
 
 ```text
-+-[1] PageHeader --------------------------------------------------------------------+
-| Settings                                                                          |
-+-----------------------------------------------------------------------------------+
-| +-[2] Settings sections nav ---------------+ +-[3] Section card ----------------+ |
-| | (gear) General    <-- selected          | | Extensions                        | |
-| | (db)   Models                           | | Pi extensions loaded into chats.  | |
-| | (run)  Runs                             | | +-[4] Extension row ------------+ | |
-| | (bot)  Agents                           | | | LayerFS Connect [3.0.0]       | | |
-| | (ext)  Extensions                       | | | [Lock] [o Switch enabled]     | | |
-| | (sdk)  SDKs                             | | | Tools [mono] Hooks Commands   | | |
-| | (wrench) Tools                          | | +-------------------------------+ | |
-| | (hook) Hooks                            | | | Subagents helper [o Switch]   | | |
-| | (term) Commands                         | | +-------------------------------+ | |
-| +-----------------------------------------+ +---------------------------------+ | |
-+-----------------------------------------------------------------------------------+
++-[1] PageHeader (sticky, max-w-4xl) --------------------------------------------------------+
+| Settings                                                                                   |
++--------------------------------------------------------------------------------------------+
++-[2] AsyncBanner kind="reconnecting" (only while bridge reconnects) ------------------------+
+|                                                                                            |
++--------------------------------------------------------------------------------------------+
++-[3] General Card (size="sm") --------------------------------------------------------------+
+| (gear icon) General                                                                        |
+| +-[4] Language row ----------------------------------------------------------------------+ |
+| | Language / Interface language          [v English                   ]                  | |
+| +----------------------------------------------------------------------------------------+ |
+| +-[5] LayerFS runtime block -------------------------------------------------------------+ |
+| | LayerFS runtime                      (Available / Unavailable Badge)                   | |
+| | LayerFS version: 2.0.0        | Stores: 3                                              | |
+| | LayerFS CLI: /path/layerfs    | LayerFS home: /state/home-2                            | |
+| | State directory: /state       | Native daemon: (Recorded Badge)                        | |
+| |                                                                                        | |
+| |                                                                                        | |
+| +----------------------------------------------------------------------------------------+ |
++--------------------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | SettingsView PageHeader | components/settings/settings-dialog.tsx:47 | Full-page Settings surface with PageHeader |
-| [2] | Settings sections nav | components/settings/settings-dialog.tsx:89 | Nine sections: general, models, runs, agents, extensions, sdks, tools, hooks, commands |
-| [3] | Section panel | components/settings/settings-dialog.tsx:92 | Active section body (SectionBody) inside labelled region |
-| [4] | Extension row + Switch | components/settings/extensions-section.tsx:15 | Switch changes open confirmation before mutating |
+| [1] | PageHeader | components/settings/settings-page.tsx:28 | Single visible `h1` `Settings` (`size="lg"`, `width="max-w-4xl"`), optional back button; no description subtitle |
+| [2] | Bridge reconnecting banner | components/settings/settings-page.tsx:31 | Rendered above the Card when `useHostBridgeState().state === 'reconnecting'` |
+| [3] | General Card | components/settings/settings-page.tsx:32 | One shadcn `Card` containing only General settings (CardTitle `General` with Settings icon at line 35) |
+| [4] | Language Select | components/settings/settings-page.tsx:45 | `Select` bound to `locale`/`setLocale`; trigger has `data-testid="language-switcher"` and `aria-label` `Interface language` (line 46) |
+| [5] | LayerFS runtime facts | components/settings/settings-page.tsx:61 | Heading + availability Badge (`Available` at line 66, `Unavailable` at line 68), followed by `<dl>` fact grid at line 82 |
 
-Settings PageHeader and the section grid share `w-full` and `px-6 @min-[56rem]/workspace:px-8` gutters so the h1, section navigation and section panel left edges align at every workspace width.
-
-## SettingsDialog (modal from Chat)
-
-`SettingsDialog` wraps the same section navigation and `SectionBody` inside shadcn `DialogContent` with an sr-only `DialogTitle` (`Settings`) and a Close icon button (`aria-label="Close"`). Opening and closing never mutates the route hash.
-
-```text
-+-[1] SettingsDialog (DialogContent) ---------------------------------------+
-| Settings (sr-only DialogTitle)                                  [Close x] |
-| [General|Models|Runs|Agents|Extensions|SDKs|Tools|Hooks|Commands] [Body]   |
-+---------------------------------------------------------------------------+
-```
-
-| [n] | Component | file:line | one line |
-|---|---|---|---|
-| [1] | SettingsDialog | components/settings/settings-dialog.tsx:130 | Modal wrapper sharing SectionBody with SettingsView |
+Gutters: `PageHeader` (`width="max-w-4xl"`) and the body container (`settings-page.tsx:30`, `mx-auto w-full max-w-4xl ... px-6 @min-[56rem]/workspace:px-8`) share `max-w-4xl` and workspace gutters so the `h1` and Card left edges align. Runtime `dl` (`settings-page.tsx:82`, 1 column on narrow, 2 columns at `sm:`) renders `Fact` (`settings-page.tsx:120`) items: `LayerFS version` (mono, dash when `null`), `Stores` (sans `tabular-nums` count), `LayerFS CLI` (mono path with `title`, or sans `Unavailable` when `settings.cli` is null), `LayerFS home` (mono), `State directory` (mono) and `Native daemon` Badge (`Recorded` / `Not recorded`, only when `info.daemon` is truthy). Paths wrap via `break-all` without overflowing the card.
 
 ## States
 
-General section includes Interface language Select (`data-testid="language-switcher"`, English / Chinese) which switches `t()` strings immediately while keeping current route, tab and Branch context. Sections loading or failing show inline Loading/Error primitives from the section components. Models section renders `Signed in`, `API key configured` and `API key missing` as shadcn `Badge` items with Lucide icons and text (no `.st-dot` status dots), and PageHeader carries no filler description subtitle.
+- Initial loading (no `info` yet): `Loading` spinner label `Loading...` inside the runtime block (`settings-page.tsx:74`); the Language Select stays usable.
+- Initial status request failure (e.g. `503`): `LoadError` with original error code (`CliUnavailable` etc.), `what` = `LayerFS runtime` and `Retry` calling `status.reload` (`settings-page.tsx:76`).
+- Loaded status with `settings.cli === null` (Host running without configured CLI): HTTP 200 `HostStatus` renders the `Unavailable` Badge and all facts (CLI fact shows `Unavailable` in sans); no `undefined` or `NaN` is printed (`info.stores` numeric, `info.layerfs` falls back to dash).
+- Background refetch failure with cached `info`: inline `LoadError` above the `<dl>` while last known facts remain visible (`settings-page.tsx:79`). `useHostQuery` depends on `[bridge.state]` (`settings-page.tsx:22`) so status reloads when the bridge reconnects.
+- Availability and daemon state Badges use icon + text (`CheckCircle2` / `ServerOff`), never color alone and never LED dots.
 
 ## Menus and dialogs
 
 ```text
-+-[1] Turn off Subagents helper? AlertDialog -------------------+
-| Chats lose its tools (subagent, subagent_wait) and its 2       |
-| hooks. Each chat starts its agent again on its next message.   |
-|                           [Cancel]  [Turn off (destructive)]   |
-+---------------------------------------------------------------+
++-[1] Language SelectContent ------------------------------------------------+
+| ( ) English  (value="en", lang="en")                                       |
+| ( ) Chinese native label (value="zh-CN", lang="zh-CN")                     |
++----------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Extension disable AlertDialog | components/settings/extensions-section.tsx:47 | Confirming disables extension; Cancel sends zero mutations |
+| [1] | Language SelectContent | components/settings/settings-page.tsx:49 | `SelectContent` -> `SelectGroup` -> `SelectItem` list from `LANGUAGES` (`settings-page.tsx:14`) |
+
+Exact options from `LANGUAGES` (`settings-page.tsx:14-17`): value `zh-CN` (`label` is the Chinese native name, `lang="zh-CN"`) and value `en` (`English`, `lang="en"`), each rendered as `SelectItem` at `settings-page.tsx:52` with `lang={language.value}`.
+
+There are no modal `Dialog`, `AlertDialog`, `Sheet` or `SettingsDialog` components on Settings.
 
 ## Notes
 
-Core built-in LayerFS Connect extension toggle is locked; optional extensions confirm before turning off.
+- Model providers, Models, Runs, Agents, Extensions, SDKs, Tools, Hooks and Commands sections and SettingsDialog are removed with the coding agent harness.
+- Switching language calls `setLocale` immediately (`t()` updates in place) without changing the route, project or tab context; `localStorage` persistence lives in the i18n provider.
+- No Backup, Restore, Bucket or Machine settings sections exist.

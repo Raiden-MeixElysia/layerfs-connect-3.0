@@ -14,6 +14,7 @@ import {
   type WebContents,
 } from 'electron'
 import { HostClient } from './host-client'
+import { resolveHostLaunch } from './host-launch'
 import { validateBridgeRequest, type BridgeRequest } from '../shared/connect-bridge'
 
 const ICON = join(__dirname, '../../resources/icon.png')
@@ -30,14 +31,16 @@ function hostOptions() {
     ? join(app.getAppPath().replace(/app\.asar$/, 'app.asar.unpacked'), 'host')
     : join(app.getAppPath(), 'host')
   const runtimeDir = app.isPackaged ? join(process.resourcesPath, 'runtime') : join(app.getAppPath(), 'resources', 'runtime')
-  const bundledNode = join(runtimeDir, process.platform === 'win32' ? 'node.exe' : 'node')
-  const command = process.env.LAYERFS_CONNECT_NODE || (existsSync(bundledNode) ? bundledNode : process.execPath)
-  const bundledCli = join(runtimeDir, 'bin', process.platform === 'win32' ? 'layerfs.exe' : 'layerfs')
-  const bundledDaemon = join(runtimeDir, 'bin', process.platform === 'win32' ? 'layerfs-daemon.exe' : 'layerfs-daemon')
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  if (!env.LAYERFS_CONNECT_CLI && existsSync(bundledCli)) env.LAYERFS_CONNECT_CLI = bundledCli
-  if (!env.LAYERFS_CONNECT_DAEMON && existsSync(bundledDaemon)) env.LAYERFS_CONNECT_DAEMON = bundledDaemon
-  return { command, args: [join(hostDir, 'main.js'), '--state', platformStateDir()], cwd: app.getAppPath(), env }
+  return resolveHostLaunch({
+    appDir: app.getAppPath(),
+    hostDir,
+    runtimeDir,
+    platform: process.platform,
+    execPath: process.execPath,
+    stateDir: platformStateDir(),
+    env: process.env,
+    exists: existsSync,
+  })
 }
 
 let hostClient: HostClient | null = null

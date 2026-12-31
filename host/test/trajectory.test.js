@@ -1,4 +1,4 @@
-// The Trace rows (runs/trajectory.js) of a replay and of a live session, from
+// The Trace rows (sessions/trajectory.js) of a replay and of a live session, from
 // made-up records: no LayerFS, no model.
 //   node --test host/test/trajectory.test.js
 import assert from 'node:assert/strict'
@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { piLog, trajectory } from '../runs/trajectory.js'
+import { piLog, trajectory } from '../sessions/trajectory.js'
 
 const T = 1_800_000_000_000
 const call = (id, step, method, ok = true, extra = {}) => ({ id, agent: step.split(':')[0], step, method, ok, kind: ok ? 'ok' : null, code: ok ? null : 'NoSuchPath', ms: 3, start: new Date(T).toISOString(), ...extra })

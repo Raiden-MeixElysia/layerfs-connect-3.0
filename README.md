@@ -1,431 +1,348 @@
 # LayerFS Connect 3.0
 
-LayerFS Connect is an independent local Agent development workspace for
-LayerFS. It is an Electron desktop application for Windows, Linux, and macOS,
-with a Node Host, LayerFS CLI/daemon integration, Agent sessions, project
-Branches and Commits, Files, History, Trajectory, Workspaces, Storage,
-Machines, Activity, Session receipts, and Agent-to-Commit attribution.
+LayerFS Connect is an independent Electron desktop application for LayerFS 2.0 on
+Windows, Linux and macOS. It manages LayerFS Projects, Branches, Commits, Files,
+History, Trajectory, Workspaces, Activity and Stores, and presents read-only
+Session records with Commit attribution and saved-session import.
 
-The target repository is
-`https://github.com/Ephemeral-AI-Lab/layerfs-connect-3.0`. The product does
-not depend on DSH, Cordis, DeepSeek Harness, DSH UI, or any DSH runtime
-plugin. Historical Harness records are accepted only as labeled legacy
-provenance.
+The target repository is `https://github.com/Ephemeral-AI-Lab/layerfs-connect-3.0`.
+The application has no runtime dependency on DeepSeek Harness, DSH, Cordis, DSH
+Remote, DSH UI, `@deepseek-ai` packages, or `dsh-layerfs` plugin entry points.
+Historical Harness brand metadata is accepted only as labeled provenance (see
+Brand compatibility).
 
-See [`docs/layerfs-connect-3.0-phase1.md`](docs/layerfs-connect-3.0-phase1.md)
-for the repository map, migration matrix, contracts, runtime boundary, and
-packaging plan.
+## Product scope (current directives)
 
-Connect uses **bash and subagents** as its Agent tool surface. Chat runs real
-model conversations in a local folder or a managed LayerFS workspace; project
-views show their saved history.
+Later explicit user instructions override the original multi-agent prompt where
+they conflict:
 
-## Install with an agent
+- Built-in coding Agent harness removed (`删除agentharness功能`,
+  `直接写代码的功能。只保留dshlayerfs那些功能`): no Pi Agent runtime, Chat page,
+  composer, model provider login/settings, subagents, custom tools/hooks/commands,
+  SDK presets, demo presets, scenarios, simulations, Run engine, or "Open in chat" /
+  Stop / Continue actions on Session pages.
+- Machine and Backup entry points removed (`删除machine，backup入口，都删除掉`):
+  no Machines page, no Machine management routes, no Backup/Restore tab, button,
+  menu item or dialog, and no Bucket UI or HTTP routes.
+- Minimal quiet shell: sidebar order is `Projects`, `Storage`, `Activity`,
+  `Settings`, then `Recent projects` (up to 6, with New project and hover Delete).
+  There is no sidebar footer, no Recent sessions group, no colored status LED dots,
+  no pulse/glow/cursor-aura effects, and no filler commentary cards.
 
-LayerFS Connect 3.0 is developed only in this repository. Use the pinned
-package manager from `package.json`, install dependencies with `pnpm install`,
-then run `pnpm typecheck`, `pnpm test`, and `pnpm build`. A release build stages
-the pinned Node runtime, LayerFS CLI, and LayerFS daemon under
-`resources/runtime` before invoking the platform packaging script. Do not edit
-or commit changes to reference repositories.
+What remains is the `dsh-layerfs`-style LayerFS surface: LayerFS 2.0 calls through
+an allowlisted CLI adapter, Project/Branch/Commit/Workspace management, trajectory
+and activity rows, receipt/attribution rules, and read-only inspection of recorded
+session journals (including importing saved session branches from a project's
+LayerFS session store).
 
-## Start an agent session
+## Repository layout
 
-1. Run `pnpm install`, then `pnpm dev` in this repository.
-2. Open the model dropdown in the Chat header and choose **Manage models**. Enter
-   the provider, API URL and key, then use **Fetch models** to register the whole
-   model list and connection settings at once. All fetched models appear in the
-   Chat header's model selector immediately, keeping the current selection and
-   thinking level. There is no need to add or save models one by one; manual IDs
-   remain available. Supported endpoints return their live list; subscription and
-   other configured native providers without a listing API use their built-in catalog.
-   New custom providers default to Chat Completions; choose another API format
-   when needed. **Save & test** saves the configuration and makes a small real
-   model request; provider errors appear in the dialog.
-3. Open **Workspace settings** above the conversation. For **Local folder only**,
-   choose the shell's working directory with **Browse**, or enter its absolute
-   path. Commands in this mode act directly on that local folder.
-4. Alternatively choose a **LayerFS project**, or open a project and click
-   **New chat**. The first message creates a conversation with its own
-   `chat-<session id>` branch and managed container workspace. The lead agent
-   and all its subagents run bash in that workspace, rather than the local
-   folder or the project's original import source.
-5. Send a task. Text and reasoning arrive from Pi as they stream. Tool cards
-   show commands and output; subagent cards show delegated tasks and results.
+| Area | Location | Responsibility |
+| --- | --- | --- |
+| Electron main | `src/main/index.ts`, `src/main/host-client.ts`, `src/main/host-launch.ts` | Window lifecycle, single instance, native folder picker, external links, IPC validation, Host process start/restart/stop |
+| Preload | `src/preload/index.ts` | Context-isolated bridge (`window.connect`) exposing validated requests, SSE subscription and bridge state |
+| Renderer | `src/renderer/src/` | React pages, shadcn/ui primitives, semantic tokens, i18n; shared by desktop and web preview |
+| Shared contracts | `src/shared/` | `host-api.ts`, `session-api.ts`, `connect-data.ts`, `connect-contracts.ts`, `connect-bridge.ts`, `hash-route.ts` |
+| Node Host | `host/` | Loopback HTTP + SSE server, LayerFS CLI adapter, Projects, Storage, Doctor, CLI Activity, `SessionJournalService` |
+| Legacy baseline | `desktop/` | Tracked pre-migration baseline subpackage kept for `test/desktop-host-startup.test.mjs`; never develop 3.0 features here |
+| Packaging | `electron-builder.yml`, `resources/` | Windows NSIS/portable, Linux AppImage/deb, macOS DMG/ZIP targets and staged runtime directory |
 
-Model Settings opens with empty provider and model fields. **Add provider**
-starts another blank configuration; **Save provider** stores its connection
-without requiring a model or changing the current selection. Saved provider
-cards let you edit each connection independently. Choose one of its saved
-models explicitly, or enter an ID and use **Save model**. Several providers can
-keep different endpoints, keys and model limits at the same time.
-Expand **Request headers** below the API key to add name/value pairs for that
-provider. Values are hidden by default and sent as literal text with model
-discovery, connection tests and chat requests. Save the provider or model to
-keep them; remove its rows and save to clear them.
-Each saved provider has a **×** button. Confirming **Delete provider** removes
-its connection, credentials and model settings; saved conversations remain.
-Deleting the currently selected provider clears the main model selection.
+Reference repositories (`dsh-layerfs`, `layerfs-connect`, brand branches) are
+research and migration references only. Never edit or commit product code in them.
 
-Project conversations share one workspace between the lead and child agents.
-Their bash commands run one at a time, starting at the workspace root; use
-`cd` within a command for a subdirectory. Changed files are saved to the
-conversation's branch after each command, including changes made before an
-error or interruption once the command is confirmed stopped. Read-only
-commands do not create extra commits. Connect does not automatically merge or
-publish these commits to `main`.
-
-The workspace row shows the host's actual branch, mounted path, execution and
-save state, and latest commit. **Branch history** opens that branch in the
-project's History, which refreshes as commits arrive. Stop, conversation
-deletion and graceful host shutdown stop active work, save remaining changes,
-unmount the workspace and close its sandbox. An incomplete cleanup remains
-visible as an error and retains the workspace for retry. Continuing a stopped
-conversation mounts the same saved branch again.
-
-Project commands do not leave background processes running after they finish:
-Connect stops the command's process group and descendants before saving.
-Run checks in the foreground. Pi may put large-output logs on the host;
-its `fullOutputPath` cannot be read by container bash. Redirect large output
-to a file inside the workspace when the agent needs to inspect it later.
-
-Chat uses **full access** by default, including existing conversations when
-Connect opens. Root and child bash commands execute without individual approval
-prompts. The composer has no permission selector or access-confirmation dialog.
-Project conversations execute inside their managed LayerFS workspace; local
-conversations execute in the selected host folder with its OS permissions.
-Existing approval records remain available in the conversation history.
-
-The square button, or Escape in the composer, stops the current task and its children, clearing pending
-messages. During execution, sending adds a message to **Next up** above the
-composer. Pi follows up automatically, one message at a time, after the current
-work finishes. Each pending message can be expanded, removed, or promoted with
-**Steer** to guide the current task after its current step finishes. Pending
-messages enter the conversation only when the agent starts processing them.
-The upper-left history button
-opens **History** with search, switching and deletion. The **Context** tab shows
-the active session; its **Conversation transcript** can be searched and fully expanded to inspect messages, thinking,
-tool arguments and output in the saved context. **Compact** summarizes a long
-idle conversation; its summary replaces earlier context entries in the
-transcript. This is the saved Pi context, not a full raw-history archive. **New** starts another
-conversation. Model selection and thinking intensity remain visible together
-in the header and can change between turns; provider settings live in the model
-menu. **Recorded usage** adds provider-reported usage from the saved main-agent
-Pi tree, including copied and branched history. It is not a billing ledger for
-new requests or the complete cost of child agents. The context ring separately
-shows the current context-window estimate.
-
-The conversation menu provides **Run settings** before the first message and
-between runs: turn/runtime budgets, a default bash timeout, native retry limits
-and conversation instructions. Root and child agents also load the execution
-directory's project instructions automatically. **Continue** and **Retry** resume
-through Pi with completed tool results retained. Background run cards expose
-**Stop run** when Pi provides independent control; the main Stop action covers
-all child work. Long bash results have a paged full-output viewer.
-
-Attach UTF-8 text files or images with the composer. Image input requires a
-model that supports it. Draft text, attachments and new-chat run settings are
-saved locally per conversation or selected project/folder. The conversation
-menu also supports rename, archive/restore, copying the transcript and exporting
-Markdown or JSON. Archiving keeps the conversation and LayerFS branch history.
-Connection status shows when the event stream is reconnecting and refreshes
-the active snapshot when it recovers. See [the harness baseline](docs/agent-harness.md)
-for defaults, input limits and verification.
-
-Each user message has an actions menu with **Copy text**, **Edit & resend**,
-**Revert before this message**, and **Copy before this message**. Reverting
-restores the context before that message and puts its original text back in
-the composer without sending it. Editing restores the same point and sends
-the revised text. Copying before a message creates a separate conversation
-with that text as its unsent draft. **Duplicate chat** in the conversation or
-history menu copies the complete active context.
-
-For LayerFS project conversations, each user message records the file state
-when it enters the agent's context, including queued and steering messages.
-Revert and edit restore that snapshot on a new revision branch; the previous
-branch and Pi conversation entries remain in history. Copies receive an
-independent LayerFS branch and workspace. Local-folder conversations change
-only their chat context and continue using the original local folder. Stop
-active work before these operations; confirmations describe what will change.
-
-Each history row's actions menu includes **Delete conversation**. Confirm it by
-title and folder; running conversations offer **Stop and delete**, which first
-stops the current turn and its subagents. Deleting the current conversation
-returns Chat to a new session. This removes saved conversation data. Local
-folder files stay in place; a project workspace is stopped and unmounted,
-while its saved LayerFS branch history is kept. A failed deletion stays open with its error and a
-**Try again** action.
-
-Type **/** in Chat to open local shortcuts: `/new`, `/history`, `/model`,
-`/workspace`, `/compact` and `/stop`. Use Up/Down to choose, Tab to complete,
-Enter to run, or Escape to dismiss. Commands use the existing controls; an
-unknown slash command is sent as ordinary text. The small shortcut menu beside
-Send remembers **Enter** or **Cmd/Ctrl+Enter**; Shift+Enter adds a new line.
-Confirming a Chinese IME candidate does not send the message or run a command.
-
-The workspace panel's **Recent** menu reuses the six most recent local folders
-from saved local-folder sessions. Project sessions show their managed workspace
-instead of a local execution path. A session keeps its bound workspace; start
-a new one to choose another folder or project. The composer's context
-ring reads Pi's current context estimate, with used, remaining and limit
-details. Usage is unknown immediately after compaction until the next response,
-or after restarting until the session runs again; this estimate is not saved
-as a stale percentage.
-
-Connect stores its Pi configuration under `~/.layerfs-connect/pi/`: standard
-`auth.json` credentials, `models.json` provider definitions, and
-`connect-models.json` for the selected model. Conversations and Pi JSONL files
-live under `~/.layerfs-connect/chats/<session id>/`. A custom
-`LAYERFS_CONNECT_STATE` changes this root. Connect uses its own Pi directory;
-model secrets are kept in the host and are not returned by the settings API.
-
-Both the lead and child agents use bash for file reads, searches, writes and
-edits. The `pi-subagents` extension supplies delegation and supervision tools;
-`read`, `write`, `edit`, `find`, `grep` and `ls` are not separate model tools.
-
-The conversation controls adapt useful behavior from `conecode_副本`:
-provider-scoped model configuration, independent session streaming, stop and
-queued input, collapsible reasoning/tool output, slash commands, IME-aware
-shortcuts, workspace reuse, and context/token/cost display. Pi
-owns the model protocol, agent loop and session persistence.
-
-## Scripted project simulations
-
-Enter a simulation command in a new or existing main chat:
+## Architecture and runtime boundary
 
 ```text
-/simulation --project website --machine native
-/simulation --project website --machine docker --mixed
+Renderer (React, sandboxed)
+  -> preload contextBridge -> Electron Main (assertSender + validateBridgeRequest)
+  -> HostClient (127.0.0.1, bearer token) -> Host (host/main.js)
+  -> allowlisted LayerFS CLI adapter -> pinned LayerFS 2.0 CLI / daemon
+  -> SessionJournalService (disk journal + SQLite catalog + Store journal)
 ```
 
-`--project` selects one of the eight Studio project templates. Every invocation
-creates a fresh tagged SQLite Store and project, with saved Pi conversations and
-reusable child sessions. Independent simulations can run concurrently. Each project
-has at most eight conversations, and each conversation at most eight distinct
-subagents. Each main or child agent has at most ten conversation turns, with many
-explicit Bash steps within a turn. No model credentials or paid model calls are
-needed.
+The Renderer never receives the Host token, Node APIs, shell access, filesystem
+APIs or model credentials. It cannot start models, bash tools or subagents because
+no such runtime exists in the Host.
 
-The selected machine must already be running. Mixed mode includes short workspace
-sessions with two exec/commit pairs per mount; the default uses direct file calls.
-Agents execute the actual LayerFS steps through Bash. The reviewable scripts,
-dependency plan, resource ownership and execution journal
-are saved under `<state>/simulations/<run-id>/`. Completed runs retain their project
-and chat history. **Stop simulation** stops the whole run and preserves evidence.
+### Host process launch
 
-See [the simulation specification](docs/specs/simulation.md) for package layout,
-conversation profiles, execution rules and the bounded live verification tools.
+`resolveHostLaunch` in `src/main/host-launch.ts` picks the Host runtime in order:
 
-## The UI
+1. `LAYERFS_CONNECT_NODE` if set, else staged `resources/runtime/node.exe`
+   (`node` on POSIX) when present: spawns it directly (`ELECTRON_RUN_AS_NODE`
+   deleted from child env).
+2. Otherwise spawns Electron's own executable (`process.execPath`) with
+   `ELECTRON_RUN_AS_NODE=1` and runs `host/main.js --state <dir>`.
 
-The language control at the bottom of the sidebar switches between Simplified
-Chinese and English immediately. The first launch follows the system language;
-the selected language is saved on this device. Switching keeps the current
-page, forms, drafts and running agent work. Interface labels and date formats
-are localized; project/model names, conversation content, source code and raw
-tool output remain unchanged. Renderer strings live in `src/renderer/src/i18n/`.
+An installed app therefore never requires a global Node installation. `host/main.js`
+prints one JSON line on stdout (`{"ready":true,"url","token","mode":"real"}`), logs to
+stderr, writes `<state>/host.json` (mode `0600`) unless another live Host owns it,
+and shuts down cleanly on stdin EOF, `SIGTERM` or `SIGINT`.
 
-The sidebar keeps four destinations: **Chat**, **Projects**, **Storage** and
-**Compute**. The brand is a single title with no subtitle. Demo scenarios,
-scripted sessions and replay controls are no longer part of the desktop UI.
+### LayerFS binaries and degraded mode
 
-- **Chat** opens interactive Pi sessions, with conversation history, model and
-  thinking controls. Its project picker lists existing user projects.
-- **Projects** lists existing LayerFS projects with search, refresh and **New project**.
-  The sidebar's **Your projects** list opens each project directly. It shares the
-  same directory with Projects and Chat, updates after creation from either entry
-  point, and reloads saved projects when Connect starts.
-  Each sidebar project has an **×** action that opens a confirmation dialog.
-  Confirming deletes its project storage and history through the existing host
-  API; original source folders and saved conversations remain. Failed deletions
-  stay in the dialog for retry, and successful deletions update the shared list.
-  The **+** beside Projects in the sidebar opens the same dialog. Entries marked
-  by the host as demo runs are omitted; their stored files are kept.
-- A **project page** reads the project directly, without requiring a demo run.
-  History, Storage and Sandboxes show the host's actual data; Sessions (with
-  the Live diagram on top while a run plays) and Script appear for projects
-  that play scenarios. Empty
-  projects show empty states instead of sample workspaces or execution data.
-  **New chat** opens a fresh draft bound to that project without starting an
-  agent until the first message is sent.
-- **Storage** shows each sqlite Store under the machine that holds it, and the
-  PostgreSQL Stores, with the state LayerFS gives (idle, in use, busy, down,
-  unresolved). A Store on native can be pushed to a machine (**Push to…**); one
-  on a machine can be pulled back (**Pull to native**) or moved to another
-  machine (**Move to another machine…**: a pull, then a push). Live operations
-  and this host's jobs show their phase; buckets hold point-in-time backups;
-  **Needs attention** shows what `layerfs doctor` finds
-  ([docs/ui/storage.md](docs/ui/storage.md)).
-- **Compute** lists the machines the LayerFS home runs on (native, docker
-  and VMs; SSH hosts and Firecracker are turned off), their Stores and
-  Sandboxes, every Sandbox in the home, and adds or removes machines from
-  the platforms `machine.platforms` reports. Power is manual: a machine runs between **Start** and **Stop**, and no page
-  starts one by being looked at. Linked to LayerFS 1.x it says machines need
-  2.0 ([docs/ui/machines.md](docs/ui/machines.md)).
-  How machines, Stores, Sandboxes and Workspaces relate:
-  [docs/layerfs-model.md](docs/layerfs-model.md).
+- Set `LAYERFS_CONNECT_CLI` to an absolute pinned LayerFS 2.0 `layerfs` binary.
+  `LAYERFS_CONNECT_DAEMON` optionally names the native daemon (macOS recording);
+  otherwise it is looked up beside the CLI, and staged `resources/runtime/bin/...`
+  paths are used automatically when present in an installed app.
+- Without a configured CLI the Host still starts, connects SSE, serves recorded
+  session journals and bridge status, and answers LayerFS CLI routes with
+  structured `503` errors (`CliUnavailable` or the original LayerFS error code).
+  Pages render `Unavailable` / `LoadError` + `Retry`, never a blank crash screen.
+- `LAYERFS_CONNECT_MODE` is retired: only unset or `real` is accepted.
 
-Remote Push/Pull/conflict mocks and hardcoded native sandboxes have been removed. Backend scenario fixtures and command-line test
-runners remain available for development; this cleanup does not delete project
-volumes, model configuration or saved Pi conversations.
+### Platform state directories
 
-### Create a project
+Electron Main resolves `--state` as follows (override with `LAYERFS_CONNECT_STATE`
+or `LFS_STATE`):
 
-Choose **New project** in Projects, the sidebar **+**, or the **+** beside the
-LayerFS project field in a new Chat workspace. Enter a project name, then select
-**Empty project** or **Import folder**. The latter copies files from the chosen
-local folder into LayerFS; it does not move or delete the original folder.
+- Windows: `%APPDATA%\LayerFS Connect`
+- macOS: `~/Library/Application Support/LayerFS Connect`
+- Linux: `$XDG_DATA_HOME/layerfs-connect` or `~/.local/share/layerfs-connect`
 
-The project goes into a Store you choose: a sqlite Store on any machine (Init
-reads the folder on this Mac and writes through that machine), a PostgreSQL
-Store, or a new sqlite Store made on native. If the Store's machine is stopped,
-the dialog asks you to start it first. After Init into a Store on native it
-offers to push the Store to another machine. Creation reports its actual scan,
-files, tree, publish and seal steps. A duplicate name is rejected instead of
-replacing a project. Runtime or Docker setup errors remain visible in the
-form. If status polling is interrupted, **Check status** resumes the existing
-job without submitting another creation request.
+The private LayerFS 2.0 home lives at `<state>/home-2` (created `0700`; a non-empty
+folder without `layerfs.json` is refused so LayerFS cannot convert it in place).
+Recorded session journals remain on disk under `<state>/chats/<id>/` for
+compatibility with saved records; `SessionJournalService` only reads and imports
+them and never starts an agent. Standalone `node host/main.js` without `--state`
+defaults to `~/.layerfs-connect`.
 
-Successful creation from Projects or the sidebar opens the project. Creating
-from Chat selects it in the current draft. Its agent will use a managed
-workspace; the import source is not the execution directory. Importing also
-remembers the source as the local-folder choice if you later switch back to
-**Local folder only**. Empty projects keep that local-folder choice unchanged.
-Saved conversations keep their existing project association.
+## Setup, running and preview
 
-### Look and motion
+Prerequisites for source development: Node `>=24` and the pinned pnpm from
+`package.json` (`packageManager`). Do not add `"type": "module"` to the root
+`package.json`; `host/package.json` is ESM and Electron bundles use the current
+module setup.
 
-- **Theme:** one Cindy-inspired light theme on a plain canvas; native controls stay light.
-  There are no theme or wallpaper selectors.
-  The shared system is documented in `design.md`; colors live in `tokens.css`
-  and surfaces in `cindy-theme.css` (under `src/renderer/src`).
-- **Components:** shadcn components live in `components/ui/`. Shared motion
-  (reveals, the sliding tab indicator, page cross-fades) lives in
-  `components/motion/`.
-- **Icons:** LayerFS icons are SVGs in `assets/icons/` (`lfs-icons.tsx`).
-
-## Layout
-
-```
-host/          the backend: a plain Node process the app starts (host/README.md)
-  agents/      Pi sessions, model configuration, bash and pi-subagents integration
-  runs/        scenario engine: agents, bash and subagent tools, jobs, expect checks
-  parse/       splits every agent call into classified segments (workspace, fs, branch, …)
-  checks/      final checks of a finished replay against its recording
-scenarios/     the ten demos (scenarios/README.md)
-fixtures/      the demo workspace most demos Init from
-tools/         scenario tools: port, replay convert/check, connect-run
-src/
-  main/        Electron main process: starts the host, opens windows
-  preload/     hands the host's address to the renderer
-  shared/      host-api.ts, the host ↔ renderer contract
-  renderer/    React UI: chat, projects, files, history, storage, compute
-```
-
-## Where LayerFS comes from
-
-Two branches go together: Connect works on its own `main`, and builds against
-LayerFS's `layerfs_v2_0_0` branch.
-
-Connect never installs into or edits the LayerFS repository. `package.json`
-links the one LayerFS 2.0 package, `layerfs`, to
-`../layerfs-v2-merge/api/node` (a LayerFS checkout beside this repo); the
-package finds its native addon through the link's real path. The host makes one
-client, `client({ home })`, on its own home (`~/.layerfs-connect/home-2`).
-
-Every machine, Store and bucket is a record in that home; Connect keeps no
-placement settings of its own. A sqlite Store lives on one machine and is put
-on another with Push and Pull; a PostgreSQL Store is a connected database, and
-its projects' Sandboxes run on any machine that supports PostgreSQL Sandboxes.
-A new machine's Sandbox image is the LayerFS bundle's image unless you choose an
-archive; Connect pins no image digest. host/README.md ("Where LayerFS comes
-from", "Deployment") and
-[docs/layerfs-2.0-integration.md](docs/layerfs-2.0-integration.md) give the
-details.
-
-## Develop
-
-Needs Node 24 or later, pnpm, and a pinned LayerFS CLI with its matching daemon.
-Docker is needed for Docker workloads.
-
-```bash
+```sh
 pnpm install
-pnpm dev         # app with hot reload
 pnpm typecheck
-pnpm test:agents # real Pi/bash/subagents against a local test model; no API key needed
-pnpm build       # production build into out/
-pnpm start       # run the production build
+pnpm build
 ```
 
-With Docker running and Connect's LayerFS image/bundle configured, verify real
-managed workspaces in a disposable project (local test model; no API key):
+- Desktop development: `pnpm dev` (electron-vite dev server + Electron).
+- Desktop preview of production bundles: `pnpm build` then `pnpm start`
+  (`electron-vite preview`). Or launch `node_modules/.bin/electron .` after build.
+- Browser web preview: `pnpm web` (Vite on `http://127.0.0.1:1025/`, strict port,
+  spawns a real Host through `HostClient` and proxies validated
+  `POST /__preview/request` and SSE `/__preview/events`).
 
-```bash
-CONNECT_REAL_LAYERFS=1 node --test --test-timeout=200000 host/test/agent-layerfs-real.test.js
-```
+Preview routes (`src/shared/hash-route.ts`):
 
-This covers root and child bash, separate conversation branches, large UTF-8
-output, saves after failed/stopped commands, immediate continuation and restored
-sessions. It removes its own project, worker and temporary state after the run.
+- `#/projects` (default when hash is empty or invalid), `#/storage?focus=store:<name>`,
+  `#/activity`, `#/settings`.
+- `#/projects/<store>/<name>/<tab>/<branch>?commit=<id>&focus=<focus>` (also legacy
+  `#projects/...` without leading slash).
+- `#/sessions/<id>` read-only Session record detail.
+- Legacy `#/chat`, `#chat?session=...`, `#/machines` and `#compute` parse to `null`;
+  `App.tsx` canonicalizes them back to the current valid route (`#/projects` on a
+  fresh load).
+- Project tab slugs: `work`/`worktree`/`worktrees`/`sandboxes`/`storage` resolve to
+  `workspaces`; `live`/`chats`/`sessions`/`runs` resolve to `trajectory`; `blame` ->
+  `files`; `map` -> `history`.
 
-Host tests (each command stays under two minutes):
+## UI surfaces
 
-```bash
-node --test host/test/*.test.js tools/checks/tests/*.test.mjs
-```
+| Route | Surface | Highlights |
+| --- | --- | --- |
+| `#/projects` | Projects (`projects-home.tsx`) | Search, status filter (`All statuses`, `Needs attention`, `Unavailable`, `Unknown`), group (`No grouping`, `By Store`, `By machine`), sort (`Recent activity`, `Name`), 11-column table (`Sessions` count column, plain text Machine cell, `StoreChip`), New project Dialog, Delete project AlertDialog |
+| `#/projects/.../files` | Files (`files-tab.tsx`) | Roving-tabindex file tree, branch and filter/search controls, open-file tablist, Content/Diff view, mono code with line numbers |
+| `#/projects/.../history` | History (`history-tab.tsx`) | Branch filters, Lineage graph keyboard model, Commit detail and diff Sheet, five attribution badges |
+| `#/projects/.../trajectory` | Trajectory (`trajectory-tab.tsx`) | Filters, 14-column operation table, Unknown/partial banners, row evidence expansion, `Import session` Dialog |
+| `#/projects/.../workspaces` | Workspaces (`workspaces-tab.tsx`) | 10 spec columns plus Actions, Mount/Dirty state Badges, Unmount and Discard AlertDialogs; machine names as plain facts |
+| `#/projects/.../activity` and `#/activity` | Activity (`activity-page.tsx`) | Source `journal` or `cli`, 10 columns, outcome and attribution Badges, detail Sheet with redacted argv |
+| `#/sessions/<id>` | Session detail (`session-page.tsx`) | Summary, Commits and attribution table (5 kinds; unknown never Direct), Errors and recovery, Recovery and persistence (`Save now`, `Reconcile`), Recent activity, Commit Sheet; no Open in chat / Continue / Stop |
+| `#/storage` and `?focus=store:<name>` | Storage (`storage-page.tsx`, `store-page.tsx`) | Stores only (SQLite/PostgreSQL), New Store, Push/Pull/Move, Start stopped Store machine, JobsChip/JobPanel with explicit unknown/interrupted states; no Backup, Restore or Bucket controls |
+| `#/settings` | Settings (`settings-page.tsx`) | General card only: Language Select (`en`, `zh-CN`) and LayerFS runtime facts (`Available`/`Unavailable` Badge, version, Store count, CLI path, home, state dir, native daemon state) |
 
-Developer scenario fixtures can still run without the window:
+Status chips combine icon and text Badge on semantic tokens; there are no colored
+LED dots, pulse rings, glow orbs or hover cursor auras. Five Commit attribution
+kinds (`Direct`, `Reconciled`, `Imported`, `Manual`, `Unknown`) use
+`AttributionBadge` with distinct semantic tokens plus icon and label (`Unknown` is
+neutral). All pages use shared shadcn components and `tokens.css` / `styles.css` /
+`cindy-theme.css` semantic tokens, Inter Variable with CJK fallbacks, and fit the
+viewport height via the `flex-1` chain inside `<main>` (tables scroll horizontally
+inside their own container).
 
-```bash
-node host/run-demo.js tour --project <key>  # an existing project; plays in /tour_<n>/
-```
+## Host HTTP and bridge contract
 
-Drive the running app's host from a terminal (it writes
-`~/.layerfs-connect/host.json`):
+All Host HTTP routes require `Authorization: Bearer <token>` on `127.0.0.1` (SSE
+`/api/events` also accepts `?token=`). `POST` bodies are JSON. Errors return
+`{ code, message }` with their HTTP status (500 only for unexpected failures; 503
+preserves `CliUnavailable` / LayerFS unavailable codes; unknown routes return 404
+`not-found`).
 
-```bash
-node tools/connect-run.mjs start tour merge
-```
+| Group | Exposed routes |
+| --- | --- |
+| Status | `GET /api/status` |
+| Projects | `GET`/`POST /api/projects`, `GET`/`DELETE /api/projects/:id`, `GET .../history`, `.../storage-history`, `.../storage-report`, `.../branches`, `.../file-query`, `.../commit-diff`, `.../stats`, `.../commits`, `.../branch-commits`, `.../sandboxes`, `.../fs`, `.../file`; `POST .../sandboxes`, `POST .../close-sandboxes`; `GET`/`DELETE /api/sandboxes/:id`, `POST /api/sandboxes/:id/workspaces`; `GET /api/workspaces/:id/status`, `DELETE /api/workspaces/:id`; `GET /api/project-inits`, `GET /api/project-inits/:id` |
+| Storage (no Backup/Bucket) | `GET /api/storage`, `POST /api/stores`, `POST /api/stores/postgresql`, `GET /api/stores/:id/stats`, `.../observations`, `.../storage-report`, `DELETE /api/stores/:id?confirm=...`, `POST /api/stores/:id/disconnect`, `POST /api/stores/:id/push`, `.../pull`, `.../move`; `GET /api/storage-jobs/:id`, `POST /api/storage-jobs/:id/inspect`, `.../retry`; `GET /api/doctor`, `GET`/`POST /api/doctor-jobs`, `GET /api/doctor-jobs/:id` |
+| Machines (Store support only) | `GET /api/machines`, `POST /api/machines/:id/start` (no create/update/delete/stop/inspect/images/stores routes) |
+| Activity | `GET /api/cli-activity`, `GET /api/cli-activity/:actionId`, `GET /api/cli-activity/:actionId/invocations`, `GET /api/cli-activity/:actionId/invocations/:invId` (all read-only GET) |
+| Sessions (`sessionRecords` present, else 503) | `GET /api/sessions`, `GET /api/sessions/journal`, `GET /api/sessions/versions?project=<key>&commit=<full-id>`, `GET /api/sessions/portable?project=...`, `POST /api/sessions/import`, `GET /api/sessions/:id`, `GET /api/sessions/:id/trace`, `GET /api/sessions/:id/operations`, `GET /api/sessions/:id/operations/:opId`, `GET`/`POST /api/sessions/:id/persistence` (`POST` body action `save`, `reconcile` or `adopt`; UI exposes `Save now` and `Reconcile` for portable Sessions) |
+| Events | `GET /api/events` SSE (`: connected`, `data:` HostEvent frames for `session-journal`, storage, doctor and activity, `: heartbeat` every 15s) |
 
-Dev aids: `CONNECT_VIEW=<hash>` opens a page (`chat`, `projects/<project>[/<tab>]`, `storage`, `compute`); `CONNECT_SHOT=<file.png>` saves a
-screenshot once loaded, then quits (`CONNECT_SHOT_DELAY` waits longer;
-`CONNECT_EVAL=<js>` runs in the page first and prints its result).
+Removed routes deliberately return 404 `not-found` on Host and are also rejected by
+`validateBridgeRequest` (`src/shared/connect-bridge.ts`) with `invalid-request`:
 
-### Browser preview with real LayerFS
+- Bridge-rejected prefixes: `/api/agent`, `/api/demos`, `/api/runs`, `/api/simulations`,
+  `/api/demo-presets`, `/api/demo-runtime`, `/api/buckets`, `/api/platforms` (and
+  non-`/api/` or non-allowlisted paths, tokens in bodies/URLs, unknown methods).
+- Host-404 chat mutations: `POST /api/sessions` (create chat), message/turn/stop/
+  continue/compact/branch/permission or model mutation endpoints on `/api/sessions`.
+  Only `POST /api/sessions/import` and `POST /api/sessions/:id/persistence` mutate
+  journal/persistence metadata without starting any agent.
+- Host-404 storage/machine routes: `/api/stores/:id/backup`, backup/restore routes,
+  `/api/buckets*`, `POST /api/storage/check`, `/api/platforms*`, and machine create,
+  update, delete, stop, inspect, images or stores routes.
+
+## Sessions, persistence and attribution contract
+
+`SessionJournalService` (`host/sessions/service.js`) loads `<state>/chats/<id>/chat.json`
+records at startup and rescans mtimes (`syncFromDisk`) so external writers or
+imports appear without rewriting records. `list()` returns all summaries (each with
+an `archived` flag) sorted by `updated` descending. Records stuck in `running` state
+are reported as `idle` with `execution.phase: "interrupted"`; unknown `provider`,
+`modelId`, `thinkingLevel` or `permissionMode` stay `null` (never fake defaults).
+`detail()` returns `recovery: { required: execution.phase === 'interrupted',
+canContinue: false }`. `GET /api/sessions/journal` returns
+`{ items, total, errors }` (limit clamped 1..1000, default 200) filtered by
+`session`, `project`, `outcome`, `category` and `caller`. `GET .../versions`
+requires `project` and a 40-66 hex `commit` id (`400` otherwise).
+
+Trace rows (`trace()`) combine saved session branch entries from `sessionFileOf(record)`
+(absolute `record.sessionFile`, `chatDir`-relative, or cwd-relative existing path,
+falling back to the first sorted top-level `.jsonl` in `<state>/chats/<id>/`) with
+LayerFS SDK trace lines in `<state>/chats/<id>/traces/<agent>.jsonl` (`chatCalls` in
+`sessions/trace.js`, `layerfs_trace: 1` records), projected by `chatTrace` and linked
+to recorded LayerFS operations (`byTool`). LayerFS operation journals and
+`versionLinks` (`sessions/index.js`, `catalog.js`, `journal.js`, `operations.js`,
+`store.js`, `recorder.js`) correlate recorded operations with Commits on project
+Session branches.
+
+`ImportSessionDialog` (`components/sessions/import-session-dialog.tsx`) reads
+`GET /api/sessions/portable?project=<key>` from the project's LayerFS session store.
+Items already on this host show an `On this host` Badge and `Open` button; valid
+remote items offer `Import` (`POST /api/sessions/import`, path-contained session id
+validation -> 400 on invalid ids). Successful import refreshes Trajectory and opens
+the read-only Session detail route.
+
+Brand compatibility (`src/shared/connect-contracts.ts`):
+
+- New records use `source: layerfs-connect | local-agent | imported-session |
+  reconciliation` and labels `LayerFS Connect`, `LayerFS`, `Agent session`, `Agent
+  tool call`, `LayerFS Activity`, `Commit created by this session`.
+- Legacy metadata (`source: deepseek-harness`, `integration: dsh-layerfs`, `brand:
+  DeepSeek Harness`, `productLabel: LayerFS powered by DeepSeek Harness`) is
+  recognized only by exact structure (`HARNESS_BRAND_METADATA`) and mapped to
+  `legacy-harness` provenance (`Imported from DeepSeek Harness`, `Legacy Harness
+  session`, `Legacy dsh-layerfs record` labels). It is never written into prompts,
+  CLI arguments, file contents, Commit messages, Branch names or raw LayerFS
+  parameters.
+
+Attribution rules (`classifyAttribution`, five `AttributionType` values):
+
+1. `manual` when `manualBinding` or manual attribution evidence is set.
+2. `reconciled` when LayerFS call-log reconciliation evidence links `sessionId` and
+   `commitId` (otherwise `unknown`).
+3. `imported` when legacy Session Receipt / imported-session / legacy-harness
+   evidence provides the relationship.
+4. `direct` only for an unreconciled invocation with non-empty `sessionId`,
+   `toolCallId` and `commitId` (Turn id is recorded for display but not required by
+   rule 1).
+5. `unknown` otherwise. `unknown` is never displayed as `direct` or `Success`.
+
+Original events are preserved (`createInvocationEvent` clones `original`),
+reconciliation returns new objects (`reconcileEvent`) and never mutates originals,
+`linkInvocationCommit` deduplicates `(invocationId, commitId)` pairs, duplicate event
+reporting is idempotent, evidence strings are exposed on badges and in Sheet/detail
+lists, and inferred relationships never masquerade as `Direct`.
+
+## Electron and IPC safety
+
+- `BrowserWindow` uses `sandbox: true`, `contextIsolation: true`,
+  `nodeIntegration: false`, `titleBarStyle: 'hidden'` (macOS `vibrancy: 'sidebar'` and
+  traffic light inset; Windows titleBarOverlay height 38; native menus in main only).
+- Every IPC handler runs `assertSender`: sender must belong to a live
+  `BrowserWindow`, `event.sender` must match `owner.webContents`, and
+  `event.senderFrame` must be `mainFrame`.
+- `validateBridgeRequest` runs in Main on `connect:request` and in preview before
+  proxying. Host token lives only in Main <-> Host memory; it is never sent to the
+  renderer, stored in URLs or localStorage, or written into brand metadata.
+- External links open via `shell.openExternal` restricted to `http:`/`https:`; in-app
+  `will-navigate` blocks non-app origins. Window bounds persist only if >= 900x600
+  numbers (`window-bounds.json` in `userData`).
+- Receipts, Activity rows and displayed CLI arguments pass through redaction and
+  bounded sanitization (`host/activity/redact.js`, sanitizer in `server.js`); LayerFS
+  commands go through the allowlisted CLI adapter, never shell strings from the UI.
+- `before-quit` stops `HostClient` (which stops the Host child) before exiting. Host
+  shutdown closes HTTP server and SSE streams, `Storage`, `SessionJournalService`
+  (draining and closing its SQLite catalog), `Projects` and native Stores, removes
+  owned `host.json`, and flushes Activity (with a 30s forced-exit guard).
+- All three desktop platforms render one shared component tree; platform differences
+  are confined to `src/main/` and platform CSS tokens (`data-platform="darwin"`,
+  `?mac=1` in preview).
+
+## Packaging
+
+`electron-builder.yml` packages `out/**/*`, `host/**/*` (unpacked via `asarUnpack`),
+`resources/**/*`, `package.json` and `pnpm-lock.yaml`, and copies
+`resources/runtime` to `<resources>/runtime` via `extraResources`. Targets:
+
+- `pnpm package:win` -> NSIS installer and portable x64 (per-user, non-one-click,
+  `deleteAppDataOnUninstall: false`).
+- `pnpm package:linux` -> AppImage and deb x64.
+- `pnpm package:mac` -> DMG and ZIP for x64 and arm64 (`hardenedRuntime: true`,
+  entitlements in `resources/entitlements.mac.plist`).
+
+Release automation must stage real platform binaries into `resources/runtime`
+before running a package script (see `resources/runtime/README.md`):
+
+- `node` or `node.exe` (optional when relying on Electron's embedded Node runtime,
+  which also works)
+- `bin/layerfs` (or `bin/layerfs.exe` on Windows)
+- `bin/layerfs-daemon` (macOS native daemon where applicable)
+- `manifest.json` with pinned versions, platform and architecture
+
+Developer ID signing and notarization credentials are release-pipeline secrets and
+are never committed. Cross-platform installers must be built and smoke-tested on
+their target OS/architecture; Linux and macOS installers cannot be verified by a
+Windows build alone.
+
+## Tests and verification
 
 ```sh
-export LAYERFS_CONNECT_CLI=/absolute/path/to/layerfs
-export LAYERFS_CONNECT_DAEMON=/absolute/path/to/layerfs-daemon
-pnpm --dir desktop web
+pnpm -s typecheck
+pnpm -s build
+node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs
+node --test --test-timeout=60000 host/test/server.test.js host/test/chat-trace.test.js host/test/trajectory.test.js host/test/layerfs2.test.js host/test/doctor.test.js host/test/history.test.js host/test/project-reads.test.js host/test/storage-observations.test.js host/test/activity-scaling.test.js host/test/activity-project-association.test.js host/test/simulation-activity.test.js
 ```
 
-Open http://127.0.0.1:1025/. Preview uses a private temporary LayerFS home;
-set `LFS_STATE` to reuse a private preview root. Real resources start only through
-explicit actions. No simulation mode, seeded Example chat or fake-data fallback
-exists. Remove old `LAYERFS_CONNECT_MODE=sim` launch settings; they are rejected.
+`node --test` importing `.ts` files on Node 24 prints
+`MODULE_TYPELESS_PACKAGE_JSON`; that warning is expected. Pass explicit files (not a
+bare directory) to `node --test`.
 
-### Real CLI demo presets
+Windows environment caveats in the wider legacy suites (report separately; do not
+weaken product code to hide them):
 
-Populate a dedicated demo home with real machines, stores, projects and history:
+- `test/web-preview-host.test.mjs` has one assertion expecting forward-slash
+  `isolation/scratch/` paths and fails against Windows backslashes.
+- `host/test/activity.test.js`, `cli-adapter.test.js`, `cli-progress.test.js` and
+  `activity-pressure.test.js` execute fake `#!/bin/sh` scripts or POSIX shells that
+  cannot spawn natively on Windows (or fall through to WSL and time out).
+- Parts of `host/test/session-store.test.js` leave SQLite handles open before
+  `rmSync` cleanup (`EPERM` on Windows) or rely on POSIX `chmod` unwritable-directory
+  semantics. `test/session-journal-service.test.mjs` covers the Host session service
+  cross-platform and closes the service/catalog before deleting temp directories.
+- `ui-contracts.test.mjs` enforces shadcn composition, semantic tokens, spacing,
+  accessibility, `h-svh` bans, and the removal of Machine/Backup/Bucket and
+  Chat/Agent-harness surfaces.
 
-```sh
-node tools/demo-fixtures.mjs presets
-node tools/demo-fixtures.mjs plan --preset studio
-node tools/demo-fixtures.mjs setup --preset studio
-node tools/demo-fixtures.mjs preview --preset studio
-node tools/demo-fixtures.mjs verify --preset studio
-```
+## Browser preview testing notes
 
-`reset` rebuilds fixture data while retaining VMs; `teardown` removes confirmed
-fixture-owned resources. `--via desktop` uses the existing desktop management
-routes, with CLI history seeding. Every run is correlated in CLI Activity.
-See [CLI demo presets](docs/cli-demo-fixtures.md) for lighter presets, capture
-verification, prerequisites and ownership/reset rules.
-
-Machine-local preview paths may also be set in ignored `desktop/.env.local`.
-`LFS_STATE` retains the preview home across restarts. `LAYERFS_BUNDLE` can select
-a sealed Linux bundle built from the same source as the pinned CLI, without
-replacing the shared cache used by other LayerFS installations. Explicit local
-preview pins (`LFS_STATE`, CLI, daemon, bundle and `XDG_CACHE_HOME`) take precedence
-over an inherited launch environment and reload through Vite. Other environment
-variables retain their normal shell precedence.
+Because preview holds SSE open, Playwright must use `domcontentloaded` plus explicit
+selector waits (never `networkidle`). Verify `1280x820`, `900x600` and `?mac=1` before
+the hash. Never place fake data in product code or build a separate demo page; for
+populated-state checks without a LayerFS daemon, intercept `POST /__preview/request`
+via `page.route` in a script outside the repository, leave SSE untouched, block
+non-GET mutations, and report that results came from controlled interception.

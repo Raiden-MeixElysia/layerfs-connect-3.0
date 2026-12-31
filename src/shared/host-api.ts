@@ -247,9 +247,6 @@ export interface ProjectSummary {
   /** The machine its Store is on (sqlite), where its Sandboxes run. */
   machine: string | null
   created: number | null
-  /** The demo whose run made this project, when a run made it. */
-  demo?: string | null
-  run?: string | null
   /** Its Store's SDK state. Busy and unresolved can also refuse project reads. */
   storeState?: StoreState | string | null
   storeOp?: SdkOperation | null
@@ -1018,22 +1015,12 @@ export interface RunLive {
   last: Record<string, { method: string; ok: boolean; code: string | null; at: number }>
 }
 
-/** One server-sent event on /api/events. */
-export type RunEvent =
-  | { type: 'run'; run: RunSummary }
-  | { type: 'run-removed'; id: string; demo: string }
-  | { type: 'agent'; run: string; agent: AgentRun }
-  | { type: 'step'; run: string; step: StepResult }
-  | { type: 'call'; run: string; call: TraceCall }
-  | { type: 'message'; run: string; message: RunDetail['messages'][number] }
-  | { type: 'checks'; run: string; checks: CheckResult[] }
-  | { type: 'live'; run: string; live: RunLive }
-
-/** Every server-sent event on /api/events: the runs' events, the agents' chat events, and Storage's. */
-export type HostEvent = RunEvent
-  | { type: 'chat'; session: import('./agent-api').AgentSessionDetail }
-  | { type: 'chat-navigate'; fromId: string; sessionId: string }
+/** Every server-sent event on /api/events. */
+export type HostEvent =
+  | { type: 'session-journal'; sessionId: string }
   /** A storage job moved on, or ended. */
   | { type: 'storage-job'; job: StorageJob }
   /** The storage view changed (a listing ended, a job ended): read /api/storage again. */
   | { type: 'storage' }
+  | { type: 'doctor'; id: string; state: string }
+  | { type: 'cli-activity'; actionId?: string; cleared?: boolean }

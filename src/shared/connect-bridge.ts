@@ -84,6 +84,8 @@ export function validateBridgeRequest(req: unknown): req is BridgeRequest {
   let url: URL
   try { url = new URL(path, 'http://127.0.0.1') } catch { return false }
   if (url.origin !== 'http://127.0.0.1' || !url.pathname.startsWith('/api/') || url.pathname === '/api/events') return false
+  const removed = ['/api/agent', '/api/demos', '/api/runs', '/api/simulations', '/api/demo-presets', '/api/demo-runtime', '/api/buckets', '/api/platforms']
+  if (removed.some((base) => url.pathname === base || url.pathname.startsWith(`${base}/`))) return false
   if (method === 'GET' && body !== undefined) return false
   if (req && 'action' in (req as Record<string, unknown>) && (req as BridgeRequest).action !== undefined && !sanitizeBridgeAction((req as BridgeRequest).action)) return false
   return true

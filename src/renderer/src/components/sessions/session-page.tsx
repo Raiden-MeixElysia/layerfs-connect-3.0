@@ -8,14 +8,14 @@ import {
   FolderGit2,
   GitBranch,
   GitCommitHorizontal,
-  MessageSquare,
+  Clock,
   RotateCw,
   Save,
   ShieldQuestion,
   TriangleAlert,
   Workflow,
 } from 'lucide-react'
-import type { AgentSessionDetail } from '@shared/agent-api'
+import type { SessionRecordDetail } from '@shared/session-api'
 import type { JournalPage, JournalRow, VersionLinksResult } from '@shared/connect-data'
 import type { TracePage } from '@shared/host-api'
 
@@ -35,7 +35,6 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Spinner } from '@/components/ui/spinner'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ago, shortId, when } from '@/data/format'
-import { agentHost } from '@/host/agent-client'
 import { host, type SessionPersistence } from '@/host/client'
 import { useHostQuery, usePoll } from '@/host/use-host'
 import { t, useI18n } from '@/i18n'
@@ -84,10 +83,9 @@ function isFullCommitId(id: string): boolean {
   return /^[0-9a-f]{40,66}$/i.test(id)
 }
 
-export function SessionPage({ sessionId, onBack, onOpenChat, onOpenProject, onOpenCommit }: {
+export function SessionPage({ sessionId, onBack, onOpenProject, onOpenCommit }: {
   sessionId: string
   onBack?: () => void
-  onOpenChat: (id: string) => void
   onOpenProject?: (project: string) => void
   onOpenCommit: (project: string, branch: string | undefined, commitId: string) => void
 }) {
@@ -100,8 +98,8 @@ export function SessionPage({ sessionId, onBack, onOpenChat, onOpenProject, onOp
 
   const query = useHostQuery(async () => {
     const settled = await Promise.allSettled([
-      agentHost.session(sessionId),
-      agentHost.trace(sessionId, { limit: 300 }),
+      host.session(sessionId),
+      host.sessionTrace(sessionId, { limit: 300 }),
       host.journal({ session: sessionId, limit: 500 }),
       host.sessionPersistence(sessionId),
     ] as const)
@@ -173,7 +171,6 @@ export function SessionPage({ sessionId, onBack, onOpenChat, onOpenProject, onOp
       commitSheetOpen={commitSheetOpen}
       onCloseCommitSheet={() => setCommitSheetOpen(false)}
       onReload={() => { setActionError(null); query.reload() }}
-      onOpenChat={() => onOpenChat(session.id)}
       onOpenProject={onOpenProject}
       onOpenCommit={onOpenCommit}
       onOpenCommitDetails={(id) => { setSelectedCommitId(id); setCommitSheetOpen(true) }}
@@ -194,8 +191,8 @@ export function SessionPage({ sessionId, onBack, onOpenChat, onOpenProject, onOp
   )
 }
 
-function SessionBody({ session, trace, journal, persistence, journalError, persistenceError, partialErrors, loading, reconnecting, stale, busyAction, actionError, selectedCommitId, commitSheetOpen, onCloseCommitSheet, onReload, onOpenChat, onOpenProject, onOpenCommit, onOpenCommitDetails, onPersistenceAction }: {
-  session: AgentSessionDetail
+function SessionBody({ session, trace, journal, persistence, journalError, persistenceError, partialErrors, loading, reconnecting, stale, busyAction, actionError, selectedCommitId, commitSheetOpen, onCloseCommitSheet, onReload, onOpenProject, onOpenCommit, onOpenCommitDetails, onPersistenceAction }: {
+  session: SessionRecordDetail
   trace?: TracePage
   journal?: JournalPage
   persistence?: SessionPersistence
@@ -211,7 +208,6 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
   commitSheetOpen: boolean
   onCloseCommitSheet: () => void
   onReload: () => void
-  onOpenChat: () => void
   onOpenProject?: (project: string) => void
   onOpenCommit: (project: string, branch: string | undefined, commitId: string) => void
   onOpenCommitDetails: (id: string) => void
@@ -321,7 +317,7 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
   ) : session.state === 'error' ? (
     <Badge variant="outline" className="border-destructive/30 bg-destructive/[0.06] font-medium text-destructive"><CircleAlert aria-hidden="true" />{t('Error')}</Badge>
   ) : (
-    <Badge variant="outline" className="font-medium text-muted-foreground"><MessageSquare aria-hidden="true" />{t('Idle')}</Badge>
+    <Badge variant="outline" className="font-medium text-muted-foreground"><Clock aria-hidden="true" />{t('Recorded')}</Badge>
   )
 
   return (
@@ -358,9 +354,6 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
           }
           actions={
             <>
-              <Button size="sm" className="rounded-lg" onClick={onOpenChat}>
-                <MessageSquare data-icon="inline-start" />{t('Open in chat')}
-              </Button>
               {project && onOpenProject && (
                 <Button size="sm" variant="outline" className="rounded-lg" onClick={() => onOpenProject(project)}>
                   <FolderGit2 data-icon="inline-start" />{t('Open project')}
@@ -453,7 +446,7 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
                       title={`${session.workspace.head} · ${t('View Commit details')}`}
                       className="mt-1 block rounded font-mono text-xs text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      {shortId(session.workspace.head)} · {t('{n} commits', { n: session.workspace.commitCount })}
+                      {shortId(session.workspace.head)}{session.workspace.commitCount !== null ? ` · ${t('{n} commits', { n: session.workspace.commitCount })}` : ''}
                     </button>
                   )}
                 </SummaryFact>
@@ -519,15 +512,9 @@ function SessionBody({ session, trace, journal, persistence, journalError, persi
               </CardHeader>
               <CardContent className="flex flex-col gap-2.5 px-4 font-sans text-xs">
                 <div className="flex flex-wrap items-center gap-2">
-                  {session.recovery?.required ? (
+                  {session.recovery?.required && (
                     <Badge variant="outline" className="border-warning/35 bg-warning/[0.08] text-warning"><TriangleAlert aria-hidden="true" />{t('Recovery required')}</Badge>
-                  ) : (
-                    <Badge variant="outline" className="font-normal text-muted-foreground"><CheckCircle2 aria-hidden="true" />{t('No recovery required')}</Badge>
                   )}
-                  <Badge variant="outline" className={session.recovery?.canContinue ? 'border-success/30 text-success' : 'font-normal text-muted-foreground'}>
-                    {session.recovery?.canContinue ? <CheckCircle2 aria-hidden="true" /> : <ShieldQuestion aria-hidden="true" />}
-                    {session.recovery?.canContinue ? t('Can continue') : t('Continue not confirmed')}
-                  </Badge>
                 </div>
                 {session.error && (
                   <Alert variant="destructive" className="rounded-xl font-sans">
@@ -923,14 +910,14 @@ function SummaryFact({ label, children }: { label: string; children: React.React
   )
 }
 
-function workspaceStateIcon(state: string) {
+function workspaceStateIcon(state: string | null) {
   if (state === 'ready' || state === 'running') return <CheckCircle2 aria-hidden="true" />
   if (state === 'error') return <CircleAlert aria-hidden="true" />
-  if (state === 'closed') return <GitBranch aria-hidden="true" />
-  return <Spinner aria-hidden="true" className="motion-reduce:animate-none" />
+  if (state === 'pending' || state === 'preparing' || state === 'saving') return <Spinner aria-hidden="true" className="motion-reduce:animate-none" />
+  return <GitBranch aria-hidden="true" />
 }
 
-function workspaceStateLabel(state: string, t: (key: string) => string): string {
+function workspaceStateLabel(state: string | null, t: (key: string) => string): string {
   const labels: Record<string, string> = {
     pending: 'Pending',
     preparing: 'Preparing',
@@ -940,7 +927,7 @@ function workspaceStateLabel(state: string, t: (key: string) => string): string 
     closed: 'Closed',
     error: 'Error',
   }
-  return t(labels[state] ?? 'Unknown')
+  return t(labels[state ?? ''] ?? 'Unknown')
 }
 
 function localOnlyLabel(reason: string, t: (key: string) => string): string {

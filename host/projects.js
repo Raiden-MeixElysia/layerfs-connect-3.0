@@ -21,7 +21,7 @@
 import { projectReads, HISTORY_PAGE_SIZE } from './project-reads.js'
 import { StorageObservations } from './storage-observations.js'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { keyOf, projectRef } from './config.js'
 import { layerfs, linkedVersion, pages, PAGE, VIEW_WAIT_MS, workspacesOf, sandboxObservation } from './layerfs.js'
@@ -130,14 +130,12 @@ export class Projects {
   /**
    * @param {object} options
    * @param {object} options.spec config.js's resolved spec
-   * @param {() => object | null} [options.runs] the RunManager, when loaded
    * @param {object} [options.daemon] what main.js's native daemon record did
    * @param {(line: string) => void} [options.log]
    * @param {object} [options.client] a LayerFS client (tests pass a stand-in)
    */
-  constructor({ spec, runs = () => null, daemon = null, log = (line) => process.stderr.write(`${line}\n`), client = null }) {
+  constructor({ spec, daemon = null, log = (line) => process.stderr.write(`${line}\n`), client = null }) {
     this.spec = spec
-    this.runs = runs
     this.daemon = daemon
     this.log = log
     this.lfs = client ?? layerfs(spec)
@@ -169,39 +167,9 @@ export class Projects {
 
   // ---------- projects ----------
 
-  /** project key -> { demo, run }: the runs that made projects. */
-  madeBy() {
-    const made = new Map()
-    const manager = this.runs()
-    if (manager) {
-      try {
-        for (const r of manager.runs()) if (r?.project && r.kind !== 'live' && !made.has(r.project)) made.set(r.project, { demo: r.demo ?? null, run: r.id ?? null })
-        return made
-      } catch (error) {
-        this.log(`[host] runs(): ${error?.message ?? error}; reading run.json files instead`)
-      }
-    }
-    let folders = []
-    try {
-      folders = readdirSync(this.spec.runs, { withFileTypes: true }).filter((d) => d.isDirectory())
-    } catch {
-      return made
-    }
-    for (const folder of folders) {
-      try {
-        const r = JSON.parse(readFileSync(join(this.spec.runs, folder.name, 'run.json'), 'utf8'))
-        if (typeof r?.project === 'string' && r.kind !== 'live' && !made.has(r.project)) made.set(r.project, { demo: r.demo ?? null, run: r.id ?? folder.name })
-      } catch {
-        // a run folder without a readable record made no project we can name
-      }
-    }
-    return made
-  }
-
   /** ProjectSummary of a project.list/get record. `join` (Store name -> { storeState }) adds the Store's state. */
-  summary(p, made, join = null) {
+  summary(p, join = null) {
     const key = keyOf(p)
-    const by = made.get(key)
     return {
       name: p.name,
       key,
@@ -209,8 +177,6 @@ export class Projects {
       kind: p.kind ?? null,
       machine: p.machine ?? null,
       created: p.created ?? null,
-      demo: by?.demo ?? null,
-      run: by?.run ?? null,
       ...(join ? { storeState: join.get(p.store)?.state ?? null, storeOp: join.get(p.store)?.op ?? null } : {}),
     }
   }
@@ -243,7 +209,7 @@ export class Projects {
     const completion = this.lfs.project
       .init(key, source ?? emptySource, { on_progress })
       .then(
-        (made) => Object.assign(job, { step: 'done', project: this.summary(made, new Map()) }),
+        (made) => Object.assign(job, { step: 'done', project: this.summary(made) }),
         (error) => {
           Object.assign(job, { step: 'failed', error: { ...refusalOf(error), ...(error?.transport ? { transport: error.transport } : {}) } })
           this.log(`[host] creating ${key}: ${error?.message ?? error}`)
@@ -272,11 +238,10 @@ export class Projects {
 
   /** ProjectSummary[]. */
   async list() {
-    const made = this.madeBy()
     const records = await pages((p) => this.lfs.project.list(p))
     // set by the host (storage.js projectJoin); a failure leaves the field out
     const join = this.storeJoin ? await this.storeJoin().catch(() => null) : null
-    return records.map((p) => this.summary(p, made, join))
+    return records.map((p) => this.summary(p, join))
   }
 
   /** project.get of a key. */
@@ -315,7 +280,7 @@ export class Projects {
     const storeFacts = { storeState: status?.state ?? null, storeOp: opOf(status?.op), storeDown: status?.down_reason ?? null }
     if (!Array.isArray(listed)) {
       return {
-        project: { ...this.summary(record, this.madeBy()), ...storeFacts, refusal: listed.refused },
+        project: { ...this.summary(record), ...storeFacts, refusal: listed.refused },
         branches: [],
         layers: [],
         sandboxes: sandboxes.map((s) => sandboxInfo(s)),
@@ -331,7 +296,7 @@ export class Projects {
     const main = listed.find((b) => b.name === 'main')
     const file = status?.file
     return {
-      project: { ...this.summary(record, this.madeBy()), ...storeFacts },
+      project: { ...this.summary(record), ...storeFacts },
       branches,
       // 2.0 lists none of main's Layers but its newest (§9 Q3)
       layers: main?.base ? [{ id: main.base, message: '', at: null, from: null }] : [],

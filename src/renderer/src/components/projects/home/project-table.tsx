@@ -1,5 +1,5 @@
 import { useI18n } from '@/i18n'
-import { Bot, CheckCircle2, CircleAlert, Clock, FolderGit2, GitBranch, HelpCircle, MessageSquare, PowerOff, RefreshCw, ServerOff, ShieldAlert, Trash2 } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Clock, FolderGit2, GitBranch, HelpCircle, MessageSquare, PowerOff, RefreshCw, ServerOff, ShieldAlert, Trash2 } from 'lucide-react'
 import type { ProjectSummary } from '@shared/host-api'
 
 import type { StoreFacts } from '@/components/projects/store-facts'
@@ -9,14 +9,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ago, shortId, when } from '@/data/format'
-import { cn } from '@/lib/utils'
 
 const QUIET = new Set(['idle', 'in_use', 'ready'])
 export const storeNeedsWord = (facts: StoreFacts) => (!!facts.state && !QUIET.has(facts.state)) || !!facts.op
 
 export interface ProjectChats {
   count: number
-  working: number
   updated: number | null
 }
 
@@ -34,7 +32,7 @@ export interface ProjectRowData {
   project: ProjectSummary
   facts: StoreFacts
   chats: ProjectChats | undefined
-  lastSession?: { id: string; title: string; updated: number; state: string } | null
+  lastSession?: { id: string; title: string; updated: number | null; state: string } | null
   runs: RunsOn[] | null
   activity: number | null
   detail: ProjectDetailInfo
@@ -42,7 +40,7 @@ export interface ProjectRowData {
 
 export function ProjectRowStatus({ row }: { row: ProjectRowData }) {
   const { t } = useI18n()
-  const { project, detail, chats } = row
+  const { project, detail } = row
   const st = project.storeState
   if (detail.state === 'error' || st === 'down')
     return <Badge variant="outline" className="border-destructive/30 font-normal text-destructive" title={detail.error?.message ?? project.storeDown ?? undefined}><ServerOff aria-hidden="true" />{st === 'down' ? t('Store down') : t('Unavailable')}</Badge>
@@ -52,8 +50,6 @@ export function ProjectRowStatus({ row }: { row: ProjectRowData }) {
     return <Badge variant="outline" className="font-normal text-muted-foreground"><HelpCircle aria-hidden="true" />{t('Unknown')}</Badge>
   if (project.refusal)
     return <Badge variant="outline" className="border-warning/35 font-normal text-warning"><ShieldAlert aria-hidden="true" />{t('Refused')}</Badge>
-  if ((chats?.working ?? 0) > 0)
-    return <Badge variant="outline" className="border-info/30 font-normal text-info"><Bot aria-hidden="true" />{t('Running')}</Badge>
   if (detail.state === 'loading' && detail.branch === null)
     return <Badge variant="outline" className="font-normal text-muted-foreground"><Clock aria-hidden="true" />{t('Reading…')}</Badge>
   if (project.storeDown)
@@ -84,7 +80,7 @@ export function ProjectTable({ rows, now, onOpen, onDeleteProject, onOpenSession
             <TableHead className="min-w-28">{t('Last activity')}</TableHead>
             <TableHead className="min-w-28">{t('Machine')}</TableHead>
             <TableHead className="min-w-40">{t('Store')}</TableHead>
-            <TableHead className="min-w-32">{t('Running agents')}</TableHead>
+            <TableHead className="min-w-32">{t('Sessions')}</TableHead>
             <TableHead className="min-w-48">{t('Recent session')}</TableHead>
             <TableHead className="w-14 text-right"><span className="sr-only">{t('Actions')}</span></TableHead>
           </TableRow>
@@ -170,10 +166,11 @@ export function ProjectTable({ rows, now, onOpen, onDeleteProject, onOpenSession
                   </div>
                 </TableCell>
                 <TableCell className="py-2.5">
-                  <Badge variant="outline" className={cn('font-normal', chats?.working ? 'border-info/30 text-info' : 'text-muted-foreground')}>
-                    <Bot aria-hidden="true" />
-                    {chats?.working ? t('{n} running', { n: chats.working }) : t('Idle')}
-                  </Badge>
+                  {chats?.count ? (
+                    <span className="font-sans text-xs tabular-nums text-foreground">{chats.count}</span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
                 </TableCell>
                 <TableCell className="max-w-56 py-2.5" onClick={(event) => event.stopPropagation()}>
                   {session ? (

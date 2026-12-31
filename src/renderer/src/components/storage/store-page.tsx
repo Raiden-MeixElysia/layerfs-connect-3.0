@@ -15,7 +15,7 @@ import { canAddProject, type StoreActions, StoreMenu, StoreStateBadges } from '@
 import { Crumbs } from '@/components/tabs/crumbs'
 import { Button } from '@/components/ui/button'
 import { ago, bytes, when } from '@/data/format'
-import { chatLive, chatProject, useChatSessions } from '@/host/use-chat-sessions'
+import { sessionProject, useSessionRecords } from '@/host/use-session-records'
 import type { ProjectCatalog } from '@/host/use-projects'
 import { cn } from '@/lib/utils'
 import type { MachineSandbox, StorageJob, StorageView } from '@shared/host-api'
@@ -48,14 +48,14 @@ function SectionTitle({ id, children }: { id?: string; children: React.ReactNode
 export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, onBack, back: backTo, onOpenProject }: Props) {
   useI18n()
   const s = view.stores.find((x) => x.name === name)
-  const { sessions } = useChatSessions(name)
+  const { sessions } = useSessionRecords(name)
   const chats = useMemo(() => {
-    const by = new Map<string, { count: number; working: number; updated: number }>()
+    const by = new Map<string, { count: number; updated: number }>()
     for (const c of sessions ?? []) {
-      const key = chatProject(c)
+      const key = sessionProject(c)
       if (!key || c.archived) continue
-      const n = by.get(key) ?? { count: 0, working: 0, updated: 0 }
-      by.set(key, { count: n.count + 1, working: n.working + (chatLive(c) ? 1 : 0), updated: Math.max(n.updated, c.updated) })
+      const n = by.get(key) ?? { count: 0, updated: 0 }
+      by.set(key, { count: n.count + 1, updated: Math.max(n.updated, c.updated ?? 0) })
     }
     return by
   }, [sessions])
@@ -182,7 +182,7 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
             <div role="row" className={cn('hidden gap-x-3 border-b px-4 py-2 text-[11px] font-medium text-muted-foreground @min-[36rem]/store:grid', COLS)}>
               <span role="columnheader">{t('Project')}</span>
               <span role="columnheader">{t('Runs on')}</span>
-              <span role="columnheader">{t('Chats')}</span>
+              <span role="columnheader">{t('Sessions')}</span>
               <span role="columnheader">{t('Last activity')}</span>
               <span />
             </div>
@@ -219,12 +219,7 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
                       <RunsOnChips runs={sandboxes ? runsOn(boxes) : null} />
                     </span>
                     <span role="cell" className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
-                      {!c?.count ? '—' : (
-                        <>
-                          <span className="text-foreground/85">{c.count}</span>
-                          {c.working > 0 && <span className="ml-1.5 text-primary">{t('{n} working', { n: c.working })}</span>}
-                        </>
-                      )}
+                      {!c?.count ? '—' : <span className="text-foreground/85">{c.count}</span>}
                     </span>
                     <span role="cell" className="min-w-0 truncate text-xs tabular-nums text-muted-foreground" title={activity ? when(activity) : undefined}>
                       {activity ? ago(activity, now) : '—'}

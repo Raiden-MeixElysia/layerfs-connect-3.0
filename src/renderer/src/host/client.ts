@@ -1,7 +1,18 @@
 // The Connect host's HTTP API (host/README.md), typed by @shared/host-api.
-import type { BackupFile, CommitInfo, DemoDetail, DemoSummary, DoctorReport, FsEntry, HostEvent, HostStatus, MachinesView, NewMachine, NewProjectInput, ProjectInitJob, ProjectState, ProjectSummary, RefusalDetail, RunDetail, RunSummary, SandboxInfo, SandboxRecord, StorageJob, StorageView, TracePage } from '@shared/host-api'
+import type { CommitInfo, DoctorReport, FsEntry, HostEvent, HostStatus, MachinesView, NewProjectInput, ProjectInitJob, ProjectState, ProjectSummary, RefusalDetail, SandboxInfo, SandboxRecord, StorageJob, StorageView, TracePage } from '@shared/host-api'
 import type { BridgeRequest, HostBridgeState } from '@shared/connect-bridge'
 import type { CommitDiffPage, JournalPage, JournalRow, SessionOperationDetail, VersionLinksResult } from '@shared/connect-data'
+import type { SessionRecordDetail, SessionRecordSummary } from '@shared/session-api'
+
+export interface PortableSession {
+  session_id: string
+  branch: string
+  head: string | null
+  valid: boolean
+  problem: string | null
+  local: boolean
+  manifest?: { title?: string; created_at?: string } | null
+}
 
 /** A refused call: LayerFS's code, its text (naming any status or clearing call) and its detail (entity, phase, op, related). */
 export class HostError extends Error {
@@ -75,8 +86,7 @@ const ROUTE_LABELS: [RegExp, string][] = [
   [/^\/api\/machines/, 'Machine change'],
   [/^\/api\/stores/, 'Store change'],
   [/^\/api\/storage/, 'Storage operation'],
-  [/^\/api\/buckets/, 'Bucket change'],
-  [/^\/api\/agent\/sessions/, 'Session change'],
+  [/^\/api\/sessions\//, 'Session journal'],
 ]
 
 function actionFor(method: string, path: string): BridgeRequest['action'] | undefined {
@@ -101,8 +111,8 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   return reply.data as T
 }
 
-const q = (params: Record<string, string | number | undefined>) => {
-  const s = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][]).toString()
+const q = (params: Record<string, string | number | null | undefined>) => {
+  const s = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null) as [string, string][]).toString()
   return s ? `?${s}` : ''
 }
 const enc = encodeURIComponent
@@ -122,18 +132,10 @@ const projectsChanged = <T>(value: T): T => {
 
 export const host = {
   status: () => call<HostStatus>('GET', '/api/status'),
-  /** Compute's machines (layerfs#533); `available: false` on a LayerFS with none. */
+  /** Machines visible to LayerFS (used to locate Stores and Workspaces; `available: false` on a LayerFS with none). */
   machines: () => call<MachinesView>('GET', '/api/machines'),
-  /** A VM. */
-  createMachine: (input: NewMachine) => call<unknown>('POST', '/api/machines', input),
-  /** machine.start: a stopped machine and its worker (nothing else starts one, #535 D11). */
+  /** Starts a Store's machine so its Store can be reached (nothing else starts one, #535 D11). */
   startMachine: (name: string) => call<unknown>('POST', `/api/machines/${enc(name)}/start`),
-  /** machine.stop: refused InUse while Sandboxes run on it (detail.related names them). */
-  stopMachine: (name: string) => call<unknown>('POST', `/api/machines/${enc(name)}/stop`),
-  /** Removes a VM; refused InUse while it holds Stores or running Sandboxes. */
-  removeMachine: (name: string) => call<unknown>('DELETE', `/api/machines/${enc(name)}`),
-  /** A built-in's { image, docker, wsl }, or a VM's { cpus, memory }. */
-  updateMachine: (name: string, changes: { image?: string; docker?: string; wsl?: string; cpus?: number; memory?: number }) => call<unknown>('POST', `/api/machines/${enc(name)}/update`, changes),
   projects: () => call<ProjectSummary[]>('GET', '/api/projects'),
   /** A new project: Init from `input.source` (absolute) or empty; into the existing Store `input.store` when given, else a new Store (layerfs#506). */
   createProject: (input: NewProjectInput) => call<ProjectInitJob>('POST', '/api/projects', input),
@@ -151,17 +153,24 @@ export const host = {
     call<CommitDiffPage>('GET', `${at(project)}/commit-diff${q({ branch, commit, cursor, from })}`),
   workspaceStatus: (ws: string) => call<Record<string, unknown>>('GET', `/api/workspaces/${enc(ws)}/status`),
   versionLinks: (project: string, commit: string) =>
-    call<VersionLinksResult>('GET', `/api/agent/versions${q({ project, commit })}`),
+    call<VersionLinksResult>('GET', `/api/sessions/versions${q({ project, commit })}`),
+  sessions: () => call<SessionRecordSummary[]>('GET', '/api/sessions'),
+  session: (id: string) => call<SessionRecordDetail>('GET', `/api/sessions/${enc(id)}`),
+  sessionTrace: (id: string, o: { before?: number; limit?: number } = {}) =>
+    call<TracePage>('GET', `/api/sessions/${enc(id)}/trace${q(o)}`),
+  portableSessions: (project: string) => call<PortableSession[]>('GET', `/api/sessions/portable${q({ project })}`),
+  importSession: (input: { project: string; sessionId: string; binding?: { from: string; to: string } | null }) =>
+    call<{ session: SessionRecordDetail; missingArtifacts: unknown[]; binding: { from: string; to: string } | null }>('POST', '/api/sessions/import', input),
   sessionOperations: (id: string, params: Record<string, string | number | undefined> = {}) =>
-    call<{ items: Record<string, unknown>[]; total: number; from: number; counts?: { operations: number; links: number; unknown: number } }>('GET', `/api/agent/sessions/${enc(id)}/operations${q(params)}`),
+    call<{ items: Record<string, unknown>[]; total: number; from: number; counts?: { operations: number; links: number; unknown: number } }>('GET', `/api/sessions/${enc(id)}/operations${q(params)}`),
   operationDetail: (id: string, opId: string) =>
-    call<SessionOperationDetail>('GET', `/api/agent/sessions/${enc(id)}/operations/${enc(opId)}`),
+    call<SessionOperationDetail>('GET', `/api/sessions/${enc(id)}/operations/${enc(opId)}`),
   sessionPersistence: (id: string) =>
-    call<SessionPersistence>('GET', `/api/agent/sessions/${enc(id)}/persistence`),
+    call<SessionPersistence>('GET', `/api/sessions/${enc(id)}/persistence`),
   sessionPersistenceAction: (id: string, action: 'save' | 'reconcile' | 'adopt') =>
-    call<SessionPersistence>('POST', `/api/agent/sessions/${enc(id)}/persistence`, { action }),
+    call<SessionPersistence>('POST', `/api/sessions/${enc(id)}/persistence`, { action }),
   journal: (params: { project?: string; session?: string; limit?: number; outcome?: string; category?: string; caller?: string } = {}) =>
-    call<JournalPage>('GET', `/api/agent/journal${q({ project: params.project, session: params.session, limit: params.limit, outcome: params.outcome, category: params.category, caller: params.caller })}`),
+    call<JournalPage>('GET', `/api/sessions/journal${q({ project: params.project, session: params.session, limit: params.limit, outcome: params.outcome, category: params.category, caller: params.caller })}`),
   cliActivity: (params: { origin?: string; status?: string; search?: string; limit?: number } = {}) =>
     call<{ items: CliActivityAction[]; next: string | null; warning: string | null; cleared?: boolean }>('GET', `/api/cli-activity?summary=1&${new URLSearchParams({ origin: params.origin ?? 'all', status: params.status ?? 'all', search: params.search ?? '', ...(params.limit ? { limit: String(params.limit) } : {}) }).toString()}`),
   cliActivityInvocations: (actionId: string, limit = 100, after?: string) =>
@@ -198,27 +207,9 @@ export const host = {
   removeProject: (project: string) =>
     call<{ removed: true }>('DELETE', `${at(project)}`).then(projectsChanged),
 
-  // ---------- scenarios and their runs (host/runs) ----------
-
-  demos: () => call<DemoSummary[]>('GET', '/api/demos'),
-  demo: (id: string) => call<DemoDetail>('GET', `/api/demos/${enc(id)}`),
-  /** Plays scenario `id` on `project` (a project key: `store/name` in a shared Store), in a folder of its own. */
-  startRun: (id: string, project: string) => call<RunSummary>('POST', `/api/demos/${enc(id)}/runs`, { project }),
-  /** Plays every scenario on `project` at once, each in its own folder: the first run of each. */
-  startAll: (project: string) => call<RunSummary[]>('POST', '/api/demos/all/runs', { project }),
-  /** Runs, newest first; of scenario `demo` alone when given. */
-  runs: (demo?: string) => call<RunSummary[]>('GET', `/api/runs${q({ demo })}`),
-  run: (id: string) => call<RunDetail>('GET', `/api/runs/${enc(id)}`),
-  /** One agent's Trace rows, the newest `limit` before `before` (default: the end). */
-  trace: (id: string, o: { agent?: string; before?: number; limit?: number } = {}) =>
-    call<TracePage>('GET', `/api/runs/${enc(id)}/trace${q(o)}`),
-  stopRun: (id: string) => call<RunSummary>('POST', `/api/runs/${enc(id)}/stop`),
-  /** Deletes a finished run's saved record and traces; its project stays. 409 while it plays. */
-  removeRun: (id: string) => call<{ id: string }>('DELETE', `/api/runs/${enc(id)}`),
-
   // ---------- Storage (LayerFS 2.0) ----------
 
-  /** Stores by machine, PostgreSQL Stores, buckets and this host's jobs. */
+  /** Stores by machine, PostgreSQL Stores and this host's jobs. */
   storage: () => call<StorageView>('GET', '/api/storage'),
   /** `layerfs doctor` on the home: report-only (#537 §8.7). */
   doctor: () => call<DoctorReport>('GET', '/api/doctor'),
@@ -235,24 +226,6 @@ export const host = {
   pullStore: (store: string) => call<StorageJob>('POST', `/api/stores/${enc(store)}/pull`),
   /** Between two machines: pull, then push, one job with two halves (#537 U5). */
   moveStore: (store: string, machine: string) => call<StorageJob>('POST', `/api/stores/${enc(store)}/move`, { machine }),
-  /** Puts a sqlite Store on `machine`, whichever of push, pull or move that takes: a job. */
-  placeStore: (store: string, machine: string) => call<StorageJob>('POST', `/api/machines/${enc(machine)}/stores`, { store }),
-  /** Backs a sqlite Store up to `bucket` (as `file`, default its name): a job. */
-  backupStore: (store: string, bucket: string, file?: string) => call<StorageJob>('POST', `/api/stores/${enc(store)}/backup`, { bucket, ...(file ? { file } : {}) }),
-  /**
-   * An r2 or MinIO bucket: its URL whole or by its parts, and either a key
-   * reference (env:LAYERFS_… or file:/path) or the two keys, which the host
-   * writes to an owner-only file and passes to LayerFS by reference.
-   */
-  connectBucket: (input: { name: string; url?: string; provider?: 'minio' | 'r2'; endpoint?: string; account?: string; jurisdiction?: string; bucket?: string; prefix?: string; key?: string; accessKey?: string; secretKey?: string; region?: string }) => call<StorageView>('POST', '/api/buckets', input),
-  /** Drops the bucket and every Store's link to it: answers which Stores lost theirs. */
-  disconnectBucket: (name: string) => call<{ unlinked: string[]; view: StorageView }>('DELETE', `/api/buckets/${enc(name)}`),
-  /** backup.list(bucket): its files with their states, now. */
-  listBucket: (name: string) => call<{ at: number; items: BackupFile[] | null; error: { code: string; message: string } | null }>('GET', `/api/buckets/${enc(name)}/files`),
-  /** Every bucket listed again (one call each); `bucket` alone when given. */
-  checkStorage: (bucket?: string) => call<StorageView>('POST', '/api/storage/check', bucket ? { bucket } : {}),
-  /** Restores `file` (default `store`) of `bucket` as the new Store `store`, on native: a job. */
-  restoreBackup: (bucket: string, store: string, file?: string) => call<StorageJob>('POST', `/api/buckets/${enc(bucket)}/restore`, { store, ...(file ? { file } : {}) }),
   storageJob: (id: string) => call<StorageJob>('GET', `/api/storage-jobs/${enc(id)}`).then((job) => (job.ended ? projectsChanged(job) : job)),
 }
 
@@ -393,7 +366,7 @@ export function onHostConnection(listener: (state: HostConnection) => void): () 
   return () => { connectionListeners.delete(listener); syncBridgeSubscriptions() }
 }
 
-/** Subscribes to the host's events (runs' RunEvents, chat, and Storage's `sync` and `storage`); answers the unsubscribe. */
+/** Subscribes to Host events (session journal, Storage, Doctor and CLI activity); answers the unsubscribe. */
 export function onHostEvent(listener: (event: HostEvent) => void, onConnect?: () => void): () => void {
   listeners.add(listener)
   if (onConnect) connections.set(listener, onConnect)

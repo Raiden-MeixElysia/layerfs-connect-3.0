@@ -16,13 +16,14 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Skeleton } from '@/components/ui/skeleton'
 import { toMs } from '@/data/format'
 import { host } from '@/host/client'
+import { usePoll } from '@/host/use-host'
 import type { ProjectCatalog } from '@/host/use-projects'
-import { chatLive, chatProject, useChatSessions } from '@/host/use-chat-sessions'
+import { sessionProject, useSessionRecords } from '@/host/use-session-records'
 import { useNow } from '@/lib/use-now'
 
-type Sort = 'recent' | 'name' | 'agents'
+type Sort = 'recent' | 'name'
 type Group = 'none' | 'store' | 'machine'
-type StatusFilter = 'all' | 'running' | 'attention' | 'unavailable' | 'unknown'
+type StatusFilter = 'all' | 'attention' | 'unavailable' | 'unknown'
 const IDLE = '\u0000idle'
 
 interface RowGroup {
@@ -71,7 +72,8 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
   const [details, setDetails] = useState<Record<string, ProjectDetailInfo>>({})
   const [detailTick, setDetailTick] = useState(0)
   const storage = useStorageView()
-  const sessions = useChatSessions('projects-home').sessions
+  const sessions = useSessionRecords('projects-home').sessions
+  usePoll(projects.reload, 15_000)
   const machines = useMachinesView()
   const sandboxes = useMemo(() => sandboxesByProject(machines), [machines])
   const data = projects.data
@@ -80,11 +82,11 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
   const sessionsByProject = useMemo(() => {
     const map = new Map<string, NonNullable<typeof sessions>>()
     for (const chat of sessions ?? []) {
-      const key = chatProject(chat)
+      const key = sessionProject(chat)
       if (!key || chat.archived) continue
       map.set(key, [...(map.get(key) ?? []), chat])
     }
-    for (const list of map.values()) list.sort((a, b) => b.updated - a.updated)
+    for (const list of map.values()) list.sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
     return map
   }, [sessions])
   const sessionsRef = useRef(sessionsByProject)
@@ -104,12 +106,11 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
           const st = await host.project(key)
           if (cancelled) return
           const branches = st.branches ?? []
-          const chatBranch = chats[0]?.workspace?.branch ?? null
-          const branch = chatBranch ?? (branches.some((b) => b.name === 'main') ? 'main' : branches[0]?.name ?? null)
+          const branch = (branches.some((b) => b.name === 'main') ? 'main' : branches[0]?.name) ?? null
           const wsFromChat = chats.find((c) => c.workspace && c.workspace.state !== 'closed')?.workspace
           const wsFromSandbox = st.sandboxes.flatMap((box) => (box.workspaces ?? []).map((w) => w))[0]
-          const workspace = wsFromChat?.branch || wsFromChat?.path || wsFromSandbox?.branch || wsFromSandbox?.path || null
-          const workspacePath = wsFromChat?.path || wsFromSandbox?.path || null
+          const workspace = wsFromSandbox?.branch || wsFromSandbox?.path || wsFromChat?.branch || wsFromChat?.path || null
+          const workspacePath = wsFromSandbox?.path || wsFromChat?.path || null
           const branchHead = branches.find((b) => b.name === branch)?.head ?? null
           setDetails((prev) => ({
             ...prev,
@@ -153,9 +154,9 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
             ...prev,
             [key]: {
               state: 'error',
-              branch: chats[0]?.workspace?.branch ?? null,
-              workspace: chats[0]?.workspace?.branch ?? null,
-              workspacePath: chats[0]?.workspace?.path ?? null,
+              branch: null,
+              workspace: null,
+              workspacePath: null,
               lastCommit: null,
               branchHead: null,
               error: errorObj,
@@ -171,12 +172,11 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
   const chats = useMemo(() => {
     const by = new Map<string, ProjectChats>()
     for (const [key, list] of sessionsByProject) {
-      by.set(key, { count: list.length, working: list.filter(chatLive).length, updated: list[0]?.updated ?? null })
+      by.set(key, { count: list.length, updated: list[0]?.updated ?? null })
     }
     return by
   }, [sessionsByProject])
-  const working = [...chats.values()].some((c) => c.working > 0)
-  const now = useNow(true, working ? 5000 : 30_000)
+  const now = useNow(true, 30_000)
 
   const all = data ?? []
   const rows: ProjectRowData[] = all.map((project) => {
@@ -193,7 +193,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
       lastSession: session ? { id: session.id, title: session.title, updated: session.updated, state: session.state } : null,
       runs: sandboxes ? runsOn(sandboxes.get(key)) : null,
       activity,
-      detail: d ?? { state: 'loading', branch: session?.workspace?.branch ?? null, workspace: session?.workspace?.branch ?? null, workspacePath: session?.workspace?.path ?? null, lastCommit: null, branchHead: null },
+      detail: d ?? { state: 'loading', branch: null, workspace: null, workspacePath: null, lastCommit: null, branchHead: null },
     }
   })
 
@@ -204,7 +204,6 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
     .filter((row) => {
       const text = `${row.project.name} ${row.project.key} ${row.project.store} ${row.detail.branch ?? ''} ${row.runs?.map((r) => r.machine).join(' ') ?? ''} ${row.lastSession?.title ?? ''}`.toLowerCase()
       if (q && !text.includes(q)) return false
-      if (statusFilter === 'running') return (row.chats?.working ?? 0) > 0
       if (statusFilter === 'attention') return needsAttention(row)
       if (statusFilter === 'unavailable') return row.detail.state === 'error' || row.project.storeState === 'down'
       if (statusFilter === 'unknown') return row.project.storeState === 'unresolved' || (row.detail.state !== 'loaded' && row.detail.state !== 'loading')
@@ -212,7 +211,6 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
     })
     .sort((a, b) => {
       if (sort === 'name') return a.project.name.localeCompare(b.project.name) || a.project.key.localeCompare(b.project.key)
-      if (sort === 'agents') return (b.chats?.working ?? 0) - (a.chats?.working ?? 0) || (b.activity ?? 0) - (a.activity ?? 0)
       return (b.activity ?? 0) - (a.activity ?? 0) || a.project.name.localeCompare(b.project.name) || a.project.key.localeCompare(b.project.key)
     })
   const groups = groupRows(shown, sandboxes ? group : group === 'machine' ? 'none' : group, t)
@@ -291,7 +289,6 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
                   <SelectGroup>
                     <SelectLabel>{t('Filter')}</SelectLabel>
                     <SelectItem value="all">{t('All statuses')}</SelectItem>
-                    <SelectItem value="running">{t('Running agents')}</SelectItem>
                     <SelectItem value="attention">{t('Needs attention')}</SelectItem>
                     <SelectItem value="unavailable">{t('Unavailable')}</SelectItem>
                     <SelectItem value="unknown">{t('Unknown')}</SelectItem>
@@ -320,7 +317,6 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
                     <SelectLabel>{t('Sort')}</SelectLabel>
                     <SelectItem value="recent">{t('Recent activity')}</SelectItem>
                     <SelectItem value="name">{t('Name')}</SelectItem>
-                    <SelectItem value="agents">{t('Running agents first')}</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>

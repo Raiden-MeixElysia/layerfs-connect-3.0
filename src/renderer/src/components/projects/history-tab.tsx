@@ -44,7 +44,6 @@ function headOf(tree: ForkTree, name: string): HistoryItem | undefined {
 
 interface HistoryTabProps {
   project: string
-  runId?: string
   tick?: number
   state?: ProjectState
   initialBranch?: string
@@ -65,7 +64,7 @@ interface CachedRead {
 
 const lastRead = new Map<string, CachedRead>()
 
-export function HistoryTab({ project, runId, tick = 0, state: given, onOpenSession, ...rest }: HistoryTabProps) {
+export function HistoryTab({ project, tick = 0, state: given, onOpenSession, ...rest }: HistoryTabProps) {
   const { locale } = useI18n()
   const [extra, setExtra] = useState<CommitInfo[]>([])
   const q = useHostQuery(async () => {
@@ -108,13 +107,12 @@ export function HistoryTab({ project, runId, tick = 0, state: given, onOpenSessi
     const layers = [...layerMap.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
     const mergedState: ProjectState = { ...state, layers }
     lastRead.set(project, { state: mergedState, commits, layers, partialErrors })
-    const run = runId ? await host.run(runId).catch(() => undefined) : undefined
-    return { state: mergedState, commits, run, partialErrors }
-  }, [project, runId, given, tick], `history-v2:${project}:${runId ?? ''}`)
+    return { state: mergedState, commits, partialErrors }
+  }, [project, given, tick], `history-v2:${project}`)
 
   const tree = useMemo(() => {
     if (!q.data) return undefined
-    if (!extra.length) return buildForkTree(q.data.state, q.data.commits, q.data.run)
+    if (!extra.length) return buildForkTree(q.data.state, q.data.commits)
     const merged: Record<string, CommitInfo[]> = { ...q.data.commits }
     for (const item of extra) {
       if (isLayerItem(item)) continue
@@ -129,7 +127,7 @@ export function HistoryTab({ project, runId, tick = 0, state: given, onOpenSessi
       ...q.data.state,
       layers: [...extraLayers, ...q.data.state.layers.filter((l) => !extraLayers.some((e) => e.id === l.id))],
     }
-    return buildForkTree(state, merged, q.data.run)
+    return buildForkTree(state, merged)
   }, [q.data, extra, locale])
 
   const readMissing = async (branchName: string, commitId: string) => {

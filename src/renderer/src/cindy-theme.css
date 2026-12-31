@@ -34,14 +34,6 @@ body { isolation: isolate; background: var(--background); }
   box-shadow: none;
   border-color: var(--border);
 }
-:root .hero-tile-face {
-  color: var(--muted-foreground);
-  background: var(--surface-hover);
-  border-color: transparent;
-  box-shadow: none;
-}
-:root .hero-tile-glow, :root .cursor-aura { display: none; }
-:root .live-border { box-shadow: inset 0 0 0 1px var(--border); }
 :root .live-glow { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--live-c, var(--primary)) 25%, transparent); }
 :root .drift { animation: none; }
 :root .view-button[aria-current='page'] {
@@ -50,10 +42,8 @@ body { isolation: isolate; background: var(--background); }
   color: var(--foreground);
 }
 :root .view-nav-line .view-button[aria-current='page'] { background: none; }
-:root .hist-frame, :root .code-view, :root .chat-md-code, :root .chat-md-table,
-:root .chat-markdown pre, :root .chat-inset { background: var(--code-background); }
+:root .hist-frame, :root .code-view { background: var(--code-background); }
 :root .map-label > rect { filter: none; }
-:root .chat-markdown a { color: var(--link); text-decoration-color: currentColor; }
 :root [data-slot='dialog-overlay'], :root [data-slot='sheet-overlay'], :root .st-mask { background: var(--scrim); }
 :root [data-slot='dialog-content'], :root [data-slot='sheet-content'], :root [data-slot='alert-dialog-content'] {
   background: var(--popover);
@@ -75,9 +65,6 @@ body { isolation: isolate; background: var(--background); }
 /* Cindy keeps operational headers and tabs subordinate to their content. */
 :root .page-header[data-size='lg'] > div { padding-top: 20px; padding-bottom: 16px; }
 :root .page-header[data-size='lg'] h1 { font-size: 20px; line-height: 28px; font-weight: 500; }
-:root .hero-tile { width: 32px; height: 32px; }
-:root .hero-tile-face { border: 0; border-radius: 0; background: transparent; }
-:root .hero-tile-face svg { width: 20px; height: 20px; }
 :root .glass, :root .glass-liquid, :root .surface { border-radius: var(--radius-composer); }
 :root .card-hover:hover, :root .card-hover:active { transform: none; box-shadow: none; border-color: var(--border); }
 :root .view-nav:not(.view-nav-line) .view-button {
@@ -87,13 +74,3 @@ body { isolation: isolate; background: var(--background); }
 :root .view-nav:not(.view-nav-line) .view-button:hover { background: var(--surface-hover); }
 :root .view-nav:not(.view-nav-line) .view-button[aria-current='page'] { background: var(--surface-pressed); font-weight: 500; }
 
-/* Material comes from translucent light, not a grain image or raised blue edge. */
-:root .chat-composer-surface {
-  background: var(--composer-material);
-  border-color: var(--material-outline);
-  box-shadow: var(--composer-shadow);
-}
-:root .sidebar-chat-row[data-active='true'] {
-  background: var(--composer-material);
-  box-shadow: inset 0 0 0 1px var(--material-edge);
-}

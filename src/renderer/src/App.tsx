@@ -4,17 +4,13 @@ import { parseHash, serializeHash, type RouteTarget } from '@shared/hash-route'
 
 import { AppSidebar, type NavId, type Selection } from '@/components/app-sidebar'
 import { ActivityPage } from '@/components/activity/activity-page'
-import { ChatHome } from '@/components/chat/chat-home'
-import { discardSessionDraft } from '@/components/chat/chat-drafts'
-import { DeleteChatDialog, type DeleteChatTarget } from '@/components/chat/delete-chat-dialog'
 import { viewTransition } from '@/components/motion/view-transition'
 import { DeleteProjectDialog } from '@/components/projects/delete-project-dialog'
 import { NewProjectDialog } from '@/components/projects/new-project-dialog'
 import { ProjectView } from '@/components/projects/project-view'
 import { ProjectsHome } from '@/components/projects/projects-home'
 import { SessionPage } from '@/components/sessions/session-page'
-import { SettingsContext, type SettingsSection } from '@/components/settings/settings-context'
-import { SettingsDialog, SettingsView } from '@/components/settings/settings-dialog'
+import { SettingsPage } from '@/components/settings/settings-page'
 import { StoragePage } from '@/components/storage/storage-page'
 import { TabErrorBoundary } from '@/components/tabs/tab-error-boundary'
 import { setGo } from '@/components/tabs/go'
@@ -24,34 +20,22 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { UpgradeScreen, useConversion } from '@/components/upgrade-screen'
 import { WindowBar } from '@/components/window-bar'
-import { agentHost, onChatRemoved } from '@/host/agent-client'
 import { useProjects } from '@/host/use-projects'
 import { useI18n } from '@/i18n'
 
-/** Where the sidebar's desktop open/folded preference is kept. */
 const SIDEBAR_STORE = 'connect.sidebar'
 const COMPACT_SIDEBAR_QUERY = '(max-width: 1023px)'
 
 const PAGE_LABELS: Record<NavId, string> = {
-  chat: 'Chat',
   projects: 'Projects',
   storage: 'Storage',
   settings: 'Settings',
   activity: 'Activity',
 }
 
-let chatNonce = Date.now()
-const home = (): TabTarget => ({ selected: { kind: 'nav', id: 'chat' }, chat: { id: ++chatNonce, fresh: true } })
+const home = (): TabTarget => ({ selected: { kind: 'nav', id: 'projects' } })
 
 function hydrateRoute(route: RouteTarget): TabTarget {
-  if (route.selected.kind === 'nav' && route.selected.id === 'chat') {
-    const session = route.selected.session ?? route.chat?.session
-    return {
-      selected: { kind: 'nav', id: 'chat', ...(session ? { session } : {}) },
-      ...(route.location ? { location: route.location } : {}),
-      chat: session ? { id: ++chatNonce, session } : { id: ++chatNonce, fresh: true },
-    }
-  }
   return {
     selected: route.selected,
     ...(route.location ? { location: route.location } : {}),
@@ -79,15 +63,6 @@ export function App() {
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const [newProjectStore, setNewProjectStore] = useState<string | undefined>()
   const [deleteTarget, setDeleteTarget] = useState<ProjectSummary | null>(null)
-  const [deleteChatTarget, setDeleteChatTarget] = useState<DeleteChatTarget | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>('models')
-  const [settings] = useState(() => ({
-    open: (section?: SettingsSection) => {
-      if (section) setSettingsSection(section)
-      setSettingsOpen(true)
-    },
-  }))
   const projects = useProjects()
   const mainRef = useRef<HTMLElement>(null)
 
@@ -115,15 +90,9 @@ export function App() {
     return () => media.removeEventListener('change', onChange)
   }, [])
 
-  useEffect(() => onChatRemoved((id) => {
-    tabs.forgetSession(id)
-    void discardSessionDraft(id)
-  }), [tabs.forgetSession])
-
   const canonicalHash = serializeHash({
     selected,
     ...(tab.location ? { location: tab.location } : {}),
-    ...(tab.chat ? { chat: { session: tab.chat.session, project: tab.chat.project } } : {}),
   })
   const canonicalRef = useRef(canonicalHash)
   canonicalRef.current = canonicalHash
@@ -156,10 +125,10 @@ export function App() {
   }, [tabs.openHere])
 
   const open = (target: TabTarget) => {
-    if (sameTarget(selected, target.selected) && !target.chat && !target.location) return
+    if (sameTarget(selected, target.selected) && !target.location) return
     viewTransition(() => tabs.open(target))
   }
-  const select = (next: Selection, _newTab?: boolean) =>
+  const select = (next: Selection) =>
     next.kind === 'nav' && next.id === 'storage' && page === 'storage' && tab.location?.focus ? openStore(null)
       : open({ selected: next })
   const openSession = (sessionId: string) => open({ selected: { kind: 'session', id: sessionId } })
@@ -170,8 +139,6 @@ export function App() {
       selected: { kind: 'project', id: project },
       location: { tab: 'history', ...(branch ? { branch } : {}), commit: commitId },
     })
-  const openChatProject = (id: string, branch?: string, from?: string) =>
-    viewTransition(() => tabs.openHere({ selected: { kind: 'project', id }, ...(branch ? { location: { tab: 'history', branch } } : {}) }, from))
   const openStorageProject = (id: string, from?: string) =>
     viewTransition(() => tabs.openHere({ selected: { kind: 'project', id } }, from ?? t('Storage')))
 
@@ -200,11 +167,6 @@ export function App() {
     if (cameFrom?.selected.kind === 'nav' && cameFrom.selected.id === 'storage' && !cameFrom.location?.focus) viewTransition(() => tabs.go(-1))
     else viewTransition(() => tabs.openHere({ selected: { kind: 'nav', id: 'storage' } }))
   }
-  const newProjectChat = (project: string) =>
-    open({ selected: { kind: 'nav', id: 'chat' }, chat: { id: ++chatNonce, ...(project ? { project } : {}), fresh: true } })
-  const newChat = () => open(home())
-  const openChat = (session: string) =>
-    open({ selected: { kind: 'nav', id: 'chat', session }, chat: { id: ++chatNonce, session } })
 
   useEffect(() => {
     const go = (delta: -1 | 1) => viewTransition(() => tabs.go(delta))
@@ -255,131 +217,100 @@ export function App() {
   if (conversion) return <UpgradeScreen refusal={conversion} />
 
   return (
-    <SettingsContext.Provider value={settings}>
-      <TooltipProvider>
-        <Button asChild className="fixed top-3 left-1/2 z-50 -translate-x-1/2 -translate-y-[200%] shadow-md focus-visible:translate-y-0 motion-reduce:transition-none">
-          <a
-            href="#main-content"
-            onClick={(event) => {
-              event.preventDefault()
-              const main = mainRef.current
-              if (!main) return
-              main.focus({ preventScroll: true })
-              main.scrollIntoView({ block: 'nearest' })
-            }}
-          >
-            {t('Skip to main content')}
-          </a>
-        </Button>
-        <SidebarProvider open={sidebarOpen} onOpenChange={showSidebar} className="app-shell relative isolate h-svh min-h-0 w-full overflow-hidden">
-          <AppSidebar
-            selected={selected}
-            projects={projects}
-            onSelect={select}
-            onNewProject={() => setNewProjectOpen(true)}
-            onDeleteProject={setDeleteTarget}
-            onDeleteChat={(chat, returnFocus) => setDeleteChatTarget({ chat, returnFocus })}
-            onOpenChat={openChat}
-            onOpenSession={openSession}
-            onNewSession={newChat}
-          />
-          <div className="canvas relative z-10 flex h-svh min-w-0 flex-1 flex-col">
-            <WindowBar />
-            <main ref={mainRef} id="main-content" tabIndex={-1} className="vt-page tab-body @container/workspace relative flex min-h-0 min-w-0 flex-1 flex-col outline-none">
-              <TabErrorBoundary key={`${tab.id}:${selected.kind}:${selected.id}`}>
-                {page === 'chat' && (
-                  <ChatHome
-                    key={`${tab.id}:${tab.chat?.id ?? 0}`}
-                    initialProject={selected.kind === 'nav' && selected.session ? undefined : tab.chat?.project}
-                    initialSession={(selected.kind === 'nav' && selected.session) || tab.chat?.session}
-                    startNew={tab.chat?.fresh}
-                    projects={projects}
-                    onOpenProject={openChatProject}
-                    initialView={selected.kind === 'nav' ? selected.view : undefined}
-                    onView={(view) => tabs.update(tab.id, (s) => (s.kind === 'nav' && s.id === 'chat' && s.view !== view ? { ...s, view } : s))}
-                    onActiveSession={(id) => tabs.update(tab.id, (s) => (s.kind === 'nav' && s.id === 'chat' && s.session !== (id ?? undefined) ? { ...s, session: id ?? undefined } : s))}
-                  />
-                )}
-                {page === 'storage' && (
-                  <StoragePage
-                    key={tab.id}
-                    focus={tab.location?.focus}
-                    catalog={projects}
-                    onOpenProject={openStorageProject}
-                    onOpenStore={openStore}
-                    back={pageBack('storage')}
-                    onAddProject={(store) => { setNewProjectStore(store); setNewProjectOpen(true) }}
-                  />
-                )}
-                {page === 'projects' && (
-                  <ProjectsHome
-                    key={tab.id}
-                    projects={projects}
-                    onOpenProject={openProject}
-                    onNewProject={() => setNewProjectOpen(true)}
-                    onDeleteProject={setDeleteTarget}
-                    onOpenSession={openSession}
-                  />
-                )}
-                {selected.kind === 'project' && (
-                  <ProjectView
-                    key={`${tab.id}:${selected.id}`}
-                    project={selected.id}
-                    backLabel={backLabel}
-                    onBack={() => (cameFrom ? viewTransition(() => tabs.go(-1)) : select({ kind: 'nav', id: 'projects' }))}
-                    onNewChat={() => newProjectChat(selected.id)}
-                    onOpenChat={openChat}
-                    onOpenSession={openSession}
-                    onOpenProjectCommit={openProjectCommit}
-                    onDeleteProject={setDeleteTarget}
-                    initialTab={tab.location?.tab}
-                    initialBranch={tab.location?.branch}
-                    initialCommit={tab.location?.commit}
-                    onLocationChange={updateProjectLocation}
-                  />
-                )}
-                {selected.kind === 'session' && (
-                  <SessionPage
-                    key={selected.id}
-                    sessionId={selected.id}
-                    onBack={() => (cameFrom ? viewTransition(() => tabs.go(-1)) : select({ kind: 'nav', id: 'chat' }))}
-                    onOpenChat={openChat}
-                    onOpenProject={(projectId) => openProject(projectId)}
-                    onOpenCommit={openProjectCommit}
-                  />
-                )}
-                {page === 'activity' && <ActivityPage key={tab.id} onOpenSession={openSession} onOpenCommit={openProjectCommit} />}
-                {page === 'settings' && <SettingsView section={settingsSection} onSection={setSettingsSection} mode="page" />}
-              </TabErrorBoundary>
-            </main>
-          </div>
-        </SidebarProvider>
-        <NewProjectDialog
-          open={newProjectOpen}
-          initialStore={newProjectStore}
-          onOpenChange={(openNext) => { setNewProjectOpen(openNext); if (!openNext) setNewProjectStore(undefined) }}
-          onCreated={(project) => { projects.add(project); openProject(projectKey(project)) }}
+    <TooltipProvider>
+      <Button asChild className="fixed top-3 left-1/2 z-50 -translate-x-1/2 -translate-y-[200%] shadow-md focus-visible:translate-y-0 motion-reduce:transition-none">
+        <a
+          href="#main-content"
+          onClick={(event) => {
+            event.preventDefault()
+            const main = mainRef.current
+            if (!main) return
+            main.focus({ preventScroll: true })
+            main.scrollIntoView({ block: 'nearest' })
+          }}
+        >
+          {t('Skip to main content')}
+        </a>
+      </Button>
+      <SidebarProvider open={sidebarOpen} onOpenChange={showSidebar} className="app-shell relative isolate h-svh min-h-0 w-full overflow-hidden">
+        <AppSidebar
+          selected={selected}
+          projects={projects}
+          onSelect={select}
+          onNewProject={() => setNewProjectOpen(true)}
+          onDeleteProject={setDeleteTarget}
         />
-        {deleteChatTarget && (
-          <DeleteChatDialog
-            target={deleteChatTarget}
-            onClose={() => setDeleteChatTarget(null)}
-            onDelete={async (id) => { await agentHost.remove(id) }}
-          />
-        )}
-        {deleteTarget && (
-          <DeleteProjectDialog
-            project={deleteTarget}
-            onClose={() => setDeleteTarget(null)}
-            onDelete={async (key) => {
-              await projects.remove(key)
-              if (localStorage.getItem('connect.agent.project') === key) localStorage.removeItem('connect.agent.project')
-              tabs.closeWhere((x) => x.selected.kind === 'project' && x.selected.id === key)
-            }}
-          />
-        )}
-        <SettingsDialog open={settingsOpen} section={settingsSection} onOpenChange={setSettingsOpen} onSection={setSettingsSection} />
-      </TooltipProvider>
-    </SettingsContext.Provider>
+        <div className="canvas relative z-10 flex h-svh min-w-0 flex-1 flex-col">
+          <WindowBar />
+          <main ref={mainRef} id="main-content" tabIndex={-1} className="vt-page tab-body @container/workspace relative flex min-h-0 min-w-0 flex-1 flex-col outline-none">
+            <TabErrorBoundary key={`${tab.id}:${selected.kind}:${selected.id}`}>
+              {page === 'storage' && (
+                <StoragePage
+                  key={tab.id}
+                  focus={tab.location?.focus}
+                  catalog={projects}
+                  onOpenProject={openStorageProject}
+                  onOpenStore={openStore}
+                  back={pageBack('storage')}
+                  onAddProject={(store) => { setNewProjectStore(store); setNewProjectOpen(true) }}
+                />
+              )}
+              {page === 'projects' && (
+                <ProjectsHome
+                  key={tab.id}
+                  projects={projects}
+                  onOpenProject={openProject}
+                  onNewProject={() => setNewProjectOpen(true)}
+                  onDeleteProject={setDeleteTarget}
+                  onOpenSession={openSession}
+                />
+              )}
+              {selected.kind === 'project' && (
+                <ProjectView
+                  key={`${tab.id}:${selected.id}`}
+                  project={selected.id}
+                  backLabel={backLabel}
+                  onBack={() => (cameFrom ? viewTransition(() => tabs.go(-1)) : select({ kind: 'nav', id: 'projects' }))}
+                  onOpenSession={openSession}
+                  onOpenProjectCommit={openProjectCommit}
+                  onDeleteProject={setDeleteTarget}
+                  initialTab={tab.location?.tab}
+                  initialBranch={tab.location?.branch}
+                  initialCommit={tab.location?.commit}
+                  onLocationChange={updateProjectLocation}
+                />
+              )}
+              {selected.kind === 'session' && (
+                <SessionPage
+                  key={selected.id}
+                  sessionId={selected.id}
+                  onBack={() => (cameFrom ? viewTransition(() => tabs.go(-1)) : select({ kind: 'nav', id: 'projects' }))}
+                  onOpenProject={(projectId) => openProject(projectId)}
+                  onOpenCommit={openProjectCommit}
+                />
+              )}
+              {page === 'activity' && <ActivityPage key={tab.id} onOpenSession={openSession} onOpenCommit={openProjectCommit} />}
+              {page === 'settings' && <SettingsPage back={pageBack('settings')} />}
+            </TabErrorBoundary>
+          </main>
+        </div>
+      </SidebarProvider>
+      <NewProjectDialog
+        open={newProjectOpen}
+        initialStore={newProjectStore}
+        onOpenChange={(openNext) => { setNewProjectOpen(openNext); if (!openNext) setNewProjectStore(undefined) }}
+        onCreated={(project) => { projects.add(project); openProject(projectKey(project)) }}
+      />
+      {deleteTarget && (
+        <DeleteProjectDialog
+          project={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onDelete={async (key) => {
+            await projects.remove(key)
+            tabs.closeWhere((x) => x.selected.kind === 'project' && x.selected.id === key)
+          }}
+        />
+      )}
+    </TooltipProvider>
   )
 }

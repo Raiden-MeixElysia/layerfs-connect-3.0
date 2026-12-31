@@ -1,7 +1,6 @@
 // The host on LayerFS 2.0 against a stand-in client shaped like the 2.0
 // package (snake_case results, positionals in table order, pages with
-// next_page_pos): projects.js, storage.js, machines.js, scope.js, the
-// scenario converter and config.js's project keys.
+// next_page_pos): projects.js, storage.js, machines.js and config.js's project keys.
 //   node --test host/test/layerfs2.test.js
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
@@ -12,9 +11,7 @@ import { projectRef } from '../config.js'
 import { workspacesOf } from '../layerfs.js'
 import { Machines } from '../machines.js'
 import { Projects } from '../projects.js'
-import { Scope } from '../runs/scope.js'
 import { Storage } from '../storage.js'
-import { toV2, v2Blocked } from '../../tools/lib/layerfs2.mjs'
 
 const LAYER = `32${'a'.repeat(64)}`
 const C1 = `12${'1'.repeat(64)}`
@@ -154,61 +151,6 @@ test('machines: Compute’s “put a Store here” starts the host’s job', asy
   assert.equal((await m.view()).machines.length, 2)
 })
 
-test('scope: 2.0 arguments move into the run’s folder, namespace, Sandboxes and machine', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'lfc-scope2-'))
-  const scope = Scope.create(dir, { run: 'tour_1', project: 's1/app', trunk: 'tour_1.main', machine: 'lima1' })
-  assert.deepEqual(scope.args('file.write', { project: 's1/app', branch: 'main', path: '/a.txt' }), { project: 's1/app', branch: 'tour_1.main', path: '/tour_1/a.txt' })
-  assert.deepEqual(scope.args('branch.fork', { project: 's1/app', name: 'x', from_branch: 'main' }), { project: 's1/app', name: 'tour_1.x', from_branch: 'tour_1.main' })
-  const made = scope.args('sandbox.create', { project: 's1/app', name: 'sb1', machine: 'native' })
-  const real = `tour_1.sb1.${scope.tag}`
-  assert.deepEqual(made, { project: 's1/app', name: real, machine: 'lima1' })
-  assert.equal(scope.args('workspace.exec', { ws: 'sb1:/w/1', command: 'ls' }).ws, `${real}:/w/1`)
-  assert.equal(scope.args('workspace.exec', { ws: `${real}:/w/1`, command: 'ls' }).ws, `${real}:/w/1`)
-  assert.match(scope.args('workspace.exec', { ws: `${real}:/w/1`, command: 'ls' }).command, /\ncd tour_1 \|\| exit 97\nls$/)
-  // the same run name in another project gets Sandbox names of its own: they are unique in the home
-  const dir2 = mkdtempSync(join(tmpdir(), 'lfc-scope2-'))
-  const other = Scope.create(dir2, { run: 'tour_1', project: 's2/web', trunk: 'tour_1.main' })
-  assert.notEqual(other.realSandbox('sb1'), real)
-  assert.match(other.realSandbox('sb1'), /^tour_1\.sb1\.[a-z0-9]+$/)
-  // a scope made before tags keeps <run>.<name>
-  const old = new Scope(dir2, 'tour_2', 's2/web')
-  assert.equal(old.realSandbox('sb9'), 'tour_2.sb9')
-  rmSync(dir, { recursive: true, force: true })
-  rmSync(dir2, { recursive: true, force: true })
-})
-
-test('the converter writes 2.0 commands and marks what cannot play', () => {
-  const s = { agents: { root: [{ bash: { command: 'layerfs branch fork f\nlayerfs sandbox create | tee s.json\nlayerfs workspace mount "$(jq -r .sandbox s.json)" f\nlayerfs fs edit f /a --old x --new y\nlayerfs branch merge f g r' }, expect: ['fs.edit:Committed'] }] } }
-  const v = toV2(s)
-  const cmd = v.agents.root[0].bash.command
-  assert.match(cmd, /layerfs branch fork "\$LAYERFS_CONNECT_PROJECT" f main/)
-  assert.match(cmd, /layerfs sandbox create "\$LAYERFS_CONNECT_PROJECT" sb1 "\$LAYERFS_CONNECT_MACHINE"/)
-  assert.match(cmd, /jq -r \.name s\.json/)
-  assert.match(cmd, /layerfs file edit "\$LAYERFS_CONNECT_PROJECT" f \/a/)
-  assert.match(cmd, /layerfs branch merge "\$LAYERFS_CONNECT_PROJECT" r f g/)
-  assert.deepEqual(v.agents.root[0].expect, ['file.edit:Committed'])
-  assert.deepEqual(toV2(v), v)
-  assert.match(v2Blocked({ agents: { root: [{ bash: { command: 'x', run_in_background: true } }] } }), /background/)
-})
-
-test('storage: MinIO and R2 by their parts; keys go to an owner-only file, LayerFS gets its reference', async () => {
-  const lfs = fake()
-  const s = spec()
-  const st = new Storage({ spec: s, client: lfs, log: () => {} })
-  await st.connectBucket({ name: 'm', provider: 'minio', endpoint: 'http://127.0.0.1:9000/', bucket: 'lfc', prefix: '/live/', accessKey: 'AK', secretKey: 'SK' })
-  const [, name, url, opts] = lfs.calls.find((c) => c[0] === 'backup.connect')
-  assert.deepEqual([name, url], ['m', 'http://127.0.0.1:9000/lfc/live'])
-  assert.match(opts.key, /^file:\//)
-  const file = opts.key.slice(5)
-  assert.equal(readFileSync(file, 'utf8'), 'access_key=AK\nsecret_key=SK\n')
-  assert.equal(statSync(file).mode & 0o777, 0o600)
-  assert.ok(!JSON.stringify(lfs.calls).includes('SK'))
-  await st.connectBucket({ name: 'r', provider: 'r2', account: 'a'.repeat(32), jurisdiction: 'eu', bucket: 'b', key: 'env:LAYERFS_BUCKET_R' })
-  assert.equal(lfs.calls.filter((c) => c[0] === 'backup.connect')[1][2], `r2://${'a'.repeat(32)}/b?jurisdiction=eu`)
-  await assert.rejects(st.connectBucket({ name: 'x', provider: 'r2', account: 'nope', bucket: 'b', key: 'env:LAYERFS_X' }), /32 lowercase hex/)
-  rmSync(s.state, { recursive: true, force: true })
-})
-
 test('states come from the SDK: no machine, Store or Sandbox state is guessed (#537 U4)', async () => {
   const lfs = fake()
   lfs.machine.list = async () => ({ machines: [{ name: 'native', platform: 'native', backend: 'native', state: 'ready', supports: { sqlite: true, postgresql_sandbox: true, reason: null } }, { name: 'box', platform: 'lima', backend: 'namespaces', state: 'unresolved', supports: { sqlite: true, postgresql_sandbox: true, reason: null } }, { name: 'gone', platform: 'lima' }] })
@@ -318,12 +260,6 @@ test('Workspaces: main is never mounted; a new Branch is forked from main first;
   await p.mount('a1', { branch: 'work' })
   await p.unmount('a1:build', { discard: true })
   assert.deepEqual(calls, [['fork', 's1/app', 'task-42', 'main'], ['mount', 'a1', 'task-42', { name: 'build' }], ['mount', 'a1', 'work', {}], ['unmount', 'a1:build', { discard: true }]])
-})
-
-test('a chat mounts its own Branch as a named Workspace', async () => {
-  const { workspaceName } = await import('../agents/workspaces.js')
-  assert.equal(workspaceName('chat-AbC_1'), 'chat-abc_1')
-  assert.equal(workspaceName('chat-' + 'x'.repeat(80)).length, 63)
 })
 
 test('a PostgreSQL project’s Sandbox goes on the machine named, not only native or docker (#537 §8.6)', async () => {

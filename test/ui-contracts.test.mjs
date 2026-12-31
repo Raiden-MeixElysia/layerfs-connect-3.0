@@ -87,9 +87,8 @@ test('pages rendered inside App <main> use flex-1 height chain rather than h-svh
     'projects/projects-home.tsx',
     'activity/activity-page.tsx',
     'storage/storage-page.tsx',
-    'chat/chat-home.tsx',
     'sessions/session-page.tsx',
-    'settings/settings-dialog.tsx',
+    'settings/settings-page.tsx',
   ]
   for (const rel of files) {
     const text = readFileSync(join(componentsDir, rel), 'utf8')
@@ -98,7 +97,7 @@ test('pages rendered inside App <main> use flex-1 height chain rather than h-svh
 })
 
 test('settings dialogs and status chips use shared shadcn and non-colour-only status primitives', () => {
-  for (const rel of ['settings/parts.tsx', 'settings/settings-dialog.tsx']) {
+  for (const rel of ['settings/settings-page.tsx']) {
     const text = readFileSync(join(componentsDir, rel), 'utf8')
     assert.equal(/from ['"]radix-ui['"]/.test(text), false, `${rel} must use @/components/ui Dialog primitives`)
   }
@@ -127,7 +126,7 @@ test('mx-auto max-width containers stretch w-full and align PageHeader gutters b
     'sessions/session-page.tsx',
     'projects/projects-home.tsx',
     'activity/activity-page.tsx',
-    'settings/settings-dialog.tsx',
+    'settings/settings-page.tsx',
   ]
   for (const rel of headerBodyFiles) {
     const src = readFileSync(join(componentsDir, rel), 'utf8')
@@ -208,20 +207,51 @@ test('light dots, glow rings and filler commentary cards are removed', () => {
   for (const text of [styles, theme, readComponent('storage/chips.tsx')]) {
     assert.equal(text.includes('pulse-ring'), false, 'pulse-ring glow rules are removed')
   }
-  assert.equal(readComponent('chat/trace-view.tsx').includes('STATUS_DOT'), false, 'Trace rows have no status dots')
-  assert.equal(readComponent('chat/subagents.tsx').includes('StateDot'), false, 'Subagents have no state dots')
   assert.equal(readComponent('projects/history/branch-tree.tsx').includes('AgentDot'), false, 'Branch tree has no agent dots')
   assert.equal(readComponent('projects/history/lineage-graph.tsx').includes('LaneMark'), false, 'Lineage crumbs have no lane dots')
-  assert.equal(readComponent('settings/models-section.tsx').includes('st-dot'), false, 'Models section has no status dots')
-  assert.equal(readComponent('chat/model-sign-in.tsx').includes('size-1.5 rounded-full'), false, 'Model sign-in badge has no green dot')
   assert.equal(existsSync(join(componentsDir, 'gap-line.tsx')), false, 'GapLine placeholder notes are deleted')
   assert.equal(readComponent('projects/project-storage.tsx').includes('GapLine'), false)
-  assert.equal(readComponent('chat/workspace-status.tsx').includes('GapLine'), false)
 
   const sidebar = readComponent('app-sidebar.tsx')
-  assert.equal(sidebar.includes('StorageActivityLine') || sidebar.includes('ListFilter'), false, 'sidebar drops storage job line and session filter button')
-  assert.ok(sidebar.includes('group-focus-within/session:opacity-100'), 'recent session action buttons stay keyboard reachable')
+  assert.equal(sidebar.includes('StorageActivityLine'), false, 'sidebar drops storage job line')
+  assert.equal(sidebar.includes('HostStatusBadge') || sidebar.includes('SidebarFooter'), false, 'sidebar drops connection status footer')
   assert.equal(readComponent('sessions/session-page.tsx').includes('CardDescription'), false, 'Session cards drop subtitle descriptions')
   assert.equal(readComponent('activity/activity-page.tsx').includes('Select a row for full ids'), false)
   assert.equal(readComponent('projects/trajectory-tab.tsx').includes('Newest first · click a row'), false)
+})
+
+test('the coding agent harness, Chat page, model settings and machine/backup APIs are removed', () => {
+  const readComponent = (rel) => readFileSync(join(componentsDir, rel), 'utf8')
+  for (const gone of ['chat', 'live', 'settings/settings-dialog.tsx', 'settings/models-section.tsx', 'settings/agents-section.tsx', 'settings/extensions-section.tsx', 'settings/tools-section.tsx', 'settings/runs-section.tsx']) {
+    assert.equal(existsSync(join(componentsDir, gone)), false, `${gone} is removed`)
+  }
+  assert.equal(existsSync(join(root, 'src/renderer/src/host/agent-client.ts')), false)
+  assert.equal(existsSync(join(root, 'src/renderer/src/host/use-chat-sessions.ts')), false)
+  assert.equal(existsSync(join(root, 'host/agents')), false)
+  assert.equal(existsSync(join(root, 'host/runs')), false)
+  assert.equal(existsSync(join(root, 'host/simulations')), false)
+  assert.equal(existsSync(join(root, 'host/demo-presets')), false)
+
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  for (const dep of [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})]) {
+    assert.equal(dep.startsWith('@earendil-works/') || dep === 'pi-subagents' || dep === 'marked' || dep === 'typebox', false, `${dep} removed from package.json`)
+  }
+  assert.equal(pkg.scripts['test:agents'], undefined)
+
+  const sidebar = readComponent('app-sidebar.tsx')
+  for (const forbidden of ["id: 'chat'", "id: 'machines'", 'New chat', 'Recent sessions', 'Agents idle', 'AgentSessionSummary', 'StorageActivityLine']) {
+    assert.equal(sidebar.includes(forbidden), false, `sidebar does not contain ${forbidden}`)
+  }
+  for (const wanted of ["id: 'projects'", "id: 'storage'", "id: 'activity'", "id: 'settings'"]) {
+    assert.ok(sidebar.includes(wanted), `sidebar keeps ${wanted}`)
+  }
+  const app = readFileSync(join(root, 'src/renderer/src/App.tsx'), 'utf8')
+  assert.equal(app.includes('ChatHome') || app.includes('SettingsDialog') || app.includes('agent-client'), false)
+  const main = readFileSync(join(root, 'host/main.js'), 'utf8')
+  for (const forbidden of ['AgentManager', './agents/', 'simulations', 'demo-presets', './runs/']) {
+    assert.equal(main.includes(forbidden), false, `host/main.js does not reference ${forbidden}`)
+  }
+  const settingsPage = readComponent('settings/settings-page.tsx')
+  assert.equal(settingsPage.includes('agentHost') || settingsPage.includes('Models') || settingsPage.includes('Extensions'), false)
+  assert.equal(existsSync(join(componentsDir, 'sessions/import-session-dialog.tsx')), true, 'saved session import dialog exists')
 })

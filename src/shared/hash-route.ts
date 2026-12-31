@@ -1,7 +1,7 @@
-export type RouteNavId = 'chat' | 'projects' | 'storage' | 'settings' | 'activity'
+export type RouteNavId = 'projects' | 'storage' | 'settings' | 'activity'
 
 export type RouteSelection =
-  | { kind: 'nav'; id: RouteNavId; session?: string; view?: string }
+  | { kind: 'nav'; id: RouteNavId }
   | { kind: 'project'; id: string }
   | { kind: 'session'; id: string }
 
@@ -15,10 +15,9 @@ export interface RouteLocation {
 export interface RouteTarget {
   selected: RouteSelection
   location?: RouteLocation
-  chat?: { id?: number; project?: string; session?: string; fresh?: boolean }
 }
 
-const NAV_IDS: readonly RouteNavId[] = ['chat', 'projects', 'storage', 'settings', 'activity']
+const NAV_IDS: readonly RouteNavId[] = ['projects', 'storage', 'settings', 'activity']
 
 const decodePart = (value: string): string => {
   try { return decodeURIComponent(value) } catch { return value }
@@ -59,13 +58,6 @@ export function parseHash(hash: string): RouteTarget | null {
 
   const navId = head as RouteNavId
   if (!NAV_IDS.includes(navId)) return null
-  if (navId === 'chat') {
-    const session = params.get('session') || undefined
-    return {
-      selected: { kind: 'nav', id: 'chat', ...(session ? { session } : {}) },
-      ...(session ? { chat: { session } } : {}),
-    }
-  }
   const focus = params.get('focus') ?? undefined
   const location = compactLocation({ focus })
   return { selected: { kind: 'nav', id: navId }, ...(location ? { location } : {}) }
@@ -87,8 +79,6 @@ export function serializeHash(target: RouteTarget): string {
     return `#/${segments.join('/')}${query ? `?${query}` : ''}`
   }
   const params = new URLSearchParams()
-  const session = selected.id === 'chat' ? selected.session || target.chat?.session : undefined
-  if (session) params.set('session', session)
   if (location?.focus) params.set('focus', location.focus)
   const query = params.toString()
   return `#/${selected.id}${query ? `?${query}` : ''}`

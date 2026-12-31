@@ -1,4 +1,4 @@
-import type { AgentSessionDetail } from '@shared/agent-api'
+import type { SessionRecordDetail } from '@shared/session-api'
 import type { TracePage } from '@shared/host-api'
 
 export interface SessionMetrics {
@@ -9,7 +9,7 @@ export interface SessionMetrics {
 }
 
 /** Session summary counts: only a complete Trace page supplies session-wide trace totals. */
-export function sessionMetrics(session: AgentSessionDetail, trace?: TracePage): SessionMetrics {
+export function sessionMetrics(session: SessionRecordDetail, trace?: TracePage): SessionMetrics {
   const records = trace?.records ?? []
   const traceComplete = Boolean(trace && trace.from === 0 && trace.records.length >= trace.total)
   const traceTurns = records.filter((row) => row.kind === 'user' && row.opens !== false).length

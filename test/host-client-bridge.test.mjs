@@ -24,8 +24,14 @@ const { validateBridgeRequest } = await import(pathToFileURL(join(root, 'shared/
 
 test('bridge validation blocks non-API paths, traversal, arbitrary methods and event stream', () => {
   assert.equal(validateBridgeRequest({ method: 'GET', path: '/api/projects' }), true)
-  assert.equal(validateBridgeRequest({ method: 'GET', path: '/api/agent/sessions?limit=1' }), true)
+  assert.equal(validateBridgeRequest({ method: 'GET', path: '/api/sessions?limit=1' }), true)
   for (const bad of [
+    { method: 'GET', path: '/api/agent/sessions?limit=1' },
+    { method: 'GET', path: '/api/agent/sessions' },
+    { method: 'GET', path: '/api/demos' },
+    { method: 'POST', path: '/api/runs' },
+    { method: 'GET', path: '/api/simulations' },
+    { method: 'POST', path: '/api/buckets' },
     { method: 'GET', path: '/etc/passwd' },
     { method: 'GET', path: '/api/../host.json' },
     { method: 'GET', path: '/api/%2e%2e/host.json' },
@@ -118,12 +124,17 @@ test('real Connect host starts without LayerFS CLI, serves read-only session rou
   t.after(async () => { await client.stop(); rmSync(state, { recursive: true, force: true }) })
   const stateAfter = await client.start()
   assert.equal(stateAfter.state, 'connected')
-  const sessions = await client.request({ method: 'GET', path: '/api/agent/sessions' })
+  const sessions = await client.request({ method: 'GET', path: '/api/sessions' })
   assert.equal(sessions.ok, true)
   assert.deepEqual(sessions.data, [])
-  const journal = await client.request({ method: 'GET', path: '/api/agent/journal' })
+  const journal = await client.request({ method: 'GET', path: '/api/sessions/journal' })
   assert.equal(journal.ok, true)
   assert.deepEqual(journal.data, { items: [], total: 0, errors: [] })
+  for (const path of ['/api/agent/sessions', '/api/demos', '/api/runs']) {
+    const removed = await client.request({ method: 'GET', path })
+    assert.equal(removed.ok, false)
+    assert.equal(removed.error.code, 'invalid-request')
+  }
   const projects = await client.request({ method: 'GET', path: '/api/projects' })
   assert.equal(projects.ok, false)
   assert.equal(projects.error.code, 'CliUnavailable')

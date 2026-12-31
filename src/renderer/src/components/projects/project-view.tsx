@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bot, CheckCircle2, Cpu, Ellipsis, FolderTree, GitBranch, HelpCircle, MessageSquarePlus, PowerOff, RotateCw, ServerOff, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, Cpu, Ellipsis, FolderTree, GitBranch, HelpCircle, PowerOff, RotateCw, ServerOff, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
 import { projectLabel, type ProjectState, type ProjectSummary } from '@shared/host-api'
 
 import { ActivityPage } from '@/components/activity/activity-page'
@@ -7,7 +7,6 @@ import { LfsProject } from '@/components/lfs-icons'
 import { PageHeader } from '@/components/motion/page-header'
 import { FilesTab } from '@/components/projects/files-tab'
 import { HistoryTab, type HistoryView } from '@/components/projects/history-tab'
-import { ProjectSandboxesContent } from '@/components/projects/project-storage'
 import { AsyncBanner, LoadError, Loading } from '@/components/projects/states'
 import { isProject } from '@/components/projects/store-facts'
 import { StoreBanner } from '@/components/projects/store-banner'
@@ -22,16 +21,13 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ago, shortId } from '@/data/format'
 import { host, onHostEvent } from '@/host/client'
-import { chatLive, chatProject, useChatSessions } from '@/host/use-chat-sessions'
-import { useHostQuery } from '@/host/use-host'
+import { useHostQuery, usePoll } from '@/host/use-host'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 import '@/components/projects/history/history.css'
 
 export type ProjectTab = 'files' | 'history' | 'trajectory' | 'workspaces' | 'activity'
-/** The views a page that holds the project (such as Chat) embeds without this page's header. */
-export type EmbeddedProjectView = 'files' | 'history' | 'sandboxes'
 
 const PROJECT_TABS: { id: ProjectTab; label: string }[] = [
   { id: 'files', label: 'Files' },
@@ -57,17 +53,13 @@ interface ProjectViewProps {
   initialCommit?: string
   onBack: () => void
   backLabel?: string
-  onNewChat: () => void
-  onOpenChat: (session: string) => void
   onOpenSession?: (sessionId: string) => void
   onOpenProjectCommit?: (project: string, branch: string | undefined, commitId: string) => void
   onLocationChange?: (location: { tab?: string; branch?: string; commit?: string }) => void
   onDeleteProject?: (project: ProjectSummary) => void
-  embedded?: EmbeddedProjectView
-  onEmbeddedView?: (view: EmbeddedProjectView) => void
 }
 
-function ProjectStatusBadge({ state, error, loading, working }: { state?: ProjectState; error?: Error; loading: boolean; working: boolean }) {
+function ProjectStatusBadge({ state, error, loading }: { state?: ProjectState; error?: Error; loading: boolean }) {
   const { t } = useI18n()
   const storeState = state?.project.storeState
   if (!state && error)
@@ -82,8 +74,6 @@ function ProjectStatusBadge({ state, error, loading, working }: { state?: Projec
     return <Badge variant="outline" className="font-normal text-muted-foreground"><HelpCircle aria-hidden="true" />{t('Unresolved')}</Badge>
   if (state?.project.refusal)
     return <Badge variant="outline" className="border-warning/35 font-normal text-warning"><ShieldAlert aria-hidden="true" />{t('Refused')}</Badge>
-  if (working)
-    return <Badge variant="outline" className="border-info/30 font-normal text-info"><Bot aria-hidden="true" />{t('Agent running')}</Badge>
   return <Badge variant="outline" className="border-success/30 font-normal text-success"><CheckCircle2 aria-hidden="true" />{t('Ready')}</Badge>
 }
 
@@ -95,13 +85,10 @@ export function ProjectView({
   initialCommit,
   onBack,
   backLabel,
-  onNewChat,
   onOpenSession,
   onOpenProjectCommit,
   onLocationChange,
   onDeleteProject,
-  embedded,
-  onEmbeddedView,
 }: ProjectViewProps) {
   const { t } = useI18n()
   const bridge = useHostBridgeState()
@@ -121,10 +108,9 @@ export function ProjectView({
 
   const asked = askedTab(initialTab)
   useEffect(() => {
-    if (embedded) return
     setTab(asked ?? (initialCommit ? 'history' : 'files'))
     if (initialTab === 'map') setHistoryView('map')
-  }, [asked, initialTab, initialCommit, embedded])
+  }, [asked, initialTab, initialCommit])
 
   useEffect(() => {
     if (initialCommit === urlCommitRef.current) return
@@ -139,45 +125,31 @@ export function ProjectView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCommit])
 
-  const tab = embedded ?? ownTab
+  const tab = ownTab
   const state = useHostQuery(() => host.project(project), [project, revision], `project:${project}`)
   const s = state.data && isProject(state.data.project, project) ? state.data : undefined
   const label = projectLabel(project)
   const slash = project.indexOf('/')
   const storeName = slash > 0 ? project.slice(0, slash) : null
   const refresh = () => setRevision((value) => value + 1)
+  usePoll(refresh, 15_000)
 
-  const chats = useChatSessions(revision)
-  const sessions = useMemo(
-    () => (chats.sessions ?? []).filter((c) => !c.archived && chatProject(c) === project).sort((a, b) => b.updated - a.updated),
-    [chats.sessions, project],
-  )
-  const working = sessions.some((c) => chatLive(c))
-  const wsSession = sessions.find((c) => c.workspace && c.workspace.state !== 'closed')
   const firstWs = s?.sandboxes.flatMap((box) => (box.workspaces ?? []).map((ws) => ({ ws, box })))[0]
-  const workspaceLabel = wsSession?.workspace?.branch || wsSession?.workspace?.path || firstWs?.ws.branch || firstWs?.ws.name || null
-  const workspaceTitle = wsSession?.workspace?.path || (firstWs ? `${firstWs.ws.path} (${firstWs.box.name})` : undefined)
-  const machineName = s?.project.machine ?? s?.sandboxes.find((box) => box.machine)?.machine ?? sessions.find((c) => c.scenario?.machine)?.scenario?.machine ?? null
+  const workspaceLabel = firstWs?.ws.branch || firstWs?.ws.name || null
+  const workspaceTitle = firstWs ? `${firstWs.ws.path} (${firstWs.box.name})` : undefined
+  const machineName = s?.project.machine ?? s?.sandboxes.find((box) => box.machine)?.machine ?? null
 
   useEffect(() => {
-    const seen = new Map<string, { updated: number; signature: string }>()
     let timer: ReturnType<typeof setTimeout> | undefined
     const schedule = () => {
       if (timer) return
       timer = setTimeout(() => { timer = undefined; refresh() }, 250)
     }
     const unsubscribe = onHostEvent((event) => {
-      if (event.type !== 'chat' || (event.session.project ?? event.session.scenario?.project) !== project) return
-      const session = event.session
-      const previous = seen.get(session.id)
-      if (previous && session.updated < previous.updated) return
-      const workspace = session.workspace
-      const signature = JSON.stringify([workspace?.head, workspace?.lastSaved, workspace?.state, session.state])
-      seen.set(session.id, { updated: session.updated, signature })
-      if (previous?.signature !== signature && (workspace || session.state !== 'running')) schedule()
+      if (event.type === 'session-journal') schedule()
     }, schedule)
     return () => { unsubscribe(); if (timer) clearTimeout(timer) }
-  }, [project])
+  }, [])
 
   const branchOptions = useMemo(() => {
     const names = new Set<string>(['main', ...((s?.branches ?? []).map((b) => b.name)), branch])
@@ -252,10 +224,9 @@ export function ProjectView({
       onBranchChange={(name) => {
         if (name === branch) return
         setBranch(name)
-        if (!embedded) onLocationChange?.({ tab: 'history', branch: name })
+        onLocationChange?.({ tab: 'history', branch: name })
       }}
       onItemChange={(item) => {
-        if (embedded) return
         urlCommitRef.current = item?.id
         lastViewedCommitRef.current = item?.id
         onLocationChange?.({ tab: 'history', branch, commit: item?.id })
@@ -269,33 +240,6 @@ export function ProjectView({
   ) : (
     <Loading label={t('Reading Branches and Commits')} />
   )
-
-  if (embedded) {
-    const embeddedBody = embedded === 'files'
-      ? (s ? filesView : (state.error ? <LoadError error={state.error} what={label} onRetry={refresh} /> : <Loading label={t('Reading files')} />))
-      : embedded === 'history'
-        ? historyViewNode
-        : s
-          ? (
-            <ProjectSandboxesContent
-              project={project}
-              state={s}
-              tick={revision}
-              onBrowseFiles={(name) => { setBranch(name); onEmbeddedView?.('files') }}
-            />
-          )
-          : (state.error ? <LoadError error={state.error} what={label} onRetry={refresh} /> : <Loading label={t('Reading Sandboxes')} />)
-    return (
-      <div className="project-workspace min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full w-full min-w-0 max-w-none flex-col gap-3 px-4 pt-3 pb-6 @min-[56rem]/workspace:px-6">
-          {s && state.error && <AsyncBanner kind="stale" detail={state.error.message} />}
-          {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
-          {s && <StoreBanner state={s} onStart={(machine) => startStoreMachine(machine)} />}
-          {embeddedBody}
-        </div>
-      </div>
-    )
-  }
 
   const contextFacts = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 font-sans text-xs text-muted-foreground">
@@ -382,13 +326,10 @@ export function ProjectView({
             <span className="max-w-[22rem] truncate">{label}</span>
           </span>
         }
-        badges={<ProjectStatusBadge state={s} error={state.error} loading={state.loading} working={working} />}
+        badges={<ProjectStatusBadge state={s} error={state.error} loading={state.loading} />}
         description={contextFacts}
         actions={
           <div className="flex max-w-full flex-wrap items-center gap-2">
-            <Button size="sm" className="rounded-lg" disabled={!s} onClick={onNewChat}>
-              <MessageSquarePlus data-icon="inline-start" />{t('New chat')}
-            </Button>
             <Button variant="outline" size="icon-sm" aria-label={t('Refresh project')} title={t('Refresh')} disabled={state.loading} onClick={refresh}>
               <RotateCw data-icon="inline-start" className={state.loading ? 'animate-spin motion-reduce:animate-none' : ''} />
             </Button>
@@ -448,7 +389,6 @@ export function ProjectView({
               project={project}
               onOpenSession={onOpenSession}
               onOpenCommit={(b, id) => openCommit(b, id)}
-              onNewChat={onNewChat}
             />
           </TabsContent>
           <TabsContent value="workspaces" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">

@@ -7,23 +7,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { NavId, Selection } from '@/components/app-sidebar'
 
-/** A request to open the Chat page on a project or a conversation; a new id remounts the page. */
-/** `fresh`: a new chat, never the last conversation restored from an earlier visit. */
-export type ChatIntent = { id: number; project?: string; session?: string; fresh?: boolean }
 /** Where a project tab opens: its own tab (history, files, …) and branch; on Storage, `focus` is a row to scroll to (see go.ts). */
 export type ProjectLocation = { tab?: string; branch?: string; focus?: string; commit?: string }
 
-/** A place a tab showed, to go Back or Forward to; `label` names it (a chat's title). */
+/** A place a tab showed, to go Back or Forward to; `label` names it. */
 export type TabPlace = { selected: Selection; location?: ProjectLocation; label?: string }
 
 export interface Tab {
   id: string
   selected: Selection
-  chat?: ChatIntent
   location?: ProjectLocation
   back?: TabPlace[]
   forward?: TabPlace[]
-  /** What the place shown now is called, once known (a chat's title): it goes with it onto Back. */
   label?: string
 }
 export type TabTarget = Omit<Tab, 'id' | 'back' | 'forward' | 'label'>
@@ -36,38 +31,17 @@ interface TabsState {
 const STORAGE_KEY = 'connect.tabs'
 const CLOSED_KEPT = 20
 const HISTORY_KEPT = 30
-const NAV_IDS: NavId[] = ['chat', 'projects', 'storage', 'settings', 'activity']
+const NAV_IDS: NavId[] = ['projects', 'storage', 'activity', 'settings']
 
 let counter = 0
 const newId = () => `t${Date.now().toString(36)}${(counter++).toString(36)}`
 
 /**
  * Whether two selections are the same place, so a click on it switches to
- * its tab instead of opening another. Each page is one place; a chat counts
- * by its conversation, and a new chat (no conversation yet) is never shared.
+ * its tab instead of opening another. Each page or Session record is one place.
  */
 export function sameTarget(a: Selection, b: Selection): boolean {
-  if (a.kind !== b.kind || a.id !== b.id) return false
-  if (a.kind === 'nav' && b.kind === 'nav' && a.id === 'chat') return !!a.session && a.session === b.session
-  return true
-}
-
-/** Removes a deleted chat from open tabs, navigation history and recently closed targets. */
-export function withoutSession<T extends TabTarget & { back?: TabPlace[]; forward?: TabPlace[] }>(targets: T[], sessionId: string): T[] {
-  const matches = (target: Pick<TabTarget, 'selected' | 'chat'>) => target.selected.kind === 'nav'
-    && target.selected.id === 'chat'
-    && (target.selected.session || target.chat?.session) === sessionId
-  const history = (items?: TabPlace[]) => {
-    if (!items?.some(matches)) return items
-    const kept = items.filter((place) => !matches(place))
-    return kept.length ? kept : undefined
-  }
-  return targets.filter((target) => !matches(target)).map((target) => {
-    const back = history(target.back)
-    const forward = history(target.forward)
-    const chat = target.chat?.session === sessionId ? { ...target.chat, session: undefined } : target.chat
-    return back === target.back && forward === target.forward && chat === target.chat ? target : { ...target, chat, back, forward }
-  })
+  return a.kind === b.kind && a.id === b.id
 }
 
 function validSelection(value: unknown): value is Selection {
@@ -75,7 +49,7 @@ function validSelection(value: unknown): value is Selection {
   const s = value as Record<string, unknown>
   if (s.kind === 'project') return typeof s.id === 'string' && s.id.length > 0
   if (s.kind === 'session') return typeof s.id === 'string' && s.id.length > 0
-  return s.kind === 'nav' && NAV_IDS.includes(s.id as NavId) && (s.session === undefined || typeof s.session === 'string')
+  return s.kind === 'nav' && NAV_IDS.includes(s.id as NavId)
 }
 
 const places = (value: unknown): TabPlace[] | undefined => {
@@ -127,7 +101,7 @@ function go(tab: Tab, target: TabTarget, label?: string): Tab {
 function openIn(state: TabsState, target: TabTarget, newTab: boolean, here?: { label?: string }): TabsState {
   const existing = here ? undefined : state.tabs.find((t) => sameTarget(t.selected, target.selected))
   if (existing) {
-    const tab: Tab = { ...existing, chat: target.chat ?? existing.chat, location: target.location ?? existing.location }
+    const tab: Tab = { ...existing, location: target.location ?? existing.location }
     return { tabs: state.tabs.map((t) => (t.id === existing.id ? tab : t)), active: existing.id }
   }
   if (newTab) {
@@ -156,12 +130,10 @@ export interface TabsApi {
   close: (id: string, instead?: TabTarget) => void
   /** Closes every tab that matches; opens `fallback` when none is left. */
   closeWhere: (match: (tab: Tab) => boolean) => void
-  /** Forgets a deleted conversation, including Back, Forward and recently closed tabs. */
-  forgetSession: (sessionId: string) => void
   /** Brings back the most recently closed tab. */
   reopen: () => void
   move: (id: string, toIndex: number) => void
-  /** Changes a tab's place in place (the chat page reporting its conversation). */
+  /** Changes a tab's place in place. */
   update: (id: string, change: (selected: Selection) => Selection) => void
   /** Updates location fields (current tab, branch, commit) in place without pushing Back. */
   updateLocation: (id: string, change: (location?: ProjectLocation) => ProjectLocation | undefined) => void
@@ -243,16 +215,6 @@ export function useTabs(fallback: () => TabTarget, start?: TabTarget): TabsApi {
     const ids = new Set(current.current.tabs.filter(match).map((t) => t.id))
     if (ids.size) setState((s) => remove(s, ids))
   }, [remove])
-  const forgetSession = useCallback((sessionId: string) => {
-    closed.current = withoutSession(closed.current, sessionId)
-    setState((s) => {
-      const tabs = withoutSession(s.tabs, sessionId)
-      const kept = new Set(tabs.map((tab) => tab.id))
-      const ids = new Set(s.tabs.filter((tab) => !kept.has(tab.id)).map((tab) => tab.id))
-      const next = remove(s, ids)
-      return tabs.length ? { ...next, tabs } : next
-    })
-  }, [remove])
   const reopen = useCallback(() => {
     const target = closed.current.pop()
     if (target) setState((s) => openIn(s, target, true))
@@ -279,5 +241,5 @@ export function useTabs(fallback: () => TabTarget, start?: TabTarget): TabsApi {
   }), [])
 
   const active = useMemo(() => state.tabs.find((t) => t.id === state.active) ?? state.tabs[0], [state])
-  return { tabs: state.tabs, active, open, openHere, go: goTo, activate, activateIndex, cycle, close, closeWhere, forgetSession, reopen, move, update, updateLocation }
+  return { tabs: state.tabs, active, open, openHere, go: goTo, activate, activateIndex, cycle, close, closeWhere, reopen, move, update, updateLocation }
 }

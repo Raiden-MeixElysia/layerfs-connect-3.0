@@ -1,10 +1,11 @@
-// server.js over a stand-in projects module and RunManager: auth, CORS,
-// routes, errors and the event stream. No LayerFS.
+// server.js over stand-in projects, storage, machines and sessionRecords:
+// auth, CORS, kept LayerFS and read-only session routes, removed harness and
+// backup routes answering 404, errors and the event stream. No LayerFS.
 //   node --test host/test/server.test.js
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { after, before, test } from 'node:test'
-import { createHostServer, listen, newToken } from '../server.js'
+import { createHostServer, errorAnswer, listen, newToken, runtimeBusy } from '../server.js'
 
 const calls = []
 const record =
@@ -16,49 +17,49 @@ const record =
 const refusal = (code, message) => Object.assign(new Error(message), { code })
 
 const projects = {
-  status: record('status', { platform: 'macos', missing: [] }),
-  startWorker: record('startWorker', { platform: 'macos', worker: { state: 'running' } }),
-  list: record('list', [{ name: 'shop' }]),
+  status: record('status', { platform: 'win32', missing: ['layerfs'] }),
+  list: record('list', [{ name: 'shop', key: 'store/shop' }]),
   state: record('state', (name) => {
     if (name === 'gone') throw refusal('NoSuchProject', 'no LayerFS project named gone')
     return { project: { name } }
   }),
-  commits: record('commits', []),
-  listDir: record('listDir', [{ name: 'a', path: '/a', kind: 'file', size: 1 }]),
   file: record('file', () => {
     throw refusal('Binary', 'Binary: not text')
   }),
-  remove: record('remove', { removed: true }),
-  createSandbox: record('createSandbox', (name, platform) => {
-    if (platform === 'mac') throw refusal('Unsupported', 'platform mac is not available on this macOS local (worker) home, which allows docker')
-    return { sandbox: '1', image: null, platform: platform ?? 'docker' }
-  }),
+  remove: record('remove', (name) => ({ removed: true, name })),
+  create: record('create', (body) => ({ id: 'init-1', source: body?.source ?? null })),
 }
 
-class FakeRuns extends EventEmitter {
-  demos = () => [{ id: 'tour' }]
-  demo = (id) => (id === 'tour' ? { id } : null)
-  start = async (id, { project = null } = {}) => {
-    if (id === 'boom') throw new Error('engine broke')
-    return project === null ? { id: 'r1', demo: id } : { id: 'r1', demo: id, project }
-  }
-  startAll = async ({ project = null } = {}) => [{ id: 'r1', demo: 'tour', project }, { id: 'r2', demo: 'crew', project }]
-  runs = (demo) => [{ id: 'r1', demo: demo ?? null }]
-  run = (id) => (id === 'r1' ? { id } : null)
-  stop = (id) => ({ id, state: 'stopped' })
-  remove = async (id) => {
-    if (id === 'r2') throw Object.assign(refusal('NotFound', 'no run named r2'), { status: 404 })
-    if (id === 'running') throw Object.assign(refusal('Busy', 'run is still playing'), { status: 409 })
-    if (id === 'blocked') throw refusal('EACCES', 'cannot remove saved history')
-    return { id }
-  }
+class FakeSessionRecords extends EventEmitter {
+  list = record('sessions.list', () => [{ id: 's1', title: 'Recorded session', state: 'idle' }])
+  journal = record('sessions.journal', (query) => ({ items: [], total: 0, errors: [], query }))
+  versionLinks = record('sessions.versionLinks', (project, commit) => ({ project, commit, producers: [] }))
+  portableSessions = record('sessions.portable', (project) => [{ session_id: 'saved-1', branch: 'connect.session.saved-1', head: null, valid: true, problem: null, local: false, project }])
+  importSession = record('sessions.import', async (body) => ({ session: { id: body.sessionId, title: 'Imported' }, missingArtifacts: [], binding: null }))
+  detail = record('sessions.detail', (id) => {
+    if (id !== 's1') throw Object.assign(new Error(`No recorded session ${id}`), { status: 404 })
+    return { id, title: 'Recorded session', recovery: { required: false, canContinue: false } }
+  })
+  trace = record('sessions.trace', (id, opts) => ({ id, opts, records: [], next: null }))
+  operations = record('sessions.operations', (id, query) => ({ id, query, items: [], total: 0 }))
+  operation = record('sessions.operation', (id, opId) => ({ id, operation_id: opId }))
+  persistence = record('sessions.persistence', (id, action) => ({ id, action: action ?? null }))
 }
 
 const token = newToken()
-const runs = new FakeRuns()
-let engine = runs
+const sessionRecords = new FakeSessionRecords()
+const storage = {
+  view: record('storage.view', () => ({ stores: [], jobs: [], buckets: [] })),
+  push: record('storage.push', (id, machine) => ({ id: 'job-1', kind: 'push', store: id, target: machine })),
+  backup: () => { throw new Error('storage.backup must never be routed') },
+}
+const machines = {
+  view: record('machines.view', () => ({ available: true, machines: [] })),
+  start: record('machines.start', (id) => ({ started: id })),
+  create: () => { throw new Error('machines.create must never be routed') },
+}
 const logs = []
-const server = createHostServer({ token, projects, runs: () => engine, runsError: () => 'no runs/index.js', heartbeatMs: 50, log: (l) => logs.push(l) })
+const server = createHostServer({ token, projects, storage, machines, sessionRecords, heartbeatMs: 50, log: (l) => logs.push(l) })
 let url
 
 before(async () => {
@@ -67,8 +68,12 @@ before(async () => {
 after(() => new Promise((resolve) => server.close(resolve)))
 
 const auth = { authorization: `Bearer ${token}` }
-async function call(method, path, headers = auth) {
-  const res = await fetch(url + path, { method, headers })
+async function call(method, path, headers = auth, body) {
+  const res = await fetch(url + path, {
+    method,
+    headers: body === undefined ? headers : { ...headers, 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
   const text = await res.text()
   return { status: res.status, headers: res.headers, body: text ? JSON.parse(text) : null }
 }
@@ -84,83 +89,115 @@ test('every route needs the bearer token', async () => {
     assert.equal(res.status, 401)
     assert.equal(res.body.code, 'unauthorized')
   }
-  // the token in the query is taken only by the event stream
   assert.equal((await call('GET', `/api/status?token=${token}`, {})).status, 401)
+  assert.equal((await call('GET', `/api/sessions?token=${token}`, {})).status, 401)
 })
 
-test('CORS: any origin, Authorization and Content-Type, OPTIONS answered without a token', async () => {
+test('CORS: Authorization and Content-Type allowed, OPTIONS answered without a token', async () => {
   const res = await fetch(url + '/api/projects', { method: 'OPTIONS', headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'GET' } })
   assert.equal(res.status, 204)
   assert.equal(res.headers.get('access-control-allow-origin'), '*')
   assert.match(res.headers.get('access-control-allow-headers'), /Authorization/)
   assert.match(res.headers.get('access-control-allow-headers'), /Content-Type/)
-  assert.match(res.headers.get('access-control-allow-methods'), /DELETE/)
-  const ok = await call('GET', '/api/status')
-  assert.equal(ok.headers.get('access-control-allow-origin'), '*')
-  const refused = await call('GET', '/api/status', {})
-  assert.equal(refused.headers.get('access-control-allow-origin'), '*')
+  assert.equal((await call('GET', '/api/status')).headers.get('access-control-allow-origin'), '*')
+  assert.equal((await call('GET', '/api/status', {})).headers.get('access-control-allow-origin'), '*')
 })
 
-test('refusals answer { code, message } with their status', async () => {
+test('project routes work and refusals answer { code, message } with their status', async () => {
+  assert.deepEqual((await call('GET', '/api/projects')).body, [{ name: 'shop', key: 'store/shop' }])
   const gone = await call('GET', '/api/projects/gone')
   assert.equal(gone.status, 404)
   assert.deepEqual(gone.body, { code: 'NoSuchProject', message: 'no LayerFS project named gone' })
   const binary = await call('GET', '/api/projects/shop/file?path=/x')
   assert.equal(binary.status, 400)
   assert.equal(binary.body.code, 'Binary')
-  const none = await call('GET', '/api/nothing')
-  assert.equal(none.status, 404)
-  assert.equal(none.body.code, 'not-found')
+  assert.deepEqual((await call('DELETE', '/api/projects/store%2Fshop')).body, { removed: true, name: 'store/shop' })
+  assert.deepEqual((await call('POST', '/api/projects', auth, { source: '/tmp/src' })).body, { id: 'init-1', source: '/tmp/src' })
   assert.equal((await call('PUT', '/api/projects')).status, 404)
-  const broke = await call('POST', '/api/demos/boom/runs')
-  assert.equal(broke.status, 500)
-  assert.deepEqual(broke.body, { code: 'failed', message: 'engine broke' })
-  assert.ok(logs.some((l) => l.includes('engine broke')))
 })
 
-test('demo and run routes go to the RunManager', async () => {
-  assert.deepEqual((await call('GET', '/api/demos')).body, [{ id: 'tour' }])
-  assert.deepEqual((await call('GET', '/api/demos/tour')).body, { id: 'tour' })
-  assert.equal((await call('GET', '/api/demos/nope')).status, 404)
-  assert.deepEqual((await call('POST', '/api/demos/tour/runs')).body, { id: 'r1', demo: 'tour' })
-  // a scenario plays on the project the body names (a key: store/name in a shared Store)
-  const post = async (path, body) => (await fetch(url + path, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
-  assert.deepEqual(await post('/api/demos/tour/runs', { project: 'team/shop' }), { id: 'r1', demo: 'tour', project: 'team/shop' })
-  assert.deepEqual(await post('/api/demos/all/runs', { project: 'shop' }), [{ id: 'r1', demo: 'tour', project: 'shop' }, { id: 'r2', demo: 'crew', project: 'shop' }])
-  assert.deepEqual((await call('GET', '/api/runs?demo=tour')).body, [{ id: 'r1', demo: 'tour' }])
-  assert.deepEqual((await call('GET', '/api/runs')).body, [{ id: 'r1', demo: null }])
-  assert.deepEqual((await call('GET', '/api/runs/r1')).body, { id: 'r1' })
-  assert.equal((await call('GET', '/api/runs/r2')).status, 404)
-  assert.deepEqual((await call('POST', '/api/runs/r1/stop')).body, { id: 'r1', state: 'stopped' })
-  assert.deepEqual((await call('DELETE', '/api/runs/r1')).body, { id: 'r1' })
-  assert.equal((await call('DELETE', '/api/runs/r2')).status, 404)
-  assert.equal((await call('DELETE', '/api/runs/running')).status, 409)
-  const failed = await call('DELETE', '/api/runs/blocked')
-  assert.equal(failed.status, 500)
-  assert.deepEqual(failed.body, { code: 'EACCES', message: 'cannot remove saved history' })
-  assert.equal((await call('DELETE', '/api/runs/r1', {})).status, 401)
+test('read-only session journal routes go to sessionRecords, including deep operation ids', async () => {
+  assert.deepEqual((await call('GET', '/api/sessions')).body, [{ id: 's1', title: 'Recorded session', state: 'idle' }])
+  assert.deepEqual((await call('GET', '/api/sessions/journal?project=store%2Fapp')).body.query, { project: 'store/app' })
+  const commit = 'a'.repeat(64)
+  assert.deepEqual((await call('GET', `/api/sessions/versions?project=store%2Fapp&commit=${commit}`)).body, { project: 'store/app', commit, producers: [] })
+  assert.equal((await call('GET', '/api/sessions/portable?project=store%2Fapp')).body[0].session_id, 'saved-1')
+  const imported = await call('POST', '/api/sessions/import', auth, { project: 'store/app', sessionId: 'saved-1' })
+  assert.equal(imported.status, 200)
+  assert.equal(imported.body.session.id, 'saved-1')
+  assert.deepEqual((await call('GET', '/api/sessions/s1')).body.recovery, { required: false, canContinue: false })
+  assert.equal((await call('GET', '/api/sessions/nope')).status, 404)
+  assert.equal((await call('GET', '/api/sessions/s1/trace?limit=10')).body.id, 's1')
+  assert.deepEqual((await call('GET', '/api/sessions/s1/operations/op-42')).body, { id: 's1', operation_id: 'op-42' })
+  assert.deepEqual((await call('GET', '/api/sessions/s1/persistence')).body, { id: 's1', action: null })
+  assert.deepEqual((await call('POST', '/api/sessions/s1/persistence', auth, { action: 'reconcile' })).body, { id: 's1', action: 'reconcile' })
 })
 
-test('without the engine, demo and run routes answer 503 with the reason', async () => {
-  engine = null
-  try {
-    for (const [method, path] of [['GET', '/api/demos'], ['GET', '/api/demos/tour'], ['POST', '/api/demos/tour/runs'], ['POST', '/api/demos/all/runs'], ['GET', '/api/runs'], ['GET', '/api/runs/r1'], ['POST', '/api/runs/r1/stop'], ['DELETE', '/api/runs/r1']]) {
-      const res = await call(method, path)
-      assert.equal(res.status, 503, path)
-      assert.equal(res.body.code, 'engine-unavailable')
-      assert.match(res.body.message, /no runs\/index\.js/)
-    }
-    // project routes still work
-    assert.equal((await call('GET', '/api/projects')).status, 200)
-  } finally {
-    engine = runs
+test('coding agent harness, chat mutation, demo, simulation, backup and bucket routes all answer 404', async () => {
+  const removed = [
+    ['GET', '/api/agent/sessions'],
+    ['POST', '/api/agent/sessions'],
+    ['GET', '/api/agent/journal'],
+    ['POST', '/api/agent/sessions/s1/prompt'],
+    ['POST', '/api/agent/sessions/s1/stop'],
+    ['POST', '/api/agent/sessions/s1/continue'],
+    ['GET', '/api/agent/models'],
+    ['GET', '/api/agent/capabilities'],
+    ['POST', '/api/agent/login'],
+    ['GET', '/api/demos'],
+    ['POST', '/api/demos/tour/runs'],
+    ['GET', '/api/runs'],
+    ['GET', '/api/runs/r1'],
+    ['POST', '/api/runs/r1/stop'],
+    ['DELETE', '/api/runs/r1'],
+    ['GET', '/api/simulations'],
+    ['POST', '/api/simulations'],
+    ['GET', '/api/demo-presets'],
+    ['GET', '/api/demo-runtime'],
+    ['POST', '/api/sessions'],
+    ['DELETE', '/api/sessions/s1'],
+    ['POST', '/api/sessions/s1/prompt'],
+    ['POST', '/api/sessions/s1/stop'],
+    ['POST', '/api/sessions/s1/messages'],
+    ['POST', '/api/stores/s1/backup'],
+    ['POST', '/api/buckets'],
+    ['GET', '/api/buckets/b1/files'],
+    ['POST', '/api/buckets/b1/restore'],
+    ['POST', '/api/storage/check'],
+    ['POST', '/api/machines'],
+    ['DELETE', '/api/machines/native'],
+    ['POST', '/api/machines/native/stop'],
+    ['POST', '/api/machines/native/update'],
+    ['GET', '/api/platforms'],
+    ['GET', '/api/nothing'],
+  ]
+  for (const [method, path] of removed) {
+    const res = await call(method, path, auth, method === 'POST' ? {} : undefined)
+    assert.equal(res.status, 404, `${method} ${path} should be 404, got ${res.status}`)
+    assert.equal(res.body.code, 'not-found', `${method} ${path} code`)
   }
 })
 
+test('Storage and Store-target machine helpers stay available without Machine management', async () => {
+  assert.deepEqual((await call('GET', '/api/storage')).body, { stores: [], jobs: [], buckets: [] })
+  assert.deepEqual((await call('GET', '/api/machines')).body.machines, [])
+  assert.deepEqual((await call('POST', '/api/machines/lima1/start')).body, { started: 'lima1' })
+  assert.deepEqual((await call('POST', '/api/stores/s1/push', auth, { machine: 'lima1' })).body, { id: 'job-1', kind: 'push', store: 's1', target: 'lima1' })
+})
+
+test('without sessionRecords, session routes answer 503 rather than falling through', async (t) => {
+  const bare = createHostServer({ token, projects })
+  t.after(() => new Promise((resolve) => bare.close(resolve)))
+  const bareUrl = await listen(bare, 0)
+  const res = await fetch(`${bareUrl}/api/sessions`, { headers: auth })
+  assert.equal(res.status, 503)
+  assert.equal((await res.json()).code, 'session-journal-unavailable')
+})
+
 /** Reads an event stream until `enough(text)`; answers the text. */
-async function readStream(path, enough, headers = {}) {
+async function readStream(path, enough, emit) {
   const controller = new AbortController()
-  const res = await fetch(url + path, { headers, signal: controller.signal })
+  const res = await fetch(url + path, { headers: auth, signal: controller.signal })
   assert.equal(res.status, 200)
   assert.match(res.headers.get('content-type'), /^text\/event-stream/)
   const reader = res.body.getReader()
@@ -172,7 +209,7 @@ async function readStream(path, enough, headers = {}) {
       const { value, done } = await reader.read()
       if (done) break
       text += decoder.decode(value, { stream: true })
-      if (text.includes(': connected')) runs.emit('event', { type: 'run', run: { id: 'r1' } })
+      if (text.includes(': connected')) emit?.()
     }
   } finally {
     clearTimeout(deadline)
@@ -181,39 +218,35 @@ async function readStream(path, enough, headers = {}) {
   return text
 }
 
-test('the event stream forwards RunManager events and heartbeats, then cleans up', async () => {
+test('the event stream forwards sessionRecords events and heartbeats, then cleans up', async () => {
   assert.equal((await call('GET', '/api/events', {})).status, 401)
   assert.equal((await call('GET', '/api/events?token=wrong', {})).status, 401)
-  const before = runs.listenerCount('event')
-  const text = await readStream(`/api/events?token=${token}`, (t) => t.includes('data: ') && t.includes(': heartbeat'))
+  const before = sessionRecords.listenerCount('event')
+  const payload = { type: 'session-journal', sessionId: 's1' }
+  const text = await readStream(`/api/events?token=${token}`, (t) => t.includes('data: ') && t.includes(': heartbeat'), () => sessionRecords.emit('event', payload))
   assert.match(text, /^: connected\n\n/)
-  assert.ok(text.includes(`data: ${JSON.stringify({ type: 'run', run: { id: 'r1' } })}\n\n`))
+  assert.ok(text.includes(`data: ${JSON.stringify(payload)}\n\n`))
   assert.ok(text.includes(': heartbeat\n\n'))
-  // the closed stream's listener goes
-  for (let i = 0; i < 50 && runs.listenerCount('event') > before; i++) await new Promise((r) => setTimeout(r, 20))
-  assert.equal(runs.listenerCount('event'), before)
+  for (let i = 0; i < 50 && sessionRecords.listenerCount('event') > before; i++) await new Promise((r) => setTimeout(r, 20))
+  assert.equal(sessionRecords.listenerCount('event'), before)
 })
 
-test('the event stream opens without the engine (heartbeats only)', async () => {
-  engine = null
-  try {
-    const text = await readStream(`/api/events?token=${token}`, (t) => t.includes(': heartbeat'))
-    assert.ok(!text.includes('data: '))
-  } finally {
-    engine = runs
-  }
+test('runtimeBusy reports project inits, storage jobs and doctor jobs only', () => {
+  assert.deepEqual(runtimeBusy({}), [])
+  const busy = runtimeBusy({
+    projects: { inits: new Map([['i1', { ended: 123 }], ['i2', { ended: null }]]) },
+    storage: { jobs: new Map([['j1', { ended: null }]]) },
+    doctor: { jobs: new Map([['d1', { state: 'queued' }], ['d2', { state: 'done' }]]) },
+  })
+  assert.deepEqual(busy, ['project creation', 'storage job', 'Doctor job'])
 })
 
-test('a refusal answers its code, the SDK text and its detail; Unresolved is 409; a conversion refusal is flagged', async () => {
-  const { errorAnswer } = await import('../server.js')
+test('errorAnswer preserves refusal codes, detail, conversion and statuses', () => {
   const busy = Object.assign(new Error('store s1 is busy: store.push holds it'), { code: 'Busy', detail: { entity: { kind: 'store', name: 's1' }, phase: 'send', op: 'o1' } })
   assert.deepEqual(errorAnswer(busy), { status: 409, body: { code: 'Busy', message: 'store s1 is busy: store.push holds it', detail: { entity: { kind: 'store', name: 's1' }, phase: 'send', op: 'o1' } } })
   const unresolved = Object.assign(new Error('see `layerfs store status s1`; clear it with a new push'), { code: 'Unresolved', detail: null })
   assert.deepEqual(errorAnswer(unresolved), { status: 409, body: { code: 'Unresolved', message: 'see `layerfs store status s1`; clear it with a new push' } })
-  const inUse = Object.assign(new Error('machine box holds Stores'), { code: 'InUse', detail: { related: [{ kind: 'store', name: 'app' }] } })
-  assert.equal(errorAnswer(inUse).body.conversion, undefined)
-  assert.deepEqual(errorAnswer(inUse).body.detail.related, [{ kind: 'store', name: 'app' }])
-  const conversion = Object.assign(new Error('/h has layout 2; this build converts it to layout 3 once nothing in it is live: sandbox a1 runs on machine native'), { code: 'InUse', detail: { related: [{ kind: 'sandbox', name: 'a1', why: 'runs on machine native; close it with the build that started it (`layerfs sandbox close a1`)' }] } })
+  const conversion = Object.assign(new Error('/h has layout 2'), { code: 'InUse', detail: { related: [{ kind: 'sandbox', name: 'a1', why: 'runs on machine native' }] } })
   assert.equal(errorAnswer(conversion).body.conversion, true)
-  assert.equal(errorAnswer(Object.assign(new Error('x'), { code: 'ConnectBusy' })).status, 409)
+  assert.equal(errorAnswer(Object.assign(new Error('cli missing'), { code: 'CliUnavailable' })).status, 503)
 })

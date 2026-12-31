@@ -3,8 +3,10 @@
 
 Approved Cindy theme migration, 2026-11-07. Owner direction: one light theme,
 closer Cindy geometry, no wallpaper options and no mobile testing. This is the shared visual system for
-Chat, Projects, Machines, Storage and Settings. Preserve their behavior and
+Projects, Storage, Activity, Settings, Project tabs and Session detail. Preserve their behavior and
 LayerFS terminology while extending the system consistently across surfaces.
+The coding agent Chat/composer, model settings, Machines and Backup/Bucket surfaces were later
+removed per user directives.
 
 ## System and provenance
 
@@ -27,11 +29,11 @@ Use existing semantic names rather than inline component colors. Use a cool neut
 `--link` / `--ring` for links and focus. Brand colors are limited to identity art.
 
 Inter Variable is the UI family, with system/CJK fallbacks. Monospace is reserved
-for code and identifiers. Foundation text is 14px; conversation text is 15px.
-Ordinary action controls use pills; secondary tabs use compact 6px corners,
-the composer and content cards 12px, panels 16px. Top-level page headers use
+for code and identifiers. Foundation text is 14px.
+Ordinary action controls use pills; secondary tabs use compact small corners,
+content cards 12px, panels/dialogs/sheets 16px. Top-level page headers use
 20px medium titles and small unboxed glyphs. Navigation and session rows follow
-the supplied Cindy reference, with session status and timestamps from real data. Spacing follows the
+the supplied Cindy reference, with status and timestamps from real data. Spacing follows the
 existing 4px scale, with named 8/12/16/24/32px tokens for shared adapters.
 
 ## Surfaces
@@ -39,11 +41,10 @@ existing 4px scale, with named 8/12/16/24/32px tokens for shared adapters.
 One fixed light canvas spans the main work area. On macOS the sidebar uses
 native sidebar vibrancy under an 85% neutral tint; other platforms use the
 solid neutral fallback. There is no theme selector.
-There are no wallpaper options (owner decision, 2026-11-07). The composer uses a 90% milky white material with a fine outline and a minimal
-contact shadow. Technical data, menus, dialogs, code, diffs and editor surfaces
-use opaque semantic fills. Texture comes from the native material, never grain
-or blue bevels. Avoid
-backdrop-filter on the composer because it changes fixed palette layout.
+There are no wallpaper options (owner decision, 2026-11-07). Cards use opaque raised
+surfaces and 12px corners; dialogs and sheets use 16px corners. Technical data, menus,
+dialogs, code, diffs and editor surfaces use opaque semantic fills. Texture comes from the
+native material, never grain or blue bevels.
 
 ## Interaction and accessibility
 
@@ -52,11 +53,10 @@ status labels alongside colors. Default controls have no decorative shadows;
 floating menus/dialogs may use the shared panel shadow. Fast/base/entry motion
 uses 150/200/250ms; respect reduced motion. Success stays quiet.
 
-Keep model/thinking, folder/project/Store context, attachments, queue/Steer/stop,
-recovery, session navigation, simulation indicators and destructive confirmations.
-Do not add Cindy-only controls without their behavior. At compact renderer widths,
-the sidebar is a dismissible overlay and the composer toolbar wraps. The native
-app retains its existing 900px minimum width.
+Keep project/Store context, Branch/Commit attribution, read-only Session recovery facts and
+destructive confirmations. Do not add Cindy-only controls without their behavior. At compact
+renderer widths, the sidebar is a dismissible overlay. The native app retains its 900px
+minimum width.
 
 ## Exports
 

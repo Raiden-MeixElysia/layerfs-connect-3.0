@@ -14,7 +14,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Workspaces alias branch | components/projects/project-view.tsx:46 | Maps legacy sandbox/worktree/storage project tab ids to Workspaces |
+| [1] | Workspaces alias branch | components/projects/project-view.tsx:42 | Maps legacy sandbox/worktree/storage project tab ids to Workspaces |
 
 ## States
 

@@ -13,11 +13,10 @@ export interface ProjectCatalog extends Loaded<ProjectSummary[]> {
   removed: ReadonlySet<string>
 }
 
-const ordered = (projects: ProjectSummary[]) => projects
-  .filter((project) => !project.demo && !project.run)
+const ordered = (projects: ProjectSummary[]) => [...projects]
   .sort((a, b) => (toMs(b.created) ?? 0) - (toMs(a.created) ?? 0) || projectKey(a).localeCompare(projectKey(b)))
 
-/** One directory for the sidebar, Projects page and Chat workspace picker; a project goes by its key (layerfs#506). */
+/** One directory for the sidebar and Projects page; a project goes by its key (layerfs#506). */
 export function useProjects(): ProjectCatalog {
   const [data, setData] = useState<ProjectSummary[]>()
   const [error, setError] = useState<Error>()

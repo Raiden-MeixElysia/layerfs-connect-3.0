@@ -1,65 +1,82 @@
 # Session detail page
 
-Source: `src/renderer/src/components/sessions/session-page.tsx`, `src/renderer/src/components/sessions/session-metrics.ts`, `src/renderer/src/components/shared/commit-diff-view.tsx`     Opens from: Session links in Activity / Trajectory / Projects / Sidebar session details, or `#/sessions/<id>`
+Source: `src/renderer/src/components/sessions/session-page.tsx`, `src/renderer/src/components/sessions/session-metrics.ts`, `src/shared/session-api.ts`, `src/renderer/src/components/shared/commit-diff-view.tsx`     Opens from: Session links in Activity / Trajectory / Projects, or read-only route `#/sessions/<id>`
 Legend file paths are relative to `src/renderer/src/`; sample names and values in diagrams are illustrative only.
 
 ## Session detail layout
 
 ```text
-+-[1] PageHeader ------------------------------------------------------------------+
-| <Back> Fix checkout commit attribution  (Idle)     [Open in chat] [Open project]|
-| s-fixture  main-store/shop  feature/checkout  Last activity - 1 minute ago      |
-| [Attribution types] [Refresh]                                                   |
-+-[2] Session summary Card ---------------------------------------------------------+
-| Agent  Started  Ended  Recent activity  Agent model  Root agent                  |
-| Turns: 2                         Tool calls: 2                                  |
-| Workspace (Ready)     Branch and Workspace head (mono feature/checkout, commit)  |
-+-[3] Commits and attribution Card (immediately follows summary Card) --------------+
-| (CardTitle + count Badge, no CardDescription)            [Attribution types]   |
-| Session Commits Table (8 cols, min-w-[72rem], inner scroll):                     |
-| Commit | Relationship | Branch | Source / operation | Outcome | Attribution | ..|
-+-[4] Errors and recovery Card --------+ +-[5] Recovery and persistence Card ------+ |
-| Recovery required / Can continue    | | Saved to project journal                | |
-| Error list with error codes (sans)  | | Saved / last seq 24 / 24, Pending 0     | |
-+-------------------------------------+ +----------------------------------------+ |
++-[1] PageHeader (sticky, max-w-6xl, size="md") -----------------------------------------------+
+| Title (or Untitled session) (Badge) [Open project] [Attribution types] [Refresh]             |
+| description: short id (mono) | project link | Branch (mono) | Last activity                  |
++----------------------------------------------------------------------------------------------+
++-[2] Session summary Card (CardTitle Session summary, no CardDescription) --------------------+
+| dl: Agent (provider/model/root) | Started | Ended | Recent activity                          |
+| Turns | Tool calls | Workspace (Badge + path) | Branch & head                                |
++----------------------------------------------------------------------------------------------+
++-[3] Commits and attribution Card (directly follows summary Card) ----------------------------+
+| CardTitle + count Badge + AttributionLegendButton (no CardDescription)                       |
+| Session Commits Table (min-w-[72rem]): 8 headers (lines 481-488):                            |
+| Commit, Relationship, Branch, Source/operation, Outcome,                                     |
+| Attribution type, Time, sr-only Actions (row opens Commit Sheet)                             |
++----------------------------------------------------------------------------------------------+
++-[4] Errors and recovery Card (left of lg:grid-cols-2 row) -----------------------------------+
+| Recovery required Badge (only if recovery.required; no Can continue badge)                   |
+| Session error / Workspace error destructive Alerts; failed trace steps list                  |
++----------------------------------------------------------------------------------------------+
++-[5] Recovery and persistence Card (right of lg:grid-cols-2 row) -----------------------------+
+| PersistenceBadge + Saved to project journal / Local-only Session Badge                       |
+| Saved / last seq, Pending events, Session Branch (mono)                                      |
+| [Save now] [Reconcile] (disabled when !portable or busyAction !== null)                      |
++----------------------------------------------------------------------------------------------+
++-[6] Recent activity Card (full width below lg:grid-cols-2 pair) -----------------------------+
+| Journal list (up to 6 rows): mono operation + Commit button + ago + OutcomeBadge             |
+| Fallback: last 6 trace steps (Turn N title + OutcomeBadge) or empty muted text               |
++----------------------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Session PageHeader | components/sessions/session-page.tsx:87 | Session identity, branch/store context and Open in chat / Open project actions |
-| [2] | Session summary Card | components/sessions/session-page.tsx:398 | First card: agent, timing, plain Turns/Tool calls counts, Workspace, head (no CardDescription or source subtitles) |
-| [3] | Commits and attribution Card | components/sessions/session-page.tsx:468 | Second card directly adjacent to summary; holds Session Commits table |
-| [4] | Session Commits table | components/sessions/session-page.tsx:485 | 8 columns: Commit, Relationship, Branch, Source/operation, Outcome, Attribution type, Time, sr-only Actions |
-| [5] | Errors and recovery Card | components/sessions/session-page.tsx:518 | Recovery eligibility and error details in UI sans |
+| [1] | Session PageHeader | components/sessions/session-page.tsx:326 | `PageHeader` (`:326`) with state `stateBadge` (`:332`), branch/project/time description (`:334-353`) and actions `Open project` (`:358`, only when project and `onOpenProject`), `AttributionLegendButton` (`:362`) and Refresh icon button (`:363`). No `Open in chat`, Stop or Continue buttons |
+| [2] | Session summary Card | components/sessions/session-page.tsx:389 | First Card (`:389-455`), `CardTitle` `Session summary` (`:391`), `<dl>` of 8 `SummaryFact`s (`:394-453`); Workspace state icon/label (`:433`) never fakes readiness and Commit count renders only when `commitCount !== null` (`:449`) |
+| [3] | Commits and attribution Card | components/sessions/session-page.tsx:457 | Second Card directly adjacent to summary (`:457-506`), count Badge (`:462`), `AttributionLegendButton` in `CardAction` (`:465`), `Session Commits` table (`:478`) with 8 headers (`:481-488`) |
+| [4] | Errors and recovery Card | components/sessions/session-page.tsx:509 | Left card of `lg:grid-cols-2` grid (`:508-549`); shows `Recovery required` warning Badge only when `session.recovery?.required` (`:515-517`), error Alerts (`:519-532`) and failed trace steps (`:534-547`), all UI sans |
+| [5] | Recovery and persistence Card | components/sessions/session-page.tsx:551 | Right card of grid (`:551-603`); Badges (`:562-567`), facts `dl` (`:568-581`), conflict/error Alert (`:582-588`), `save-unknown` banner (`:589`) and `Save now` (`:591-594`) / `Reconcile` (`:595-598`) buttons |
+| [6] | Recent activity Card | components/sessions/session-page.tsx:606 | Full-width card below grid (`:606-647`) showing up to 6 journal rows with Commit button and `OutcomeBadge` (`:611-630`), else last 6 trace steps (`:631-643`) |
+
+Data loading: `useHostQuery` fetches four sources in parallel via `Promise.allSettled` (`session-page.tsx:100-105`): `host.session(sessionId)`, `host.sessionTrace(sessionId, { limit: 300 })`, `host.journal({ session: sessionId, limit: 500 })` and `host.sessionPersistence(sessionId)`. `usePoll` polls every 5s only while `session.state === 'running'` (`:110` -- imported/read-only records settle to `idle` so normal viewing does not spin). Commit version-link enrichment is loaded separately (`versionLinks` evidence merged into `enriched` rows so attribution rules and producer Session ids are accurate).
 
 ## Turn and Tool call metric source
 
-`sessionMetrics(session, trace)` (`session-metrics.ts`, unit-tested by `test/session-metrics.test.mjs`) computes `turns` and `toolCalls`: complete traces (`trace.from === 0 && trace.records.length >= trace.total`) are counted from trace rows, partial 300-row tail windows never overwrite `session.execution.turns` / `session.usage.toolCalls` totals, and missing session totals fall back to loaded trace window counts. The UI renders only the two numeric values in `font-sans text-base font-medium tabular-nums` spans without provenance subtitles or `Runtime total` / `Reported total` lines. Cards omit `CardDescription` subtitles; Errors and recovery shows real `Alert` errors and failed trace steps (never filler `Recovery lets...` / `No Session...` / child-count lines) and non-portable Save/Reconcile reasons move to button `title` tooltips. Session loading/error `mx-auto max-w-3xl` containers use `w-full` and the same workspace gutters as PageHeader.
+`sessionMetrics(session, trace)` (`session-metrics.ts:12`, unit-tested by `test/session-metrics.test.mjs`) computes `turns` and `toolCalls` and their source tags: complete traces (`trace.from === 0 && trace.records.length >= trace.total`, `:14`) are counted from trace rows (`user` rows with `opens !== false` for turns, `tool`/`subagent` rows for tool calls, `:15-16`); partial 300-row tail windows never overwrite `session.execution.turns` (`:17`) or `session.usage.toolCalls` (`:18`), falling back to `session.execution.toolCalls` (`:19`) and then loaded trace window counts. The UI renders the numeric values in `font-sans text-base font-medium tabular-nums` (`session-page.tsx:424-429`) with no provenance subtitle or `CardDescription`.
 
 ## States
 
-Loading / missing Session (`Session` h1 with skeleton or not-found Alert and Back action), Reconnecting / Stale notice when SSE drops, partial data warnings for `journalError` / `persistenceError` / `partialErrors`, empty Commits state explaining no Commits are linked yet. Unknown outcome never renders as Success.
+- Initial loading: `PageHeader` titled `Session` (`width="max-w-3xl"`) and `Loading` `Reading Session...` (`session-page.tsx:134-136`). Missing/failed Session (`GET /api/sessions/<id>` rejected): `Session` `h1` (`:117`), `LoadError` with original error code and `Retry` (`:119`) and `Back` button (`:121`) when `onBack` is provided. Missing id route renders cleanly without crashing (e.g. 404 from `SessionJournalService.record`).
+- Partial source failures (`journalError`, `persistenceError`, `partialErrors`, `linksQuery.error`, `linkFailures`): `AsyncBanner kind="partial"` (`:373-377`) or `LoadError` inside the affected card (`persistenceError` at `:557`, `journalError` when no trace at `:470`); other cards keep rendering available facts.
+- Bridge `reconnecting` and `stale` banners (`:371-372`). Persistence action failure shows `LoadError` (`:379-385`) titled `Persistence action failed`, or `Persistence result is unknown` with `uncertain` when the request outcome is uncertain, plus `AsyncBanner kind="unknown"` (`:387`); non-portable reasons sit in button `title` tooltips (`:591`, `:595`).
+- Commits empty state: `Empty` `No Commits linked to this Session yet` (`:473-475`). Unknown outcome and unknown attribution render neutral labels and never `Success` or `Direct`. `session-page.tsx` contains no `CardDescription`.
 
 ## Menus and dialogs
 
 ```text
-+-[1] Commit detail Sheet (sm:max-w-3xl = 768px, 16px radius) -----------------------+
-| Relationship Badge  [Attribution type Badge]                                [x] |
-| dddddddd...full commit id (SheetTitle font-mono text-sm break-all)               |
-| Branch feature/checkout - <time> (Description)                                  |
-| Facts card: Branch Workspace Project Operations Tool call Recorded paths (mono) |
-| Attribution evidence (bulleted list of rule and recorded ids, font-sans)        |
-| Commit diff section (section aria-label="Commit diff", mono lines, inner scroll)|
-| [Open Commit in History]*                                                       |
-+--------------------------------------------------------------------------------+
++-[1] Commit detail Sheet (side="right", w-full sm:max-w-3xl) -------------------------------+
+| Header: RelationBadge + AttributionBadge; SheetTitle full commit id (mono break-all)       |
+| SheetDescription: branch and time (font-sans text-xs)                                      |
+| Producer Session notice Alert when producerSessionId differs from session.id               |
+| Facts dl (sans labels, mono values) + Attribution evidence list + Commit diff section      |
+| Button: [Open Commit in History] (when row.project and onOpenCommit)                       |
++--------------------------------------------------------------------------------------------+
 ```
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | Session Commit Sheet | components/sessions/session-page.tsx:673 | 768px Sheet with attribution evidence, Commit diff and History link |
+| [1] | Session Commit Sheet | components/sessions/session-page.tsx:651 | shadcn `Sheet` (`:651`) and `SheetContent` (`:652`, `sm:max-w-3xl`) with `SheetHeader` (`:655`), badges (`:657-658`), `SheetTitle` (`:660`), `SheetDescription` (`:661`) and producer notice (`:666`); opens via row click or Enter/Space on `SessionCommitTableRow` |
 
-Row click or Enter/Space on a focusable `SessionCommitTableRow` opens the Sheet. `Open Commit in History` navigates to Project History focused on that Commit; browser Back / in-page Back returns to `#/sessions/<id>` with h1 intact.
+`Attribution types` buttons (`AttributionLegendButton` at `:362` and `:465`) open the shared attribution legend popover/dialog component (not a model or chat settings dialog). `Open project` calls `onOpenProject(project)` (`App.tsx:288`). `Open Commit in History` (`:710`) calls `onOpenCommit(row.project, row.branch ?? undefined, row.id)` which navigates to Project History at `?commit=<id>` (`App.tsx:289`); Back returns to `#/sessions/<id>` with `h1` intact.
 
 ## Notes
 
-Save now / Reconcile buttons in Recovery and persistence call persistence actions and show pending state; error results keep original error codes.
+- Read-only record view: `SessionRecordDetail.recovery.canContinue` is typed literal `false` (`src/shared/session-api.ts`) and always `false` on Host (`host/sessions/service.js`); `recovery.required` equals `execution.phase === 'interrupted'`.
+- `recovery` badge area shows only `Recovery required` when required (no `Can continue` or `No recovery required` chip). There is no chat composer, message list editor, model selector, Stop or Continue action anywhere on this page.
+- Persistence buttons call `host.sessionPersistenceAction` (`POST /api/sessions/:id/persistence` with `save` or `reconcile`) which only syncs project Session journal metadata (`busyAction` covers `'save' | 'reconcile'`, `:94`); they never start an agent or resume execution.
