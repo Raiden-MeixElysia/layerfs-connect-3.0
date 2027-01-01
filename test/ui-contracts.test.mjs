@@ -324,3 +324,13 @@ test('pages list things as lines that open in place, with no tables, framed pane
   const theme = readFileSync(join(root, 'src/renderer/src/cindy-theme.css'), 'utf8')
   assert.match(theme, /\[data-slot='badge'\] \{ border: 0; padding: 0; background: none; \}/)
 })
+
+test('the project page is read again by itself; what LayerFS refused on its tabs waits for the reader', () => {
+  const view = readFileSync(join(componentsDir, 'projects/project-view.tsx'), 'utf8')
+  assert.match(view, /usePoll\(refresh, 15_000\)/)
+  for (const tab of ['FilesTab', 'HistoryTab']) {
+    const [props] = view.match(new RegExp(`<${tab}\\s[\\s\\S]*?/>`))
+    assert.match(props, /asks=\{asks\}/, `${tab} hears when the reader asks`)
+    assert.doesNotMatch(props, /revision|tick/, `${tab} does not hear the poll`)
+  }
+})

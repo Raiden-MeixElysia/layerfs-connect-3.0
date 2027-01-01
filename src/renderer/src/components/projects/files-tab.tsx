@@ -4,12 +4,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowsRotate, ChevronRight, FileError, FileText, Folder4, FolderOpen, Link2, X } from '@/components/icons'
 import type { BranchInfo, FsEntry } from '@shared/host-api'
+import { Collapse } from '@/components/motion/collapse'
 import { useIndicator } from '@/components/motion/indicator'
 import { prefersReducedMotion } from '@/components/motion/reduced-motion'
 import { Segmented } from '@/components/motion/tabs'
 import { CodeView } from '@/components/projects/code-view'
 import { SearchField } from '@/components/projects/history/parts'
 import { Empty, LoadError, Loading } from '@/components/projects/states'
+import { refusalOf } from '@/components/refusal'
 import { FileDiffSection } from '@/components/shared/commit-diff-view'
 import { FactsButton } from '@/components/shared/facts-button'
 import { FactLink } from '@/components/shared/lines'
@@ -18,10 +20,11 @@ import { StatusWord } from '@/components/shared/status-word'
 import { ViewMenu } from '@/components/shared/view-menu'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Spinner } from '@/components/ui/spinner'
 import type { FileText as SavedText } from '@/data/file-text'
 import { shortId, bytes } from '@/data/format'
 import { asError, eachOf } from '@/data/paged'
-import { type ChangeKind, type Changes, changesOf, type Folder, folderOf, type LastChange, lastChangeOf, newestVersion, passes, readMore, retry, type SavedVersion, savedReads, textOf } from '@/host/saved-files'
+import { type ChangeKind, type Changes, changesOf, type Folder, folderOf, type LastChange, lastChangeOf, newestVersion, readMore, readSmaller, type SavedVersion, savedReads, textOf, tooBig } from '@/host/saved-files'
 import { useSavedRead, useSavedReads } from '@/host/use-saved-read'
 import { useI18n } from '@/i18n'
 import { useKept } from '@/lib/use-kept'
@@ -83,6 +86,24 @@ function StatusMark({ status }: { status: ChangeKind | undefined }) {
     <span title={t(STATUS[status])} aria-label={t(STATUS[status])} className={cn('shrink-0 font-mono text-sm', status === 'added' ? 'text-diff-add' : status === 'removed' ? 'text-diff-del' : 'text-warning')}>
       {status === 'added' ? 'A' : status === 'removed' ? 'D' : 'M'}
     </span>
+  )
+}
+/** The list of changed files was refused, so the letters in the tree are not all there. It stays until they are. */
+function MarksMissing({ changes: { error, reading }, again, onMore }: { changes: Changes; again?: string; onMore: () => void }) {
+  const { t } = useI18n()
+  const open = useRef(false)
+  /** What it said last: it goes on saying it while the list is read again, and on its way out. */
+  const said = useRef({ code: '', message: '', again })
+  if (error) said.current = { ...refusalOf(error), again }
+  if (error || !reading) open.current = !!error
+  const { code, message, again: label } = said.current
+  return (
+    <Collapse open={open.current}>
+      <div role="status" className="flex flex-col items-start px-2 pb-4">
+        <StatusWord tone="warning" icon={AlertTriangle} title={`${code}: ${message}`}>{t('Marks missing')} · {code}</StatusWord>
+        <Button type="button" variant="ghost" size="sm" disabled={reading} onClick={onMore} className="ml-4">{reading && <Spinner data-icon="inline-start" aria-hidden="true" className="motion-reduce:animate-none" />}{label ?? t('Try again')}</Button>
+      </div>
+    </Collapse>
   )
 }
 const byKind = (a: FsEntry, b: FsEntry) =>
@@ -266,8 +287,8 @@ function TextEnd({ file, onMore }: { file: SavedText; onMore: () => void }) {
 interface FilesTabProps {
   project: string
   branches: BranchInfo[]
-  /** Goes up when the project was read again: what failed for a reason that passes is asked for again. */
-  tick?: number
+  /** The Store refuses to be read, and the page says why: the first look at the files waits until it does not. */
+  closed?: boolean
   /** Goes up when the reader asks for what is newest. */
   asks?: number
   initialBranch?: string
@@ -276,7 +297,7 @@ interface FilesTabProps {
   onOpenCommit?: (branch: string, commitId: string) => void
 }
 /** Mounted with its Branch as its key: each Branch keeps its own version, folders and open files. */
-export function FilesTab({ project, branches, tick = 0, asks = 0, initialBranch, branch: controlledBranch, onBranchChange, onOpenCommit }: FilesTabProps) {
+export function FilesTab({ project, branches, closed = false, asks = 0, initialBranch, branch: controlledBranch, onBranchChange, onOpenCommit }: FilesTabProps) {
   const { t } = useI18n()
   const [ownRef, setOwnRef] = useState(() => (initialBranch ? initialBranch : 'main'))
   const ref = controlledBranch ?? ownRef
@@ -297,12 +318,14 @@ export function FilesTab({ project, branches, tick = 0, asks = 0, initialBranch,
   const head = branch?.head ?? null
   const parent = ref === 'main' ? undefined : branches.find((b) => b.name === (branch?.parent ?? 'main')) ?? branches.find((b) => b.name === 'main')
   const base: SavedVersion | null = parent?.head ? { branch: parent.name, id: parent.head } : null
-  const now = useRef({ view, open, active, head, base, refused })
-  now.current = { view, open, active, head, base, refused }
+  const now = useRef({ view, open, active, head, base })
+  now.current = { view, open, active, head, base }
 
   const turns = useRef(0)
+  const looked = useRef(false)
   const openNewest = useCallback(async () => {
     const turn = ++turns.current
+    looked.current = true
     setOpening(true)
     setRefused(null)
     try {
@@ -325,9 +348,9 @@ export function FilesTab({ project, branches, tick = 0, asks = 0, initialBranch,
     }
   }, [project, ref, setView])
   useEffect(() => {
-    if (!now.current.view) void openNewest()
-    return () => { turns.current++ }
-  }, [openNewest])
+    if (!closed && !looked.current && !now.current.view) void openNewest()
+  }, [openNewest, closed])
+  useEffect(() => () => { turns.current++; looked.current = false }, [openNewest])
   const asked = useRef(asks)
   useEffect(() => {
     if (asks === asked.current) return
@@ -341,22 +364,20 @@ export function FilesTab({ project, branches, tick = 0, asks = 0, initialBranch,
   const comparison = view?.base ? changesOf(project, view.base, view.version) : null
   const changes = useSavedRead(comparison, enoughChanges)
   const statuses = useMemo(() => new Map(changes?.items.map((file) => [file.path, file.kind])), [changes])
-  const readFolderOn = (path: string) => { if (view) readMore(folderOf(project, view.version, path)) }
-  const readChangesOn = () => { if (comparison) readMore(comparison, (list) => list.items.length > (changes?.items.length ?? 0)) }
-
-  const firstTick = useRef(tick)
-  useEffect(() => {
-    if (tick === firstTick.current) return
-    firstTick.current = tick
-    const { view, open, active, refused } = now.current
-    if (!view) {
-      if (refused && passes(refused)) void openNewest()
-      return
-    }
-    for (const path of ['/', ...open]) retry(folderOf(project, view.version, path))
-    if (active) retry(textOf(project, view.version, active))
-    if (view.base) retry(changesOf(project, view.base, view.version))
-  }, [tick, project, openNewest])
+  // Asked to go on, after a failure too, both go as far as they would have by themselves. Nothing
+  // here is asked for again until then: a refusal stays, with what was read before it.
+  const readFolderOn = (path: string) => {
+    if (!view) return
+    const had = folders.get(path)?.items.length ?? 0
+    readMore(folderOf(project, view.version, path), (folder) => folder.items.length > had && enoughFolder(folder))
+  }
+  const readChangesOn = () => {
+    if (!comparison || !changes) return
+    const had = changes.items.length
+    const read = tooBig(changes) ? readSmaller : readMore
+    read(comparison, (list: Changes) => list.items.length > had && enoughChanges(list))
+  }
+  const changesAgain = changes && tooBig(changes) ? t('Read in smaller pages') : undefined
 
   const root = folders.get('/')
   const greeted = useRef(false)
@@ -497,7 +518,7 @@ export function FilesTab({ project, branches, tick = 0, asks = 0, initialBranch,
           {view && refused && <LoadError error={refused} what={ref} title={t('Could not open the newest version')} onRetry={() => void openNewest()} />}
           <div className="min-h-0 flex-1 overflow-y-auto">
             {!view ? (
-              refused ? <LoadError error={refused} what={t('this folder')} onRetry={() => void openNewest()} className="px-3 py-3" /> : <p role="status" className={note}>{t('Reading…')}</p>
+              refused ? <LoadError error={refused} what={t('this folder')} onRetry={() => void openNewest()} className="px-3 py-3" /> : (opening || !closed) && <p role="status" className={note}>{t('Reading…')}</p>
             ) : q ? (
               <>
                 {matches.length > 0 && renderFlatList(matches, t('Matching files'))}
@@ -514,11 +535,14 @@ export function FilesTab({ project, branches, tick = 0, asks = 0, initialBranch,
                   {changedEntries.length > 0 && renderFlatList(changedEntries, t('Changed files'))}
                   {changes.leftOut !== null && <p className={note}>{t('LayerFS left something out of this comparison: {reason}', { reason: changes.leftOut })}</p>}
                   {changes.next === null && changes.leftOut === null && changedEntries.length === 0 && <p className={note}>{t('No changed files against the base Commit.')}</p>}
-                  <ReadOn list={changes} onMore={readChangesOn} className="px-3">{changes.items.length > 0 && <span className="shrink-0 tabular-nums">{t('{n} read so far', { n: changes.items.length })}</span>}</ReadOn>
+                  <ReadOn list={changes} onMore={readChangesOn} again={changesAgain} className={cn('flex-wrap px-2', changes.error && '[&>button]:ml-4')}>{changes.items.length > 0 && <span className="shrink-0 tabular-nums">{t('{n} read so far', { n: changes.items.length })}</span>}</ReadOn>
                 </>
               )
             ) : (
-              <Tree path="/" depth={0} folders={folders} open={open} selected={active} onlyDirs={onlyDirs} focusPath={effectiveFocus} statuses={statuses} buttonRefs={buttonRefs} onFocusPath={setFocusPath} onToggle={toggleDir} onOpenFile={openFile} onNodeKeyDown={onNodeKeyDown} onReadOn={readFolderOn} />
+              <>
+                {changes && <MarksMissing changes={changes} again={changesAgain} onMore={readChangesOn} />}
+                <Tree path="/" depth={0} folders={folders} open={open} selected={active} onlyDirs={onlyDirs} focusPath={effectiveFocus} statuses={statuses} buttonRefs={buttonRefs} onFocusPath={setFocusPath} onToggle={toggleDir} onOpenFile={openFile} onNodeKeyDown={onNodeKeyDown} onReadOn={readFolderOn} />
+              </>
             )}
           </div>
         </aside>

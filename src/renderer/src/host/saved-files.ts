@@ -4,26 +4,20 @@ import type { CommitDiffFile, CommitDiffLine } from '@shared/connect-data'
 import type { FsEntry } from '@shared/host-api'
 
 import { type FileText, unreadText, withWindow } from '@/data/file-text'
-import { type Paged, type Unfinished, unread } from '@/data/paged'
+import { onceAtATime, type Paged, type Unfinished, unread } from '@/data/paged'
 import { type Resource, SavedReads } from '@/data/saved-reads'
 import { host, HostError, onHostEvent, type VersionPage } from '@/host/client'
 
 export const savedReads = new SavedReads()
 
-/** Reads the next page, also after one that failed; or as many as it takes until `enough`. */
+/** What the reader asks for: the next page, also after one that failed; or as many as it takes until `enough`. */
 export function readMore<List extends Unfinished<unknown>>(resource: Resource<List>, enough?: (list: List) => boolean) {
   const from = JSON.stringify(savedReads.get(resource).next)
   void savedReads.until(resource, enough ?? ((list) => JSON.stringify(list.next) !== from))
 }
 
-/** Refusals that pass by themselves: the Host was away, or an operation held the Store. */
+/** Refusals that say nothing about what was asked for: the Host was away, or an operation held the Store. */
 export const passes = (error: Error) => !(error instanceof HostError) || [0, 502, 503].includes(error.status) || error.code === 'Busy'
-
-/** Asks again for what failed for a reason that passes. */
-export function retry<List extends Unfinished<unknown>>(resource: Resource<List>) {
-  const { error } = savedReads.get(resource)
-  if (error && passes(error)) readMore(resource)
-}
 
 /** A saved version of a Branch. */
 export interface SavedVersion {
@@ -44,15 +38,17 @@ export const folderOf = (project: string, { branch, id }: SavedVersion, path: st
   },
 })
 
+const looking = new Map<string, Promise<SavedVersion>>()
+
 /** A Branch's newest saved version, as the first look at its files says: what is read after it is read from that one. */
-export async function newestVersion(project: string, branch: string): Promise<SavedVersion> {
+export const newestVersion = (project: string, branch: string): Promise<SavedVersion> => onceAtATime(looking, `${project}:${branch}`, async () => {
   const page = await host.list(project, branch, '/')
   if (!page.at?.id) throw new Error(`LayerFS did not say which saved version of ${branch} it read.`)
   const version = { branch, id: page.at.id }
   const root = folderOf(project, version, '/')
   if (savedReads.get(root).next === root.start.next) savedReads.put(root, { ...root.start, items: page.items, next: page.next ?? null })
   return version
-}
+})
 
 export const textOf = (project: string, { branch, id }: SavedVersion, path: string): Resource<FileText> => ({
   key: `text:${project}:${id}:${path}`,
@@ -103,7 +99,7 @@ export interface Changes extends Paged<{ path: string; kind: ChangeKind }, Query
   leftOut: string | null
 }
 
-/** Page sizes to ask for: the next one when LayerFS says that its answer cannot hold a page this big. */
+/** Page sizes of the list of changed files. Going on to a smaller one is the reader's choice. */
 const SIZES = [1000, 200, 50]
 
 /** The files that differ between two saved versions: what `to` has of them, against `from`. */
@@ -112,22 +108,36 @@ export const changesOf = (project: string, from: SavedVersion, to: SavedVersion)
   start: { ...unread({ size: SIZES[0], page: 1 }), leftOut: null },
   step: async (list) => {
     const place = list.next!
-    try {
-      const answer = await host.fileQuery(project, { kind: 'branch-diff', branch: to.branch, rightBranch: from.branch, path: '/', left: from.id, pin: to.id, ...pageOf(place) })
-      const items = rows(answer.items).flatMap((item) => {
-        const path = item.path ?? item.file ?? item.name
-        if (typeof path !== 'string' || !path || onlyAttribution(item.changes)) return []
-        return [{ path: path.startsWith('/') ? path : `/${path}`, kind: kindOf(item.kind ?? item.status ?? item.type) }]
-      })
-      return { ...list, items: [...list.items, ...items], next: nextPlace(answer, place), leftOut: leftOut(answer) ?? list.leftOut }
-    } catch (error) {
-      const smaller = SIZES.find((size) => size < place.size)
-      if (!(error instanceof HostError) || error.code !== 'Capacity' || !smaller) throw error
-      // A page number counts pages of one size: with another size it starts over.
-      return place.continuation ? { ...list, next: { ...place, size: smaller } } : { ...list, items: [], next: { size: smaller, page: 1 } }
-    }
+    const answer = await host.fileQuery(project, { kind: 'branch-diff', branch: to.branch, rightBranch: from.branch, path: '/', left: from.id, pin: to.id, ...pageOf(place) })
+    const known = new Set(list.items.map((file) => file.path))
+    const items = rows(answer.items).flatMap((item) => {
+      const name = item.path ?? item.file ?? item.name
+      if (typeof name !== 'string' || !name || onlyAttribution(item.changes)) return []
+      const path = name.startsWith('/') ? name : `/${name}`
+      return known.has(path) ? [] : [{ path, kind: kindOf(item.kind ?? item.status ?? item.type) }]
+    })
+    return { ...list, items: [...list.items, ...items], next: nextPlace(answer, place), leftOut: leftOut(answer) ?? list.leftOut }
   },
 })
+
+/** The next smaller page, after LayerFS said that its answer cannot hold one this big; null when that is not why it stopped. */
+const smallerPage = ({ next, error }: Changes): number | null =>
+  (error instanceof HostError && error.code === 'Capacity' && next && SIZES.find((size) => size < next.size)) || null
+
+export const tooBig = (list: Changes): boolean => smallerPage(list) !== null
+
+/**
+ * The reader's answer to a page that was too big: the same two versions compared again from the
+ * first page, in smaller ones. Neither a page number nor a continuation holds for another size.
+ * What was read stays, and the pages that bring it again add nothing.
+ */
+export function readSmaller(resource: Resource<Changes>, enough: (list: Changes) => boolean) {
+  const list = savedReads.get(resource)
+  const size = smallerPage(list)
+  if (size === null) throw new Error('There is no smaller page to read.')
+  savedReads.put(resource, { ...list, next: { size, page: 1 }, error: null, leftOut: null })
+  readMore(resource, enough)
+}
 
 /** One file's lines on two sides. */
 export interface FileDiff extends Paged<CommitDiffLine, QueryPlace> {

@@ -1,6 +1,7 @@
 // A project's history as far as it was read: for each Branch one unbroken line of its versions,
 // from the newest down. It is kept while the window is open. Reading it again puts what was saved
-// since on top; older versions come a page at a time, when the reader gets there.
+// since on top; older versions come a page at a time, when the reader gets there. A Branch that was
+// refused keeps what was read of it, and is asked for again only when the reader says so.
 import { useSyncExternalStore } from 'react'
 import type { BranchInfo, CommitInfo, ProjectState } from '@shared/host-api'
 
@@ -14,11 +15,11 @@ import { isLayerId, passes, versionById } from '@/host/saved-files'
 export interface ProjectHistory {
   state: ProjectState
   lines: Readonly<Record<string, Line>>
-  /** Each Branch's newest version, by the project's account, when its line was read. */
+  /** Each Branch's newest version, by the project's account, when it was last asked for. */
   heads: Readonly<Record<string, string | null>>
   /** Versions read by their id, which no line has come down to yet. */
   found: readonly Version[]
-  /** Branches whose newest versions could not be read the last time, and why. What was read of them before is still here. */
+  /** Branches whose newest versions were refused, and why. What was read of them before is still here. */
   refused: Readonly<Record<string, Error>>
   /** Only main's newest versions are known yet. */
   opening: boolean
@@ -31,23 +32,32 @@ const REACH = 10
 
 const histories = new Map<string, ProjectHistory>()
 const listeners = new Set<() => void>()
-/** Readings of a project's newest versions: how many were started, and the last of them that came back. */
-const turns = new Map<string, { started: number; shown: number }>()
+/** A project's readings, by number as they start. One that took longer does not put back what a later one brought. */
+interface Readings {
+  started: number
+  /** The one that gave the project's state, and the one that gave each line. */
+  state: number
+  lines: Map<string, number>
+  /** The Branches being asked for, each with the newest version it is asked for. */
+  asking: Map<string, string | null>
+}
+const readings = new Map<string, Readings>()
 
 function update(project: string, change: (now: ProjectHistory | undefined) => ProjectHistory | undefined) {
   const now = histories.get(project)
   const next = change(now)
-  if (!next || next === now) return
+  if (!next || (now && same(now, next))) return
   histories.set(project, next)
   for (const listener of [...listeners]) listener()
 }
 
 /** Nothing in it is new: what was drawn from it can stay. */
 function same(a: ProjectHistory, b: ProjectHistory): boolean {
+  if (a === b) return true
   const names = Object.keys(b.lines)
   const reasons = ({ refused }: ProjectHistory) => JSON.stringify(Object.entries(refused).map(([name, error]) => [name, error.message]))
   return a.opening === b.opening && a.found.length === b.found.length && names.length === Object.keys(a.lines).length && names.every((name) => a.lines[name] === b.lines[name])
-    && reasons(a) === reasons(b) && JSON.stringify(a.state) === JSON.stringify(b.state)
+    && reasons(a) === reasons(b) && JSON.stringify([a.state, a.heads]) === JSON.stringify([b.state, b.heads])
 }
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
@@ -70,69 +80,99 @@ async function newestLine(project: string, branch: string, before?: Line): Promi
 /** The whole Store or its Host does not answer: asking for one Branch at a time would meet the same. */
 const forAll = (error: Error) => passes(error) || (error instanceof HostError && ['Unresolved', 'CliIncompatible', 'Unsupported'].includes(error.code))
 
-/** What the other Branches hold, each with its versions or the reason there are none. */
-async function readSides(project: string, branches: readonly BranchInfo[], before?: ProjectHistory): Promise<Map<string, Line | Error>> {
+/** What these Branches hold, each with its versions or the reason there are none. Each is asked for by itself, and once: one that is refused takes no other with it. */
+async function readLines(project: string, branches: readonly Pick<BranchInfo, 'name' | 'head' | 'forkedFrom'>[], before?: ProjectHistory): Promise<Map<string, Line | Error>> {
   const out = new Map<string, Line | Error>()
-  if (branches.length === 0) return out
-  try {
-    const all = await host.branchCommits(project, branches.map((b) => b.name))
-    const owner = new Map(Object.entries(all).flatMap(([name, commits]) => commits.map((c) => [c.id, name] as const)))
-    for (const { name, head, forkedFrom } of branches) {
-      const items = all[name]
-      if (!items) continue
-      const at = olderThan(items, forkedFrom, (id) => isLayerId(id) || (owner.get(id) ?? name) !== name)
-      out.set(name, { ...unreadLine(), items, next: at === null ? null : { head, at } })
+  const lists: Record<string, CommitInfo[]> = {}
+  let closed: Error | null = null
+  await eachOf(branches, async ({ name }) => {
+    // The ones after it would be refused the same way.
+    if (closed) return void out.set(name, closed)
+    const was = before?.refused[name]
+    try {
+      // main is read a page at a time. So is a Branch that was too much to answer at once: what can be read of it is.
+      if (name === 'main' || (was instanceof HostError && was.code === 'Capacity')) out.set(name, await newestLine(project, name, before?.lines[name]))
+      else Object.assign(lists, await host.branchCommits(project, [name]))
+    } catch (reason) {
+      const error = asError(reason)
+      if (forAll(error)) closed = error
+      out.set(name, error)
     }
-  } catch (reason) {
-    const error = asError(reason)
-    // One Branch that cannot be read fails them all, so each is asked for by itself.
-    if (forAll(error)) for (const { name } of branches) out.set(name, error)
-    else await eachOf(branches, async ({ name }) => { out.set(name, await newestLine(project, name, before?.lines[name]).catch(asError)) })
+  })
+  const owner = new Map(Object.entries(lists).flatMap(([name, commits]) => commits.map((c) => [c.id, name] as const)))
+  for (const { name, head, forkedFrom } of branches) {
+    const items = lists[name]
+    if (!items) continue
+    const at = olderThan(items, forkedFrom, (id) => isLayerId(id) || (owner.get(id) ?? name) !== name)
+    out.set(name, { ...unreadLine(), items, next: at === null ? null : { head, at } })
   }
   return out
 }
 
-/** Reads what was saved since. A Branch that cannot be read keeps what was read of it before. */
-export async function refreshHistory(project: string, given?: ProjectState): Promise<void> {
-  const turn = turns.get(project) ?? { started: 0, shown: 0 }
-  turns.set(project, turn)
-  const mine = ++turn.started
+/** A Branch's newest versions are to be read: none were yet, or the project names another one by now. After a refusal that is for the reader to say. */
+const isDue = (name: string, head: string | null, before: ProjectHistory | undefined, asked: boolean): boolean =>
+  before?.refused[name] ? asked : !before?.lines[name] || head === null || before.heads[name] !== head
+
+/**
+ * Reads what was saved since the last time, by the project's account in `given`. It runs each time
+ * the project was read again, so it asks for nothing that did not change or is on its way, and
+ * never again for a Branch that was refused; `asked` says that the reader wants those too.
+ */
+export async function refreshHistory(project: string, given?: ProjectState, asked = false): Promise<void> {
+  const reading = readings.get(project) ?? { started: 0, state: 0, lines: new Map(), asking: new Map() }
+  readings.set(project, reading)
+  const mine = ++reading.started
   const state = given ?? (await host.project(project))
   const before = histories.get(project)
-  if (state.project.refusal && state.branches.length === 0) {
-    // Its Branches were refused, not gone.
-    update(project, (now) => ({ lines: {}, heads: {}, found: [], refused: {}, opening: false, ...now, state: { ...state, branches: now?.state.branches ?? [], layers: now?.state.layers ?? [] } }))
-    return
-  }
-  const moved = state.branches.filter((b) => b.name !== 'main' && (!before?.lines[b.name] || before.opening || before.refused[b.name] || before.heads[b.name] !== b.head))
-  const [main, read] = await Promise.all([newestLine(project, 'main', before?.lines.main).catch(asError), readSides(project, moved, before)])
-  read.set('main', main)
-  // One that was started later and is already shown knows better.
-  if (turn.shown > mine) return
-  turn.shown = mine
+  /** Its Branches were refused, not gone. */
+  const closed = !!state.project.refusal && state.branches.length === 0
+  const main = state.branches.find((b) => b.name === 'main') ?? { name: 'main', head: null, forkedFrom: null }
+  const due = closed ? [] : [main, ...state.branches.filter((b) => b !== main)].filter(({ name, head }) => isDue(name, head, before, asked) && reading.asking.get(name) !== head)
+  for (const { name, head } of due) reading.asking.set(name, head)
+  const read = await readLines(project, due, before)
+  for (const { name, head } of due) if (reading.asking.get(name) === head) reading.asking.delete(name)
+
   update(project, (now) => {
+    // Nothing is known of it yet, and the reading before this one is still to come.
+    if (!now && !closed && due.length === 0) return now
+    const last = mine > reading.state
+    if (last) reading.state = mine
+    const account = now && !last ? now.state : closed ? { ...state, branches: now?.state.branches ?? [], layers: now?.state.layers ?? [] } : state
     const lines: Record<string, Line> = {}
+    const heads: Record<string, string | null> = { ...now?.heads }
     const refused: Record<string, Error> = {}
-    for (const name of new Set(['main', ...state.branches.map((b) => b.name)])) {
-      const fresh = read.get(name)
+    for (const name of new Set(['main', ...account.branches.map((b) => b.name)])) {
       const old = now?.lines[name]
+      const branch = due.find((b) => b.name === name)
+      const told = branch && (reading.lines.get(name) ?? 0) < mine
+      const fresh = told ? read.get(name) : undefined
+      if (told) {
+        reading.lines.set(name, mine)
+        heads[name] = branch.head
+      } else if (now?.refused[name]) refused[name] = now.refused[name]
       if (fresh instanceof Error) {
         refused[name] = fresh
+        const had = old && old.next?.at !== null
         // Of main the project itself names the newest version.
-        lines[name] = old ?? { ...unreadLine(), items: name === 'main' ? state.layers.map((l): CommitInfo => ({ ...l, branch: 'main', savedKind: 'layer', parent: null })) : [], error: fresh }
+        lines[name] = had ? old : { ...unreadLine(), items: name === 'main' ? state.layers.map((l): CommitInfo => ({ ...l, branch: 'main', savedKind: 'layer', parent: null })) : [], error: fresh }
       } else lines[name] = fresh ? (old && joinLines(fresh, old)) ?? fresh : old ?? unreadLine()
     }
     const reached = new Set(Object.values(lines).flatMap((line) => line.items.map((c) => c.id)))
-    const heads = Object.fromEntries(state.branches.map((b) => [b.name, b.head]))
-    const next: ProjectHistory = { state, lines, heads, refused, found: (now?.found ?? []).filter((v) => !reached.has(v.id)), opening: false }
-    return now && same(now, next) ? now : next
+    return { state: account, lines, heads, refused, found: (now?.found ?? []).filter((v) => !reached.has(v.id)), opening: (now?.opening ?? true) && reading.asking.size > 0 }
   })
 }
+
+const without = (refused: ProjectHistory['refused'], name: string) => Object.fromEntries(Object.entries(refused).filter(([other]) => other !== name))
 
 /** What another page read of a project opens its history at once. */
 export function beginHistory(project: string, state: ProjectState, main: HistoryPage) {
   const line = withOlder(unreadLine(), pageOf(main))
-  update(project, (now) => (now ? { ...now, lines: { ...now.lines, main: joinLines(line, now.lines.main ?? line) ?? line } } : { state, lines: { main: line }, heads: {}, found: [], refused: {}, opening: true }))
+  update(project, (now) => ({
+    state, found: [], opening: true, ...now,
+    lines: { ...now?.lines, main: (now?.lines.main && joinLines(line, now.lines.main)) ?? line },
+    heads: { ...now?.heads, main: state.branches.find((b) => b.name === 'main')?.head ?? null },
+    refused: without(now?.refused ?? {}, 'main'),
+  }))
 }
 
 /** Reads the versions under those a Branch's line holds: a page, or as many as it takes to reach `wanted`. */
@@ -152,6 +192,8 @@ export async function readOlder(project: string, branch: string, wanted?: string
     if (answer.next !== null && answer.next === place.at) return change({ ...now, reading: false, error: new Error('The next page starts where this one did.') })
     const longer = { ...withOlder(now, answer), reading: false }
     change(longer)
+    // The first page of a Branch that was refused before.
+    if (place.at === null) update(project, (now) => now && { ...now, refused: without(now.refused, branch) })
     if (!wanted || longer.items.some((c) => c.id === wanted)) return
   }
 }

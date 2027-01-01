@@ -234,6 +234,12 @@ Run from the repository root:
   under a key that names that version (`host/saved-files.ts`), so a late reply never lands in another
   view. Byte counts are 64-bit integers (`data/exact.ts`): compare, add and scale them before anything
   becomes a `number`. What LayerFS left out is unknown, not none (`data/store-status.ts`).
+- After a refusal: each read is sent once. Reading on along successful answers may go by itself; once
+  LayerFS refuses (`Busy`, `Capacity`, anything), keep what was read with the reason, and send nothing
+  again until the reader presses Retry, `Read in smaller pages` or Refresh. Polls and events read only
+  overviews again (the catalog, a project's state, Storage); a page then reads what is new by their
+  account, skips what was refused or is on its way, and asks for nothing while the overview says that
+  the Store refuses. Covered by `test/host-paging.test.mjs`.
 - Lists: everything that is not a stack is plain lines (`components/shared/lines.tsx`): `LineGroup`
   with its heading beside it, `Line` that opens in place or leads to a page, `LineFacts` for the
   rest. No tables, column headings, frames, pagination bars or detail Sheets for list items. A state

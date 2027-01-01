@@ -1,6 +1,6 @@
 import { t, useI18n } from '@/i18n'
 import { AlertCircle, Crosshairs, X } from '@/components/icons'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectState } from '@shared/host-api'
 
 import { Glide } from '@/components/motion/glide'
@@ -13,11 +13,10 @@ import { StrataView } from '@/components/projects/history/strata-view'
 import { Timeline } from '@/components/projects/history/timeline'
 import { VersionSummary } from '@/components/projects/history/version-summary'
 import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
-import { refusalOf } from '@/components/refusal'
+import { refusedWords } from '@/components/refusal'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { HostError } from '@/host/client'
 import { isLayerId } from '@/host/saved-files'
 import { useHostQuery } from '@/host/use-host'
 import { findVersion, type ProjectHistory, readOlder, refreshHistory, treeOf, useProjectHistory } from '@/host/use-project-history'
@@ -37,8 +36,10 @@ const NEAR = 4
 
 interface HistoryTabProps {
   project: string
-  tick?: number
+  /** As it was last read: each time it is read again, what was saved since is read too. */
   state?: ProjectState
+  /** Goes up when the reader asks for what is newest. */
+  asks?: number
   initialBranch?: string
   branch?: string
   onBranchChange?: (name: string) => void
@@ -47,32 +48,44 @@ interface HistoryTabProps {
   onItemChange?: (item?: HistoryItem) => void
 }
 
-export function HistoryTab({ project, tick = 0, state: given, onOpenSession, ...rest }: HistoryTabProps) {
+export function HistoryTab({ project, state: given, asks = 0, onOpenSession, ...rest }: HistoryTabProps) {
   const { locale } = useI18n()
   // It opens on what is known of it: main's stack, which the reader just pressed on the page before.
   const history = useProjectHistory(project)
-  const q = useHostQuery(() => refreshHistory(project, given), [project, given, tick])
+  const [tries, setTries] = useState(0)
+  const retry = () => setTries((n) => n + 1)
+  // What was refused is asked for again only when one of the two went up.
+  const heard = useRef(asks + tries)
+  const q = useHostQuery(() => {
+    const asked = heard.current !== asks + tries
+    heard.current = asks + tries
+    return refreshHistory(project, given, asked)
+  }, [project, given, asks, tries])
   // The tree holds words ("3 h ago") in the chosen language.
   const tree = useMemo(() => history && treeOf(history), [history, locale])
 
   if (!history || !tree) {
-    if (q.error) return <LoadError error={q.error} what={t("this project's history")} onRetry={q.reload} />
+    if (q.error) return <LoadError error={q.error} what={t("this project's history")} onRetry={retry} />
     return <Loading label={t('Reading Branches and Commits')} />
   }
-  const { refusal } = history.state.project
-  const reason = (error: unknown) => { const { code, message } = refusalOf(error); return `${code}: ${message}` }
-  const partial = [...(refusal ? [reason(refusal)] : []), ...Object.entries(history.refused).map(([name, error]) => `${name} · ${reason(error)}`), ...(q.error ? [q.error.message] : [])].join(' · ')
   if (tree.layers.length === 0 && tree.commits.size === 0) {
-    const failed = history.refused.main ?? (refusal ? new HostError(refusal.code, refusal.message, 409, refusal.detail ?? null) : null)
-    return failed
-      ? <LoadError error={failed} what={t("this project's history")} onRetry={q.reload} />
-      : <Empty icon={Crosshairs} title={t('No history yet')} />
+    if (history.refused.main) return <LoadError error={history.refused.main} what={t("this project's history")} onRetry={retry} />
+    // The page says above why the Store cannot be read. Once it can, this opens by itself: nothing was asked for yet.
+    return history.state.project.refusal ? null : <Empty icon={Crosshairs} title={t('No history yet')} />
   }
+  const refused = refusedWords(Object.entries(history.refused))
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      {partial && <AsyncBanner kind="partial" detail={partial} />}
-      <HistoryBody key={`${project}:${rest.initialItem?.id ?? ''}`} project={project} tree={tree} lines={history.lines} opening={history.opening} {...rest} onOpenSession={onOpenSession} />
-    </div>
+    <HistoryBody
+      key={`${project}:${rest.initialItem?.id ?? ''}`}
+      project={project}
+      tree={tree}
+      lines={history.lines}
+      opening={history.opening}
+      {...rest}
+      notice={refused && <AsyncBanner kind="partial" detail={refused} action={<Button type="button" variant="outline" size="sm" disabled={q.loading} onClick={retry}>{t('Retry')}</Button>} />}
+      onRetry={retry}
+      onOpenSession={onOpenSession}
+    />
   )
 }
 
@@ -98,10 +111,14 @@ interface HistoryBodyProps {
   onItemChange?: (item?: HistoryItem) => void
   initialBranch?: string
   initialItem?: HistoryItem
+  /** Which Branches were refused, and why. */
+  notice: ReactNode
+  /** Asks for them again. */
+  onRetry: () => void
   onOpenSession?: (sessionId: string, title?: string) => void
 }
 
-function HistoryBody({ project, tree, lines, opening, branch, onBranchChange, onItemChange, initialBranch, initialItem, onOpenSession }: HistoryBodyProps) {
+function HistoryBody({ project, tree, lines, opening, branch, onBranchChange, onItemChange, initialBranch, initialItem, notice, onRetry, onOpenSession }: HistoryBodyProps) {
   const { t } = useI18n()
   const firstFocus = () => {
     const at = branchOf(tree, initialItem)
@@ -237,6 +254,7 @@ function HistoryBody({ project, tree, lines, opening, branch, onBranchChange, on
   const filters = sortByLabelLength(FILTERS.map((f) => ({ value: f.id, label: t(f.label) })))
   return (
     <div className="@container/history flex min-h-0 flex-1 flex-col gap-4">
+      {(chosen || !line?.error) && notice}
       <BranchBar tree={tree} names={opening ? [focus] : barBranches(tree, focus)} focus={focus} onFocus={(name) => setFocus(name)}>
         {(close) => (
           <>
@@ -276,7 +294,7 @@ function HistoryBody({ project, tree, lines, opening, branch, onBranchChange, on
         />
       )}
       {!chosen ? (
-        line?.error ? <LoadError error={line.error} what={t("this project's history")} onRetry={() => readUnder(unread!.branch)} />
+        line?.error ? <LoadError error={line.error} what={t("this project's history")} onRetry={onRetry} />
           : unread ? <Loading label={t('Reading Branches and Commits')} />
             : <Empty icon={Crosshairs} title={t('No versions on this Branch')} />
       ) : (

@@ -18,6 +18,13 @@ export const unread = <Item, Place>(next: Place): Paged<Item, Place> => ({ items
 
 export const asError = (reason: unknown): Error => (reason instanceof Error ? reason : new Error(String(reason)))
 
+/** Runs `work`, unless the same is still running under `key`: then it is that one. */
+export function onceAtATime<T>(running: Map<string, Promise<T>>, key: string, work: () => Promise<T>): Promise<T> {
+  const now = running.get(key) ?? work().finally(() => running.delete(key))
+  running.set(key, now)
+  return now
+}
+
 /** Runs `work` over `items`, a few at a time, so a page with many of them open does not ask for all at once. */
 export async function eachOf<Item>(items: readonly Item[], work: (item: Item) => Promise<unknown>, atOnce = 4): Promise<void> {
   let next = 0

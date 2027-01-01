@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 
-import { eachOf, type Unfinished } from '@/data/paged'
+import type { Unfinished } from '@/data/paged'
 import type { Resource } from '@/data/saved-reads'
 import { savedReads } from '@/host/saved-files'
 
@@ -27,7 +27,7 @@ export function useSavedReads<List extends Unfinished<unknown>>(resources: reado
 
   useEffect(() => {
     const { resources, enough } = latest.current
-    void eachOf(resources.filter((resource) => !savedReads.get(resource).error), (resource) => savedReads.until(resource, enough))
+    void savedReads.begin(resources, enough)
   }, [keys])
   return lists
 }

@@ -163,12 +163,6 @@ export function ProjectView({
   const currentBranchInfo = s?.branches.find((b) => b.name === branch)
   const branchHead = currentBranchInfo?.head ?? (branch === 'main' ? s?.layers[0]?.id ?? null : null)
 
-  const recentQ = useHostQuery(
-    () => (s ? host.history(project, branch).then((res) => res.items?.[0] ?? null) : Promise.resolve(null)),
-    [project, branch, !!s, revision, branchHead],
-  )
-  const recentCommit = recentQ.data ?? (branchHead ? { id: branchHead, message: '', at: null } : null)
-
   // The chosen capsule moves in the header; only the tab's body changes under it.
   const select = (next: string) => viewTransition(() => {
     const nextTab = askedTab(next) ?? 'files'
@@ -206,7 +200,7 @@ export function ProjectView({
         key={`${project}:${branch}`}
         project={project}
         branches={s.branches}
-        tick={revision}
+        closed={!!s.project.refusal}
         asks={asks}
         branch={branch}
         initialBranch={branch}
@@ -225,7 +219,7 @@ export function ProjectView({
       key={`${project}:${historyFocus?.id ?? 'none'}`}
       project={project}
       state={s}
-      tick={revision}
+      asks={asks}
       branch={branch}
       initialBranch={branch}
       onBranchChange={(name) => {
@@ -259,9 +253,9 @@ export function ProjectView({
     { label: t('Machine'), value: machineName ?? t('Unknown') },
     {
       label: t('Recent commit'),
-      value: recentCommit
-        ? <button type="button" title={recentCommit.message || recentCommit.id} onClick={() => openCommit(branch, recentCommit.id)} className={cn(link, 'font-mono')}>{shortId(recentCommit.id)}</button>
-        : recentQ.error ? t('Unknown') : t('No Commits yet'),
+      value: branchHead
+        ? <button type="button" title={branchHead} onClick={() => openCommit(branch, branchHead)} className={cn(link, 'font-mono')}>{shortId(branchHead)}</button>
+        : t(!s || s.project.refusal || s.project.storeState === 'down' ? 'Unknown' : 'No Commits yet'),
     },
     ...(storeName ? [{ label: t('Store'), value: <button type="button" onClick={() => go.store(storeName)} className={link}>{storeName}</button> }] : []),
   ]

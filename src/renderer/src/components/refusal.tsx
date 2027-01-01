@@ -15,6 +15,18 @@ export function refusalOf(error: unknown): SdkRefusal {
   return { code: 'Failed', message: error instanceof Error ? error.message : String(error), detail: null }
 }
 
+/** What was refused and why, each reason once: "main, work · Busy: store.push is running". */
+export function refusedWords(refused: readonly (readonly [string, unknown])[]): string {
+  const names = new Map<string, string[]>()
+  for (const [name, error] of refused) {
+    const { code, message } = refusalOf(error)
+    const why = `${code}: ${message}`
+    names.set(why, [...(names.get(why) ?? []), name])
+  }
+  const some = (of: string[]) => (of.length > 4 ? `${of.slice(0, 3).join(', ')} +${of.length - 3}` : of.join(', '))
+  return [...names].map(([why, of]) => `${some(of)} · ${why}`).join(' · ')
+}
+
 const KIND: Record<string, string> = { sandbox: 'Sandbox', store: 'Store', lease: 'process', machine: 'machine', project: 'project', workspace: 'Workspace' }
 
 /** `related` as words: "Sandbox a1, process 4242". */

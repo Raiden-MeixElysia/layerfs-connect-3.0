@@ -24,6 +24,8 @@ const LIMITS = {
   largestPage: 1000,
   /** A place in a folder whose page holds nothing, and still leads on. */
   hole: null,
+  /** Calls that are refused Busy ("file.read"); "*" is an operation on the whole Store. */
+  busy: [],
 }
 const PAST_HOLE = 1_000_000
 
@@ -103,7 +105,12 @@ export function layerfsStandIn(limits = {}) {
   const projects = new Map()
   const calls = []
   const at = (key) => projects.get(key) ?? refuse('NoSuchProject', `no project ${key}`)
-  const family = (name, answers) => Object.fromEntries(Object.entries(answers).map(([call, answer]) => [call, async (...args) => { calls.push([`${name}.${call}`, ...args]); return answer(...args) }]))
+  const family = (name, answers) => Object.fromEntries(Object.entries(answers).map(([call, answer]) => [call, async (...args) => {
+    calls.push([`${name}.${call}`, ...args])
+    const ofStore = ['branch', 'commit', 'file'].includes(name) && rules.busy.includes('*')
+    if (ofStore || rules.busy.includes(`${name}.${call}`)) refuse('Busy', 'store.push is running')
+    return answer(...args)
+  }]))
   const branchRecord = (p, b) => ({ name: b.name, base: b.name === 'main' ? b.head : b.forkedFrom, head: b.name === 'main' ? null : b.head, ...(b.name === 'main' ? {} : { forked_from: b.forkedFrom }) })
   const summary = ({ key }) => { const [store, name] = key.split('/'); return { project: key, store, name, kind: 'sqlite', machine: 'native', created: 1 } }
 
@@ -115,7 +122,7 @@ export function layerfsStandIn(limits = {}) {
     at,
 
     project: family('project', { list: () => ({ items: [...projects.values()].map(summary), next_page_pos: null }), get: (key) => summary(at(key)) }),
-    store: family('store', { status: () => ({ state: 'idle', holders: [], file: { exists: true, bytes: 1, wal_bytes: 0 } }) }),
+    store: family('store', { status: () => ({ state: rules.busy.includes('*') ? 'busy' : 'idle', holders: [], file: { exists: true, bytes: 1, wal_bytes: 0 } }) }),
     sandbox: family('sandbox', { list: () => ({ items: [], next_page_pos: null }) }),
     branch: family('branch', {
       list: (key) => ({ items: [...at(key).branches.values()].map((b) => branchRecord(at(key), b)), next_page_pos: null }),

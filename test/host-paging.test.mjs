@@ -48,6 +48,7 @@ globalThis.window = {
 const client = await load('@/host/client')
 const saved = await load('@/host/saved-files')
 const history = await load('@/host/use-project-history')
+const details = await load('@/host/use-project-details')
 const { strataOf } = await load('@/data/strata')
 // As in the app, the page listens to the Host before it reads anything.
 await new Promise((connected) => client.onHostEvent(() => {}, connected))
@@ -122,26 +123,61 @@ test('a text of 3,001 lines comes back byte for byte, and a line that was cut is
   assert.equal(gone.error.code, 'NoSuchPath')
 })
 
-test('the changed files of a Branch come whole through its continuations, also when a page is too big to answer', async () => {
-  for (const largestPage of [1000, 200]) {
-    start({ largestPage })
-    asked = []
-    const files = Object.fromEntries(Array.from({ length: 230 }, (_, i) => [`/${numbered(i)}.txt`, 'a\n']))
-    const from = project.save('main', { ...files, '/old.txt': 'kept by main\n' })
-    project.fork('work', from)
-    project.save('work', { ...Object.fromEntries(Object.keys(files).map((path) => [path, 'b\n'])), '/old.txt': null, '/new.txt': 'n\n' })
-    const to = await saved.newestVersion(key, 'work')
-    const main = { branch: 'main', id: from }
-    const changes = await read(saved.changesOf(key, main, to))
-    assert.equal(changes.error, null)
-    assert.equal(changes.items.length, 232)
-    const asks = asked.map(query).filter((q) => q.get('kind') === 'branch-diff').map((q) => [q.get('size'), q.get('page'), q.get('continuation')])
-    assert.deepEqual(asks, [...(largestPage < 1000 ? [['1000', '1', null]] : []), [String(largestPage), '1', null], [String(largestPage), null, 'lfq1:100'], [String(largestPage), null, 'lfq1:200']])
-    assert.deepEqual(changes.items.filter((c) => c.kind !== 'modified'), [{ path: '/new.txt', kind: 'added' }, { path: '/old.txt', kind: 'removed' }])
-    assert.equal((await read(saved.textOf(key, main, '/old.txt'))).text, 'kept by main\n', 'a file that was removed is read from the side that has it')
-    const gone = await read(saved.fileDiffOf(key, main, to, '/old.txt'))
-    assert.deepEqual([gone.kind, gone.items], ['Removed', [{ op: '-', text: 'kept by main', left: null, right: null }]])
-  }
+/** A Branch with 232 changed files, LayerFS answering 100 at a time; and how its list was asked for. */
+async function compared() {
+  const files = Object.fromEntries(Array.from({ length: 230 }, (_, i) => [`/${numbered(i)}.txt`, 'a\n']))
+  const from = { branch: 'main', id: project.save('main', { ...files, '/old.txt': 'kept by main\n' }) }
+  project.fork('work', from.id)
+  project.save('work', { ...Object.fromEntries(Object.keys(files).map((path) => [path, 'b\n'])), '/old.txt': null, '/new.txt': 'n\n' })
+  const to = await saved.newestVersion(key, 'work')
+  asked = []
+  const pages = () => asked.map(query).filter((q) => q.get('kind') === 'branch-diff').map((q) => {
+    assert.deepEqual([q.get('left'), q.get('pin')], [from.id, to.id], 'every page compares the same two versions')
+    return [q.get('size'), q.get('page'), q.get('continuation')]
+  })
+  return { from, to, changes: saved.changesOf(key, from, to), pages }
+}
+const once = (paths) => assert.deepEqual(paths.filter((path, i) => paths.indexOf(path) !== i), [], 'asked for more than once')
+
+test('the changed files of a Branch come whole through its continuations', async () => {
+  const { from, to, changes, pages } = await compared()
+  const { error, items } = await read(changes)
+  assert.deepEqual([error, items.length], [null, 232])
+  assert.deepEqual(pages(), [['1000', '1', null], ['1000', null, 'lfq1:100'], ['1000', null, 'lfq1:200']])
+  assert.deepEqual(items.filter((c) => c.kind !== 'modified'), [{ path: '/new.txt', kind: 'added' }, { path: '/old.txt', kind: 'removed' }])
+  assert.equal((await read(saved.textOf(key, from, '/old.txt'))).text, 'kept by main\n', 'a file that was removed is read from the side that has it')
+  const gone = await read(saved.fileDiffOf(key, from, to, '/old.txt'))
+  assert.deepEqual([gone.kind, gone.items], ['Removed', [{ op: '-', text: 'kept by main', left: null, right: null }]])
+})
+
+test('a page too big to answer is asked for once; smaller ones are the reader’s choice, and start over', async () => {
+  const { changes, pages } = await compared()
+  lfs.rules.largestPage = 200
+  const refused = await read(changes)
+  assert.deepEqual([refused.error.code, refused.items.length, saved.tooBig(refused)], ['Capacity', 0, true])
+  for (let i = 0; i < 3; i++) await saved.savedReads.begin([changes], all)
+  assert.deepEqual(pages(), [['1000', '1', null]], 'nothing smaller is tried by itself')
+  saved.readSmaller(changes, all)
+  const { error, items } = await read(changes)
+  assert.deepEqual([error, items.length], [null, 232])
+  assert.deepEqual(pages().slice(1), [['200', '1', null], ['200', null, 'lfq1:100'], ['200', null, 'lfq1:200']])
+})
+
+test('what was read before a page too big to answer stays, and comes only once', async () => {
+  const { changes, pages } = await compared()
+  const first = await read(changes, (list) => list.items.length > 0)
+  lfs.rules.largestPage = 50
+  const refused = await read(changes)
+  assert.deepEqual([refused.error.code, refused.items], ['Capacity', first.items])
+  saved.readSmaller(changes, all)
+  const still = await read(changes)
+  assert.deepEqual([still.error.code, still.items, saved.tooBig(still)], ['Capacity', first.items, true], '200 is too big as well')
+  assert.deepEqual(pages(), [['1000', '1', null], ['1000', null, 'lfq1:100'], ['200', '1', null]])
+  saved.readSmaller(changes, all)
+  const whole = await read(changes)
+  assert.deepEqual([whole.error, whole.items.length, new Set(whole.items.map((c) => c.path)).size], [null, 232, 232])
+  assert.deepEqual(whole.items.slice(0, 100), first.items)
+  assert.deepEqual(pages().slice(3, 5), [['50', '1', null], ['50', null, 'lfq1:50']])
 })
 
 test('a file’s last change is found at the version that is open, with the one before it', async () => {
@@ -214,18 +250,107 @@ test('a Branch that is refused does not take the others with it, and keeps its r
   const refusing = async (k, name, ...rest) => { if (name === 'work') throw Object.assign(new Error('saved history page exceeds reply budget'), { code: 'Capacity' }); return commits(k, name, ...rest) }
   lfs.branch.commits = refusing
   await history.refreshHistory(key)
+  once(asked)
   assert.deepEqual(Object.fromEntries(Object.entries(now().refused).map(([name, error]) => [name, error.code])), { work: 'Capacity' })
   assert.deepEqual(tree().branches.get('fix').commits.map((c) => c.message), ['Fix'])
   assert.equal(now().lines.work.error.code, 'Capacity')
   assert.deepEqual(strataOf(tree(), 'work'), { items: [], unread: { branch: 'work', at: 0 } }, 'not a Branch without versions')
   lfs.branch.commits = commits
   await history.refreshHistory(key)
-  assert.deepEqual([now().refused, tree().branches.get('work').commits.length], [{}, 23])
+  assert.equal(now().refused.work.code, 'Capacity', 'that it may work by now is not a reason to ask')
+  await history.refreshHistory(key, undefined, true)
+  assert.deepEqual([now().refused, tree().branches.get('work').commits.length], [{}, 20], 'too much at once, it is read a page at a time')
+  await history.readOlder(key, 'work')
+  assert.deepEqual([now().lines.work.next, tree().branches.get('work').commits.length], [null, 23])
   // Refused again, it keeps what was read.
   project.save('work', { '/a.txt': 'later\n' })
   lfs.branch.commits = refusing
   await history.refreshHistory(key)
   assert.deepEqual([now().refused.work.code, tree().branches.get('work').commits.length], ['Capacity', 23])
+})
+
+test('after a refusal nothing is asked for again until the reader says so, however often the project is read', async () => {
+  const first = project.save('main', { '/a.txt': 'a\n', '/src/b.txt': 'b\n' }, { message: 'One' })
+  project.fork('work', first)
+  project.save('work', { '/a.txt': 'w\n' }, { message: 'Work' })
+  await history.refreshHistory(key)
+  const version = await saved.newestVersion(key, 'work')
+  const shown = [saved.folderOf(key, version, '/src'), saved.textOf(key, version, '/a.txt'), saved.changesOf(key, { branch: 'main', id: first }, version)]
+  /** What the page does each time the project was read again: every 15 seconds, and after each event. */
+  const poll = async () => { await history.refreshHistory(key, await client.host.project(key)); await saved.savedReads.begin(shown, all) }
+  project.save('main', { '/a.txt': 'later\n' }, { message: 'Two' })
+  project.save('work', { '/a.txt': 'later\n' }, { message: 'More' })
+  lfs.rules.busy = ['branch.commits', 'branch.diff', 'file.list', 'file.read', 'file.stat']
+  asked = []
+  for (let i = 0; i < 4; i++) await poll()
+  const overview = `/api/projects/${encodeURIComponent(key)}`
+  const reads = () => asked.filter((path) => path !== overview)
+  assert.equal(asked.length - reads().length, 4, 'the project itself goes on being read')
+  once(reads())
+  assert.deepEqual(reads().map((path) => path.slice(overview.length + 1).split('?')[0]).sort(), ['branch-commits', 'file', 'file-query', 'fs', 'history'])
+  assert.deepEqual(Object.values(now().refused).map((error) => error.code), ['Busy', 'Busy'])
+  assert.deepEqual([tree().layers.map((l) => l.message), tree().branches.get('work').commits.map((c) => c.message)], [['One'], ['Work']], 'what was read stays')
+  assert.deepEqual(shown.map((resource) => saved.savedReads.get(resource).error.code), ['Busy', 'Busy', 'Busy'])
+
+  lfs.rules.busy = []
+  for (let i = 0; i < 2; i++) await poll()
+  once(reads())
+  await history.refreshHistory(key, undefined, true)
+  for (const resource of shown) { saved.readMore(resource); await read(resource) }
+  assert.deepEqual(now().refused, {})
+  assert.deepEqual([tree().layers.map((l) => l.message), tree().branches.get('work').commits.map((c) => c.message)], [['Two', 'One'], ['More', 'Work']])
+  assert.deepEqual([saved.savedReads.get(shown[0]).items.length, saved.savedReads.get(shown[1]).text, saved.savedReads.get(shown[2]).items.length], [1, 'w\n', 1])
+})
+
+test('a project that is read again asks only for Branches with something new, and for none twice at once', async () => {
+  published()
+  project.fork('fix', project.head('main'))
+  const state = await client.host.project(key)
+  asked = []
+  await Promise.all([history.refreshHistory(key, state), history.refreshHistory(key, structuredClone(state))])
+  once(asked)
+  assert.equal(asked.length, 3)
+  assert.equal(now().opening, false)
+  await history.refreshHistory(key)
+  project.save('fix', { '/fix.txt': 'f\n' })
+  asked = []
+  await history.refreshHistory(key)
+  assert.deepEqual(asked.slice(1).map((path) => query(path).getAll('branch')), [['fix']])
+})
+
+test('a Store that an operation holds is not asked for each of its Branches', async () => {
+  published()
+  for (let i = 0; i < 12; i++) project.fork(`side-${i}`, project.head('main'))
+  const state = await client.host.project(key)
+  lfs.rules.busy = ['*']
+  asked = []
+  await history.refreshHistory(key, state)
+  assert.ok(asked.length <= 4, `${asked.length} were sent`)
+  assert.equal(Object.keys(now().refused).length, 14)
+  assert.ok(Object.values(now().refused).every((error) => error.code === 'Busy'))
+})
+
+test('on the Projects page a stack stays while its Store is busy, and versions that were refused wait for the reader', async () => {
+  project.save('main', { '/a.txt': 'a\n' }, { message: 'One' })
+  const names = (detail) => [detail.state, detail.versions.map((v) => v.message)]
+  const versionReads = () => asked.filter((path) => path.includes('/history')).length
+  assert.deepEqual(names(await details.readDetail(key)), ['loaded', ['One']])
+  await details.readDetail(key)
+  assert.equal(versionReads(), 1, 'nothing was saved since')
+  lfs.rules.busy = ['*']
+  assert.deepEqual(names(await details.readDetail(key)), ['loaded', ['One']])
+  project.save('main', { '/a.txt': 'b\n' }, { message: 'Two' })
+  lfs.rules.busy = ['branch.commits']
+  for (let i = 0; i < 3; i++) await details.readDetail(key)
+  const refused = await details.readDetail(key)
+  assert.deepEqual([names(refused), refused.refused, refused.error.code, versionReads()], [['error', ['One']], true, 'Busy', 2])
+  lfs.rules.busy = []
+  await details.readDetail(key)
+  assert.equal(versionReads(), 2)
+  details.askAgain()
+  await Promise.all([details.readDetail(key), details.readDetail(key)])
+  const read = await details.readDetail(key)
+  assert.deepEqual([names(read), read.refused, read.error, versionReads()], [['loaded', ['Two', 'One']], undefined, undefined, 3])
 })
 
 test('a fork point deep under main is read down to, and the stack then goes on through it', async () => {

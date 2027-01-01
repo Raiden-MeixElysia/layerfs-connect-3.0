@@ -1,7 +1,7 @@
 // What was read of saved versions, a page at a time, kept while the window is open. A saved
 // version never changes, so a key that names the version names the answer too. A reply always
 // lands under the key it was asked for: one that comes late cannot show up in what was opened since.
-import { readOn, type Unfinished } from '@/data/paged'
+import { eachOf, readOn, type Unfinished } from '@/data/paged'
 
 export interface Resource<List extends Unfinished<unknown>> {
   /** Names the saved version it is read from, and everything else that was asked. */
@@ -67,6 +67,14 @@ export class SavedReads {
     } finally {
       entry.running = null
     }
+  }
+
+  /**
+   * What a page reads by itself of the things it shows: each until `enough` says so. One that
+   * failed stays as it is, however often the page comes by: only the reader asks for it again.
+   */
+  begin<List extends Unfinished<unknown>>(resources: readonly Resource<List>[], enough: (list: List) => boolean): Promise<void> {
+    return eachOf(resources.filter((resource) => !this.get(resource).error), (resource) => this.until(resource, enough))
   }
 
   subscribe<List extends Unfinished<unknown>>(resource: Resource<List>, listener: () => void): () => void {

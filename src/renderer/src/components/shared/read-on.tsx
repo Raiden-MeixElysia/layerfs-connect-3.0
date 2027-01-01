@@ -16,12 +16,14 @@ interface ReadOnProps {
   onMore: () => void
   /** What the button leads to, when "Read on" does not say enough. */
   label?: string
+  /** The same after a page that failed, when there is a better way on than the same page again. */
+  again?: string
   /** How much was read so far. */
   children?: ReactNode
   className?: string
 }
 
-export function ReadOn({ list: { next, reading, error }, onMore, label, children, className }: ReadOnProps) {
+export function ReadOn({ list: { next, reading, error }, onMore, label, again, children, className }: ReadOnProps) {
   const { t } = useI18n()
   if (next === null) return null
   const refusal = error && refusalOf(error)
@@ -32,7 +34,7 @@ export function ReadOn({ list: { next, reading, error }, onMore, label, children
       {why && <StatusWord tone="warning" icon={AlertTriangle} title={why}>{why}</StatusWord>}
       {reading
         ? <span className="flex h-8 items-center gap-2"><Spinner aria-hidden="true" className="motion-reduce:animate-none" />{!children && t('Reading…')}</span>
-        : <Button type="button" variant="ghost" size="sm" onClick={onMore}>{error ? t('Try again') : label ?? t('Read on')}</Button>}
+        : <Button type="button" variant="ghost" size="sm" onClick={onMore}>{error ? again ?? t('Try again') : label ?? t('Read on')}</Button>}
     </div>
   )
 }

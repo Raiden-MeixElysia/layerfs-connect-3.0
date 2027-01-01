@@ -12,13 +12,14 @@ import { ProjectList, type ProjectRowData } from '@/components/projects/home/pro
 import { AsyncBanner, Empty, LoadError } from '@/components/projects/states'
 import { storeFacts, useStorageView } from '@/components/projects/store-facts'
 import { runsOn, sandboxesByProject, useMachinesView } from '@/components/projects/where-chips'
+import { refusedWords } from '@/components/refusal'
 import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { ViewMenu } from '@/components/shared/view-menu'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toMs } from '@/data/format'
 import { usePoll } from '@/host/use-host'
-import { UNREAD, useProjectDetails } from '@/host/use-project-details'
+import { askAgain, UNREAD, useProjectDetails } from '@/host/use-project-details'
 import type { ProjectCatalog } from '@/host/use-projects'
 import { sessionProject, useSessionRecords } from '@/host/use-session-records'
 import { useKept, useKeptScroll } from '@/lib/use-kept'
@@ -140,6 +141,8 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
     setView(next)
   }
   const narrowed = statusFilter !== 'all' || group !== 'none' || sort !== 'recent'
+  const refresh = () => { askAgain(); projects.reload() }
+  const refused = rows.flatMap(({ project, detail }) => (detail.refused && detail.error ? [[project.name, detail.error] as const] : []))
 
   return (
     <div {...scroller} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
@@ -162,7 +165,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
                     { label: t('Sort'), value: sort, options: SORTS, onChange: (value) => setSort(value as Sort) },
                   ]}
                   loading={projects.loading}
-                  onRefresh={projects.reload}
+                  onRefresh={refresh}
                 />
                 <Segmented
                   aria-label={t('View')}
@@ -179,6 +182,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
       <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-8 px-8 pt-1 pb-12 @min-[56rem]/workspace:px-12">
         {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
         {data && error && <AsyncBanner kind="stale" detail={error.message} action={<Button variant="outline" size="sm" onClick={projects.reload}>{t('Retry')}</Button>} />}
+        {refused.length > 0 && <AsyncBanner kind="partial" detail={refusedWords(refused)} action={<Button variant="outline" size="sm" disabled={projects.loading} onClick={refresh}>{t('Retry')}</Button>} />}
         {error && !data ? (
           <LoadError error={error} what={t('Projects')} onRetry={projects.reload} />
         ) : !data ? (

@@ -20,7 +20,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | PageHeader, search, view menu and view switch | components/projects/projects-home.tsx:146 | `ViewMenu` (components/shared/view-menu.tsx:37) holds Filter, Group and Sort as submenus, and Refresh; the view is kept in `connect.projects.view` |
+| [1] | PageHeader, search, view menu and view switch | components/projects/projects-home.tsx:149 | `ViewMenu` (components/shared/view-menu.tsx:37) holds Filter, Group and Sort as submenus, and Refresh; the view is kept in `connect.projects.view` |
 | [2] | ProjectStacks | components/projects/home/project-stacks.tsx:92 | One stack per project; clicking it opens History; Delete appears on hover or focus |
 
 - A plate is one saved version on the project's Branch. The tallest stack has 16 plates and the others follow by `platesFor` (data/strata.ts:106); the count under a stack is the real one, with `+` when LayerFS has more pages.
@@ -47,7 +47,8 @@ Grouped, each Store or machine is a heading beside its lines, or over its shelf 
 ## States
 
 - Reading: `Skeleton` rows. Failed with nothing cached: `LoadError` with the original code and Retry. Failed with a list: `AsyncBanner kind="stale"`.
-- A project that could not be read says so on its own stack or line; the reason is in the word's tooltip.
+- A project that could not be read says so on its own stack or line; the reason is in the word's tooltip. Its stack stays as it was last read, also while its Store is busy.
+- Versions are read only for projects where something was saved since (`readDetail`, host/use-project-details.ts:68). Where LayerFS refused them, `AsyncBanner kind="partial"` names the projects and why; Retry and Refresh ask again, the poll does not.
 - No projects: `Empty` with Create project. Nothing matches: `Empty` with Clear search.
 - Search, filters, scroll position and what was read are kept when the reader comes back.
 
