@@ -598,7 +598,7 @@ function OpenFiles({ paths, active, onChoose, onClose }: OpenFilesProps) {
         const name = path.slice(path.lastIndexOf('/') + 1)
         const on = path === active
         return (
-          <div key={path} role="presentation" data-active={on} className="reveal-host flex h-9 shrink-0 items-center rounded-full pl-4">
+          <div key={path} role="presentation" data-active={on} className="reveal-host relative flex shrink-0 rounded-full">
             <button
               type="button"
               role="tab"
@@ -607,11 +607,11 @@ function OpenFiles({ paths, active, onChoose, onClose }: OpenFilesProps) {
               tabIndex={on ? 0 : -1}
               title={path}
               onClick={() => onChoose(path)}
-              className={cn('rounded-md text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}
+              className={cn('h-9 rounded-full px-8 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}
             >
               {name}
             </button>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={t('Close {path}', { path })} onClick={() => onClose(path)} className="reveal-action mx-1 rounded-full text-muted-foreground"><X aria-hidden="true" /></Button>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={t('Close {path}', { path })} onClick={() => onClose(path)} className="reveal-action absolute inset-y-0 right-1 my-auto rounded-full text-muted-foreground"><X aria-hidden="true" /></Button>
           </div>
         )
       })}

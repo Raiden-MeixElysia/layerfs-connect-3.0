@@ -37,7 +37,7 @@ Tab, Branch and Commit stay in the address through `onLocationChange`. History p
 | [n] | Component | file:line | one line |
 |---|---|---|---|
 | [1] | Files | components/projects/files-tab.tsx:494 | Branch, search over the opened folders, and a filter (everything, changed files, folders) with Refresh, over a keyboard tree or a flat list; `Newer version` once something was saved since |
-| [2] | FileBody, OpenFiles | components/projects/files-tab.tsx:211 | A tab per open file; `i` holds its path, last change, head, status and size; then its content, or its diff |
+| [2] | FileBody, OpenFiles | components/projects/files-tab.tsx:211 | A tab per open file, its name in the middle and Close beside it on hover or focus; `i` holds its path, last change, head, status and size; then its content, or its diff |
 
 - All of the tab is read from one saved version (`View`, components/projects/files-tab.tsx:59): folders, files, and what changed files are compared with. The Branch may move on; only `Newer version` and the two Refresh items open the newest one. It is read first, as far as the old one was on screen, and then replaces all of it at once.
 - Folders, files and lists of changed files come a page at a time, and say so while they are not whole (`ReadOn`, components/shared/read-on.tsx:26). A folder reads on by itself to 2,000 entries, a file as the reader nears its end.
