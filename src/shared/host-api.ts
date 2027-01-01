@@ -1022,7 +1022,8 @@ export interface TracePage {
   total: number
   from: number
   records: TraceRecord[]
-  agents: { name: string; parent: string | null; state: string }[]
+  /** Left out of a Session that is read from its saved records. */
+  agents?: { name: string; parent: string | null; state: string }[]
   /** How many auto-checkpoints the whole session made (all agents). */
   checkpoints?: number
 }

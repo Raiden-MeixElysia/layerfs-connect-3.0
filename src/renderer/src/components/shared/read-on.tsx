@@ -1,12 +1,13 @@
 // The end of something read a page at a time. While there is more it says so and leads on, or says
-// why the next page did not come; once everything was read there is nothing to say. While the Host is
-// away the page says so, and nothing can be read on.
+// why the next page did not come; once everything was read there is nothing to say. The button says
+// itself that it is at it, and keeps its place and the focus. While the Host is away the page says so,
+// and nothing can be read on.
 import type { ReactNode } from 'react'
 
 import { AlertTriangle } from '@/components/icons'
+import { BusyButton } from '@/components/projects/states'
 import { refusalOf } from '@/components/refusal'
 import { StatusWord } from '@/components/shared/status-word'
-import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { Unfinished } from '@/data/paged'
 import { lostHost } from '@/host/client'
@@ -36,9 +37,10 @@ export function ReadOn({ list: { next, reading, error }, onMore, label, again, c
     <div role="status" className={cn('flex min-h-8 min-w-0 items-center gap-2 text-sm text-muted-foreground', className)}>
       {children}
       {why && <StatusWord tone="warning" icon={AlertTriangle} title={why}>{why}</StatusWord>}
-      {reading
-        ? <span className="flex h-8 items-center gap-2"><Spinner aria-hidden="true" className="motion-reduce:animate-none" />{!children && t('Reading…')}</span>
-        : <Button type="button" variant="ghost" size="sm" disabled={away} onClick={onMore}>{error ? again ?? t('Try again') : label ?? t('Read on')}</Button>}
+      <BusyButton variant="ghost" size="sm" disabled={away} busy={reading} onClick={onMore}>
+        {reading && <Spinner data-icon="inline-start" aria-hidden="true" className="motion-reduce:animate-none" />}
+        {reading ? t('Reading…') : error ? again ?? t('Try again') : label ?? t('Read on')}
+      </BusyButton>
     </div>
   )
 }

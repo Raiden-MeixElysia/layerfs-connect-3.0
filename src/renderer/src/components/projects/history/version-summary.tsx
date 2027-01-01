@@ -125,7 +125,7 @@ const compared = (diff: VersionDiff) => diff.from !== undefined
 /** Mounted with the version's id as its key: each version reads its own files and links. */
 function VersionFacts({ project, version, changes, moreChanges, detailsRef, onDetails, onOpenSession }: VersionFactsProps) {
   useI18n()
-  const { fullHex, linksQ, sessionId, sessionTitle, attribution } = useVersionLinks(project, version.id)
+  const { fullHex, linksQ, sessionId, sessionTitle, first, others, attribution } = useVersionLinks(project, version.id)
   const resource = fullHex ? versionDiffOf(project, { branch: version.branch, id: version.id }) : null
   const diff = useSavedRead(resource, compared)
   const read = diff && compared(diff) ? diff : null
@@ -156,7 +156,7 @@ function VersionFacts({ project, version, changes, moreChanges, detailsRef, onDe
         {linksQ.error
           // With the Host away neither was read: that is said once.
           ? !(unread && lostHost(linksQ.error)) && <LoadError error={linksQ.error} what={t('Session attribution')} title={t('Could not read Session attribution')} onRetry={linksQ.reload} />
-          : linksQ.data !== undefined && attribution.type === 'unknown'
+          : linksQ.data !== undefined && !first
             ? <span className="flex items-center gap-3 text-sm text-muted-foreground" title={attribution.evidence.join('\n')}><HelpCircle aria-hidden="true" />{t('No Session recorded for this version')}</span>
             : linksQ.data !== undefined && <AttributionBadge type={attribution.type} source={attribution.source} evidence={attribution.evidence} compact />}
         {sessionId && (
@@ -164,6 +164,7 @@ function VersionFacts({ project, version, changes, moreChanges, detailsRef, onDe
             <span data-carry={`title:${sessionId}`} className="truncate">{sessionTitle || shortRef(sessionId, 12)}</span>
           </Button>
         )}
+        {others.length > 0 && <span className="text-sm text-muted-foreground" title={others.map(({ link }) => link.title || link.session_id).join('\n')}>{t('and {n} other Sessions', { n: others.length })}</span>}
       </div>
       <Button ref={detailsRef} type="button" variant="outline" className="self-start" onClick={onDetails}>
         {more ? t('All files and details') : t('Full details & diff')}

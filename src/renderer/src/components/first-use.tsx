@@ -9,6 +9,7 @@ import { BusyButton } from '@/components/projects/states'
 import { Slab, slabHalfWidth } from '@/components/strata/slab'
 import { WindowBar } from '@/components/window-bar'
 import type { Why } from '@/data/home'
+import { MISSING } from '@/data/layerfs-missing'
 import { HostError } from '@/host/client'
 import { type EmptyHome, initializeHome, lookAgain, restartHost, useStart } from '@/host/start'
 import { t, useI18n } from '@/i18n'
@@ -21,8 +22,7 @@ const SEEN_MS = 700
 const NAMES: Readonly<Record<string, string>> = { winfsp: 'WinFsp' }
 /** Codes the app has words for. */
 const WORDS: Readonly<Record<string, string>> = {
-  CliUnavailable: 'The LayerFS CLI was not found',
-  CliIncompatible: 'This version of the LayerFS CLI does not fit',
+  ...MISSING,
   ProtocolMismatch: 'This version of the Host does not fit',
 }
 

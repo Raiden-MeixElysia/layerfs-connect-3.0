@@ -19,6 +19,8 @@ import { cn } from '@/lib/utils'
 
 /** undefined before the first answer; null when the host has no Storage view. */
 let view: StorageView | null | undefined
+/** Why the last read of it failed; null once it answers. */
+let refusal: Error | null = null
 let version = 0
 const listeners = new Set<() => void>()
 let detach: (() => void) | null = null
@@ -29,12 +31,14 @@ function load() {
     (answer) => {
       if (asked !== version) return
       view = answer
+      refusal = null
       listeners.forEach((listener) => listener())
     },
     (reason: Error) => {
       // With the Host away, what was read before is still the best there is.
       if (asked !== version || (view && lostHost(reason))) return
       view = null
+      refusal = reason
       listeners.forEach((listener) => listener())
     },
   )
@@ -69,6 +73,8 @@ function subscribe(listener: () => void) {
 export function useStorageView(): StorageView | null | undefined {
   return useSyncExternalStore(subscribe, () => view)
 }
+/** Why the Storage view could not be read the last time; null when it was, or was not asked for yet. */
+export const useStorageRefusal = (): Error | null => useSyncExternalStore(subscribe, () => refusal)
 
 /**
  * The Stores a new project can go into: every Store, sqlite on any machine

@@ -1,6 +1,15 @@
 import type { AttributionType, ConnectSource, InvocationOutcome } from './connect-contracts'
 
-export interface JournalRow {
+/** What the Host itself says of how a record is linked to a version. Older Hosts leave it out. */
+export interface StatedLink {
+  attributionType?: AttributionType | null
+  source?: ConnectSource | null
+  evidence?: string[] | null
+  /** The record as it was first written, which a reconciliation leaves as it was. */
+  original?: Record<string, unknown> | null
+}
+
+export interface JournalRow extends StatedLink {
   id: string
   operationId: string
   sessionId: string
@@ -37,8 +46,11 @@ export interface JournalRow {
 }
 
 export interface JournalPage {
+  /** The newest first. */
   items: JournalRow[]
   total: number
+  /** Where the next page starts, to be given back as it is; null after the last one. Older Hosts leave it out. */
+  next?: string | null
   errors: { sessionId: string; code: string }[]
 }
 
@@ -69,7 +81,7 @@ export interface CommitDiffPage {
   nextCursor: string | null
 }
 
-export interface VersionLink {
+export interface VersionLink extends StatedLink {
   session_id: string
   operation_id: string
   agent_id?: string | null

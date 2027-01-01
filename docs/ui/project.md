@@ -40,7 +40,7 @@ Tab, Branch and Commit stay in the address through `onLocationChange`. History p
 | [2] | FileBody, OpenFiles | components/projects/files-tab.tsx:213 | A tab per open file, its name in the middle and Close beside it on hover or focus; `i` holds its path, last change, head, status and size; then its content, or its diff |
 
 - All of the tab is read from one saved version (`View`, components/projects/files-tab.tsx:60): folders, files, and what changed files are compared with. The Branch may move on; only `Newer version` and the two Refresh items open the newest one. It is read first, as far as the old one was on screen, and then replaces all of it at once.
-- Folders, files and lists of changed files come a page at a time, and say so while they are not whole (`ReadOn`, components/shared/read-on.tsx:29). A folder reads on by itself to 2,000 entries, a file as the reader nears its end.
+- Folders, files and lists of changed files come a page at a time, and say so while they are not whole (`ReadOn`, components/shared/read-on.tsx:30). A folder reads on by itself to 2,000 entries, a file as the reader nears its end.
 - Nothing that was refused is sent again by itself: what was read stays with the reason, and `Try again` asks once more. The page reads only the project itself again, every 15 s. A list of changed files too big to answer (`Capacity`) offers `Read in smaller pages` (`readSmaller`, host/saved-files.ts:135): the same two versions from the first page. Until the list is whole the tree says that marks are missing (`MarksMissing`, components/projects/files-tab.tsx:93).
 - A changed file carries a letter with a name (`StatusMark`, components/projects/files-tab.tsx:83). One that was removed opens as the compared side has it, and says so.
 

@@ -140,7 +140,7 @@ Run from the repository root:
 - Targeted renderer / contract / bridge unit tests (fast, platform independent):
 
   ```sh
-  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs test/saved-reads.test.mjs test/store-facts.test.mjs test/host-paging.test.mjs test/workspaces.test.mjs test/host-start.test.mjs
+  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs test/saved-reads.test.mjs test/store-facts.test.mjs test/host-paging.test.mjs test/workspaces.test.mjs test/host-start.test.mjs test/attribution.test.mjs test/log-paging.test.mjs test/session-keeping.test.mjs
   ```
 
   `node --test` importing `.ts` prints `MODULE_TYPELESS_PACKAGE_JSON` on Node 24;
@@ -205,7 +205,11 @@ Run from the repository root:
   `typeof v === 'number'`. Five Commit attribution kinds (`Direct`, `Reconciled`,
   `Imported`, `Manual`, `Unknown`) use `AttributionBadge`
   (`components/shared/attribution-badge.tsx`), told apart by icon and text label; only
-  `Direct` uses the accent; `Unknown` is neutral.
+  `Direct` uses the accent; `Unknown` is neutral. Every page gets the kind from
+  `components/shared/attribution-utils.ts`: what the Host says itself (`attributionType`, `source`,
+  `evidence`, `original`) stands, also `unknown`; only what an older Host leaves out goes by
+  `classifyAttribution`. That a record was inherited proves no reconciliation, and nothing missing of a call
+  is filled in from the page that shows it. Covered by `test/attribution.test.mjs`.
 - Accessibility: every icon button has `aria-label`; visible `focus-visible` ring;
   keyboard navigation on trees, file tabs, the History stack and time slider (arrows,
   `Home/End`) and lists; `Escape` closes overlays/menus/sheets and returns focus
@@ -257,6 +261,16 @@ Run from the repository root:
   before its refusal; one that did not answer is `unknown`, not as it was listed. `WorkspaceUnmounted` is an
   end whose cleanup failed, not a refusal: nothing is sent for that mount again. Covered by
   `test/workspaces.test.mjs`.
+- Logs (a Session's journal and trace, Trajectory, Activity, CLI calls): one reader for all (`data/log.ts`,
+  `host/use-log.ts`), sources in `components/activity/read.ts`. A later page is asked for with the same question
+  and the Host's place as it came. The count stands at the top while not all is read, and `LogEnd` leads on. A poll
+  reads the newest page only and lays it over the rest where the numbers add up. On `409 StaleCursor`, or when they
+  do not, keep what was read and ask for nothing until the reader presses `Read it again`. Keep items the same
+  objects while nothing of them changed: `ActivityLog` draws only the others. Covered by `test/log-paging.test.mjs`.
+- Keeping a Session's record: `save` and `reconcile` are all there is, never `adopt`. What is in the way of each is
+  decided in `data/session-keeping.ts` and said in the menu. `portable` is no right to write: a `readOnly` copy, another
+  owner, no project, no LayerFS CLI or a save under way switch both off, and `save-unknown` leaves only Reconcile.
+  Covered by `test/session-keeping.test.mjs`.
 - Lists: everything that is not a stack is plain lines (`components/shared/lines.tsx`): `LineGroup`
   with its heading beside it, `Line` that opens in place or leads to a page, `LineFacts` for the
   rest. No tables, column headings, frames, pagination bars or detail Sheets for list items. A state

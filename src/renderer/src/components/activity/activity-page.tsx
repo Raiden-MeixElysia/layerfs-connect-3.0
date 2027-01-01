@@ -1,10 +1,11 @@
 // Activity: everything LayerFS was asked to do, by day. On its own page it covers every project;
 // as a project's tab, that project's. One search field and one menu narrow it.
 import { useMemo } from 'react'
-import { AlertTriangle, Hierarchy3, TerminalSquare } from '@/components/icons'
+import { AlertTriangle, Hierarchy3 } from '@/components/icons'
 
 import { ActivityLog } from '@/components/activity/activity-log'
-import { type ActivityRead, readCli, readJournal } from '@/components/activity/read'
+import { LogChanged, LogCount, LogEnd } from '@/components/activity/log-state'
+import { cliEntries, cliErrors, cliLog, journalLog, ownEntry } from '@/components/activity/read'
 import { PageHeader } from '@/components/motion/page-header'
 import { SearchField } from '@/components/projects/history/parts'
 import { AsyncBanner, Empty, HostNotice, LoadError, Loading } from '@/components/projects/states'
@@ -14,7 +15,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { type ActivityEntry, byDay, entryMatches } from '@/data/activity'
 import { dayWords } from '@/data/format'
-import { useHostQuery, usePoll } from '@/host/use-host'
+import { useLog } from '@/host/use-log'
 import { useI18n } from '@/i18n'
 import { useKept, useKeptScroll } from '@/lib/use-kept'
 
@@ -38,6 +39,8 @@ export const OUTCOMES = [
   { value: 'unknown', label: 'Unknown result' },
 ]
 const NO_CLI = { value: 'no-cli', label: 'No CLI launched' }
+/** How often a log on show is looked at for what is new. */
+const FOLLOWED_MS = 10_000
 
 interface ActivityPageProps {
   project?: string
@@ -47,7 +50,7 @@ interface ActivityPageProps {
 }
 
 export function ActivityPage({ project, embedded = false, onOpenSession, onOpenCommit }: ActivityPageProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const place = `activity:${project ?? ''}`
   const [source, setSource] = useKept<Source>(`${place}:source`, 'journal')
   const [origin, setOrigin] = useKept(`${place}:origin`, 'all')
@@ -55,25 +58,23 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
   const [query, setQuery] = useKept(`${place}:query`, '')
   const scroller = useKeptScroll(place)
 
-  const sig = JSON.stringify([source, project, source === 'cli' && origin, outcome])
-  const page = useHostQuery<{ sig: string; value: ActivityRead }>(async () => ({
-    sig,
-    value: source === 'journal'
-      ? await readJournal({ project, limit: 500, outcome: outcome === 'all' ? undefined : outcome })
-      : await readCli(project, origin),
-  }), [sig], `activity:${sig}`)
-  usePoll(page.reload, 10_000, !page.error)
+  const journal = useLog(source === 'journal' ? journalLog({ project, limit: 500, outcome: outcome === 'all' ? undefined : outcome }) : null, FOLLOWED_MS)
+  const cli = useLog(source === 'cli' ? cliLog(project, origin) : null, FOLLOWED_MS)
+  const reader = source === 'journal' ? journal : cli
+  const rows = journal.log?.items, steps = cli.log?.items
+  const read = useMemo(() => rows?.map(ownEntry) ?? (steps && cliEntries(steps)), [rows, steps, locale])
+  const unread = journal.log?.facts.errors ?? cliErrors(steps ?? [])
+  const warning = cli.log?.facts.warning
 
-  const value = page.data?.sig === sig ? page.data.value : undefined
   const entries = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    return (value?.entries ?? []).filter((entry) => {
+    return (read ?? []).filter((entry) => {
       // An action over several projects lists them all; one of its calls names its own.
       if (project && source === 'cli' && !entry.project?.split(', ').includes(project)) return false
       if (outcome !== 'all' && entry.outcome !== outcome && normalizeOutcome(entry.outcome, entry.errorCode) !== outcome) return false
       return entryMatches(entry, needle)
     })
-  }, [value, query, outcome, project, source])
+  }, [read, query, outcome, project, source])
   const days = useMemo(() => byDay(entries), [entries])
 
   const openVersion = (entry: ActivityEntry) => {
@@ -90,6 +91,7 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
     if (next === 'journal' && outcome === NO_CLI.value) setOutcome('all')
   }
 
+  const count = <LogCount log={reader.log} searched={query.trim() !== ''} />
   const controls = (
     <div className="flex items-center gap-3">
       <SearchField label={t('Search activity')} value={query} onChange={setQuery} className="w-56" />
@@ -101,26 +103,25 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
           ...(source === 'cli' ? [{ label: t('Caller'), value: origin, options: ORIGINS, onChange: setOrigin }] : []),
           { label: t('Outcome'), value: outcome, options: source === 'cli' ? [...OUTCOMES, NO_CLI] : OUTCOMES, onChange: setOutcome },
         ]}
-        loading={page.loading}
-        onRefresh={page.reload}
+        loading={reader.loading}
+        onRefresh={reader.again}
       />
+      {embedded && count}
     </div>
   )
   const body = (
     <>
-      {!embedded && <HostNotice shown={!!value} />}
-      {value && page.error && <AsyncBanner kind="stale" detail={page.error.message} action={<Button variant="outline" size="sm" onClick={page.reload}>{t('Retry')}</Button>} />}
-      {value?.warning && <Note icon={AlertTriangle}>{value.warning}</Note>}
-      {value && value.errors.length > 0 && <AsyncBanner kind="partial" detail={value.errors.slice(0, 3).join(' · ')} />}
-      {value?.actions && value.actions.matching > value.actions.read && (
-        <Note icon={TerminalSquare}>{t('Showing every CLI invocation from the newest {n} matching actions ({total} actions match). Narrow the search or origin to inspect older actions.', { n: value.actions.read, total: value.actions.matching })}</Note>
-      )}
-      {!value ? (
-        page.error ? <LoadError error={page.error} what={t('Activity')} onRetry={page.reload} retrying={page.loading} /> : <Loading label={t('Reading activity…')} />
+      {!embedded && <HostNotice shown={!!read} />}
+      {read && reader.error && <AsyncBanner kind="stale" detail={reader.error.message} action={<Button variant="outline" size="sm" onClick={reader.again}>{t('Retry')}</Button>} />}
+      <LogChanged reader={reader} />
+      {warning && <Note icon={AlertTriangle}>{warning}</Note>}
+      {unread.length > 0 && <AsyncBanner kind="partial" detail={unread.slice(0, 3).join(' · ')} />}
+      {!read ? (
+        reader.error ? <LoadError error={reader.error} what={t('Activity')} onRetry={reader.again} retrying={reader.loading} /> : <Loading label={t('Reading activity…')} />
       ) : days.length === 0 ? (
         <Empty
           icon={Hierarchy3}
-          title={query || narrowed ? t('No activity matches these filters') : source === 'journal' ? t('No session operations recorded yet') : t('No CLI calls recorded yet')}
+          title={t(query || narrowed ? 'No activity matches these filters' : reader.log?.next ? 'None in what was read so far' : source === 'journal' ? 'No session operations recorded yet' : 'No CLI calls recorded yet')}
           action={query || narrowed
             ? <Button variant="outline" size="sm" onClick={clear}>{t('Clear filters')}</Button>
             : source === 'journal' ? <Button variant="outline" size="sm" onClick={() => changeSource('cli')}>{t('Check LayerFS CLI calls')}</Button> : undefined}
@@ -135,13 +136,14 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
           openVersion={openVersion}
         />
       )}
+      <LogEnd reader={reader} />
     </>
   )
 
   if (embedded) return <div className="flex min-w-0 flex-col gap-8">{controls}{body}</div>
   return (
     <div {...scroller} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-      <PageHeader sticky width="max-w-none" title={t('Activity')} carry="title:activity" actions={controls} />
+      <PageHeader sticky width="max-w-none" title={t('Activity')} carry="title:activity" badges={count} actions={controls} />
       <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-8 px-8 pt-2 pb-12 @min-[56rem]/workspace:px-12">{body}</div>
     </div>
   )

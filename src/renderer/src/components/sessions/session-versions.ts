@@ -4,12 +4,11 @@
 // never shown as Direct.
 import { useMemo } from 'react'
 
-import type { JournalPage, JournalRow, VersionLinksResult } from '@shared/connect-data'
-import type { TracePage } from '@shared/host-api'
+import type { JournalRow, VersionLink, VersionLinksResult } from '@shared/connect-data'
+import type { TraceRecord } from '@shared/host-api'
 import type { SessionRecordDetail } from '@shared/session-api'
 
-import { attributionLook } from '@/components/shared/attribution-badge'
-import { journalAttribution, linkAttribution } from '@/components/shared/attribution-utils'
+import { ATTRIBUTION_LABEL, journalAttribution, type LinkAttribution, linkAttribution, weightier } from '@/components/shared/attribution-utils'
 import { host } from '@/host/client'
 import { useHostQuery } from '@/host/use-host'
 import { t } from '@/i18n'
@@ -25,10 +24,11 @@ interface LinkedVersion {
   errorCode: string | null
   paths: string[]
   headOnly: boolean
-  journalRow?: JournalRow
+  /** The operations of this Session's journal that name it, the newest first. */
+  rows: JournalRow[]
 }
 
-type LinkLookup = Map<string, { ok: true; value: VersionLinksResult } | { ok: false; error: Error }>
+type LinkLookup = ReadonlyMap<string, { ok: true; value: VersionLinksResult } | { ok: false; error: Error }>
 type Relation = 'created' | 'referenced' | 'reported' | 'workspace-head'
 
 export function outcomeOfTrace(status: string, outcome?: string | null): string {
@@ -40,13 +40,13 @@ export function outcomeOfTrace(status: string, outcome?: string | null): string 
 }
 
 const isFullId = (id: string) => /^[0-9a-f]{40,66}$/i.test(id)
-/** The version catalog is asked about this many at most. */
+/** The version catalog is asked about the newest versions, this many at most. */
 const LOOKED_UP = 40
 
-function linkedVersions(session: SessionRecordDetail, project: string | null, trace: TracePage | undefined, journal: JournalPage | undefined): LinkedVersion[] {
+function linkedVersions(session: SessionRecordDetail, project: string | null, records: readonly TraceRecord[], rows: readonly JournalRow[]): LinkedVersion[] {
   const branch = session.workspace?.branch ?? null
   const byId = new Map<string, LinkedVersion>()
-  for (const row of journal?.items ?? []) {
+  for (const row of rows) {
     if (!row.commitId) continue
     const existing = byId.get(row.commitId)
     if (existing) {
@@ -55,6 +55,7 @@ function linkedVersions(session: SessionRecordDetail, project: string | null, tr
       existing.branch ??= row.branch
       existing.project ??= row.projectKey || row.project || null
       existing.paths = [...new Set([...existing.paths, ...row.changedFiles])]
+      existing.rows.push(row)
       continue
     }
     byId.set(row.commitId, {
@@ -64,14 +65,14 @@ function linkedVersions(session: SessionRecordDetail, project: string | null, tr
       workspace: row.workspace,
       at: row.timestamp ?? row.startedAt,
       methods: [row.operation],
-      outcome: row.outcome,
-      errorCode: row.errorCode,
+      outcome: null,
+      errorCode: null,
       paths: [...row.changedFiles],
       headOnly: false,
-      journalRow: row,
+      rows: [row],
     })
   }
-  for (const record of trace?.records ?? []) {
+  for (const record of records) {
     for (const write of record.writes ?? []) {
       if (!write.commit) continue
       const existing = byId.get(write.commit)
@@ -91,6 +92,7 @@ function linkedVersions(session: SessionRecordDetail, project: string | null, tr
         errorCode: null,
         paths: write.path ? [write.path] : [],
         headOnly: false,
+        rows: [],
       })
     }
   }
@@ -107,50 +109,66 @@ function linkedVersions(session: SessionRecordDetail, project: string | null, tr
       errorCode: null,
       paths: [],
       headOnly: true,
+      rows: [],
     })
   }
   return [...byId.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
 }
 
 /** The Session's versions, newest first, each with how it is linked; `failures` counts the ones the catalog could not be asked about. */
-export function useSessionVersions(session: SessionRecordDetail, project: string | null, trace: TracePage | undefined, journal: JournalPage | undefined) {
-  const linked = useMemo(() => linkedVersions(session, project, trace, journal), [session, project, trace, journal])
-  const ids = useMemo(() => [...new Set(linked.map((row) => row.id).filter(isFullId))].sort().slice(0, LOOKED_UP), [linked])
-  const sig = JSON.stringify([project, ids])
+export function useSessionVersions(session: SessionRecordDetail, project: string | null, records: readonly TraceRecord[], rows: readonly JournalRow[]) {
+  const linked = useMemo(() => linkedVersions(session, project, records, rows), [session, project, records, rows])
+  const asked = useMemo(() => linked.filter(({ id }) => isFullId(id)).slice(0, LOOKED_UP), [linked])
+  // Asked again when there is another version, or when the journal says something else of one.
+  const sig = JSON.stringify([project, asked.map(({ id, rows: of }) => [id, of.map((row) => [row.operationId, row.status, row.reconciled, row.attributionType])])])
   const query = useHostQuery(async () => {
-    const lookup: LinkLookup = new Map()
-    if (!project?.includes('/')) return { sig, lookup }
-    for (let offset = 0; offset < ids.length; offset += 4) {
-      const chunk = ids.slice(offset, offset + 4)
-      const settled = await Promise.allSettled(chunk.map((id) => host.versionLinks(project, id)))
+    const lookup = new Map<string, { ok: true; value: VersionLinksResult } | { ok: false; error: Error }>()
+    if (!project?.includes('/')) return { project, lookup }
+    for (let offset = 0; offset < asked.length; offset += 4) {
+      const chunk = asked.slice(offset, offset + 4)
+      const settled = await Promise.allSettled(chunk.map(({ id }) => host.versionLinks(project, id)))
       settled.forEach((result, index) => {
-        lookup.set(chunk[index], result.status === 'fulfilled' ? { ok: true, value: result.value } : { ok: false, error: result.reason instanceof Error ? result.reason : new Error(String(result.reason)) })
+        lookup.set(chunk[index].id, result.status === 'fulfilled' ? { ok: true, value: result.value } : { ok: false, error: result.reason instanceof Error ? result.reason : new Error(String(result.reason)) })
       })
     }
-    return { sig, lookup }
+    return { project, lookup }
   }, [sig])
-  const lookup = query.data?.sig === sig ? query.data.lookup : undefined
-  const versions = useMemo(() => linked.map((row) => withLink(row, session.id, lookup)), [linked, session.id, lookup])
+  // What the catalog said before stands until it was asked again.
+  const lookup = query.data?.project === project ? query.data?.lookup : undefined
+  const versions = useMemo(() => linked.map((version) => withLink(version, session, lookup)), [linked, session, lookup])
   return { versions, error: query.error, failures: lookup ? [...lookup.values()].filter((entry) => !entry.ok).length : 0 }
 }
 
+/** The same from what was read already. */
+export const sessionVersions = (session: SessionRecordDetail, project: string | null, records: readonly TraceRecord[], rows: readonly JournalRow[], lookup?: LinkLookup): SessionVersion[] =>
+  linkedVersions(session, project, records, rows).map((version) => withLink(version, session, lookup))
+
 export interface SessionVersion extends LinkedVersion {
-  relation: Relation
-  attribution: { type: 'direct' | 'reconciled' | 'imported' | 'manual' | 'unknown'; source: 'layerfs-connect' | 'local-agent' | 'imported-session' | 'reconciliation' | 'legacy-harness'; evidence: string[] }
+  /** What the version catalog says this Session had to do with it; null when it was not asked. */
+  relation: Relation | null
+  attribution: LinkAttribution
   producerSessionId: string | null
   toolCallId: string | null
 }
 
-function withLink(row: LinkedVersion, sessionId: string, lookup?: LinkLookup): SessionVersion {
-  const linksEntry = lookup?.get(row.id)
-  const links = linksEntry?.ok ? linksEntry.value : undefined
-  const ownProducer = links?.producers.find((link) => link.session_id === sessionId)
-  const ownReference = links?.references.find((link) => link.session_id === sessionId)
-  const otherProducer = links?.producers.find((link) => link.session_id !== sessionId)
+/** The operation that made it: the one the catalog names, else the first one that names it. */
+const makerOf = (rows: readonly JournalRow[], link?: VersionLink): JournalRow | undefined => rows.find((row) => row.operationId === link?.operation_id) ?? rows.at(-1)
 
-  if (row.headOnly && !ownProducer && !ownReference && !row.journalRow) {
+function withLink(version: LinkedVersion, session: SessionRecordDetail, lookup?: LinkLookup): SessionVersion {
+  const entry = lookup?.get(version.id)
+  const links = entry?.ok ? entry.value : undefined
+  const ownProducer = links?.producers.find((link) => link.session_id === session.id)
+  const ownReference = links?.references.find((link) => link.session_id === session.id)
+  const otherProducer = links?.producers.find((link) => link.session_id !== session.id)
+  const imported = !!session.imported
+  const maker = makerOf(version.rows, ownProducer)
+  const recorded = maker && journalAttribution(maker, imported)
+  const notAsked = entry && !entry.ok ? [t('Version-link lookup failed: {error}', { error: entry.error.message })] : []
+  const found = { ...version, outcome: maker?.outcome ?? version.outcome, errorCode: maker?.errorCode ?? null }
+
+  if (version.headOnly && !ownProducer && !ownReference) {
     return {
-      ...row,
+      ...found,
       relation: 'workspace-head',
       producerSessionId: otherProducer?.session_id ?? null,
       toolCallId: otherProducer?.tool_call_id ?? null,
@@ -162,46 +180,41 @@ function withLink(row: LinkedVersion, sessionId: string, lookup?: LinkLookup): S
           otherProducer
             ? t('Producer link recorded for Session {session}; Workspace head alone does not prove this Session created it.', { session: otherProducer.session_id })
             : t('Workspace head has no producer link in the Session version catalog; not Direct.'),
-          ...(linksEntry && !linksEntry.ok ? [t('Version-link lookup failed: {error}', { error: linksEntry.error.message })] : []),
+          ...notAsked,
         ],
       },
     }
   }
 
   if (ownProducer) {
-    const linked = linkAttribution(ownProducer, row.id)
+    const linked = linkAttribution(ownProducer, { imported })
+    const attribution = recorded ? weightier(linked, recorded) : linked
     return {
-      ...row,
+      ...found,
       relation: 'created',
       producerSessionId: ownProducer.session_id,
-      toolCallId: ownProducer.tool_call_id ?? row.journalRow?.toolCallId ?? null,
-      attribution: { ...linked, evidence: [...linked.evidence, t('Version catalog records this Session as a producer of this Commit.')] },
+      toolCallId: ownProducer.tool_call_id ?? null,
+      attribution: { ...attribution, evidence: [...attribution.evidence, t('Version catalog records this Session as a producer of this Commit.')] },
     }
   }
 
-  if (row.journalRow) {
-    const fromJournal = journalAttribution(row.journalRow)
-    const isRef = Boolean(ownReference && !ownProducer)
-    const evidence = [
-      ...fromJournal.evidence,
-      ...(isRef ? [otherProducer
-        ? t('This Commit is linked to this Session as a reference; producer is Session {session}, not confirmed as its producer.', { session: otherProducer.session_id })
-        : t('This Commit is linked to this Session as a reference, not confirmed as its producer.')] : []),
-      ...(linksEntry && !linksEntry.ok ? [t('Version-link lookup failed: {error}', { error: linksEntry.error.message })] : []),
-    ]
+  if (recorded) {
+    const reference = ownReference && (otherProducer
+      ? t('This Commit is linked to this Session as a reference; producer is Session {session}, not confirmed as its producer.', { session: otherProducer.session_id })
+      : t('This Commit is linked to this Session as a reference, not confirmed as its producer.'))
     return {
-      ...row,
-      relation: isRef ? 'referenced' : 'reported',
+      ...found,
+      relation: ownReference ? 'referenced' : links ? 'reported' : null,
       producerSessionId: otherProducer?.session_id ?? null,
-      toolCallId: row.journalRow.toolCallId,
-      attribution: { ...fromJournal, evidence },
+      toolCallId: maker.toolCallId,
+      attribution: { ...recorded, evidence: [...recorded.evidence, ...(reference ? [reference] : []), ...notAsked] },
     }
   }
 
   if (ownReference) {
-    const linked = linkAttribution(ownReference, row.id)
+    const linked = linkAttribution(ownReference, { imported })
     return {
-      ...row,
+      ...found,
       relation: 'referenced',
       producerSessionId: otherProducer?.session_id ?? null,
       toolCallId: ownReference.tool_call_id ?? null,
@@ -210,9 +223,9 @@ function withLink(row: LinkedVersion, sessionId: string, lookup?: LinkLookup): S
   }
 
   if (otherProducer) {
-    const linked = linkAttribution(otherProducer, row.id)
+    const linked = linkAttribution(otherProducer)
     return {
-      ...row,
+      ...found,
       relation: 'referenced',
       producerSessionId: otherProducer.session_id,
       toolCallId: otherProducer.tool_call_id ?? null,
@@ -221,15 +234,15 @@ function withLink(row: LinkedVersion, sessionId: string, lookup?: LinkLookup): S
         source: linked.source,
         evidence: [
           t('Version catalog producer of this Commit is another Session ({session}); attribution to this Session is Unknown, not Direct.', { session: otherProducer.session_id }),
-          t('Producer link attribution (other Session): {type}.', { type: t(attributionLook(linked.type).label) }),
+          t('Producer link attribution (other Session): {type}.', { type: t(ATTRIBUTION_LABEL[linked.type]) }),
         ],
       },
     }
   }
 
   return {
-    ...row,
-    relation: 'reported',
+    ...found,
+    relation: links ? 'reported' : null,
     producerSessionId: null,
     toolCallId: null,
     attribution: {
@@ -237,7 +250,7 @@ function withLink(row: LinkedVersion, sessionId: string, lookup?: LinkLookup): S
       source: 'layerfs-connect',
       evidence: [
         t('Commit id appears in trace/journal, but no Session + tool call + Commit producer link was verified.'),
-        ...(linksEntry && !linksEntry.ok ? [t('Version-link lookup failed: {error}', { error: linksEntry.error.message })] : [t('No matching version-catalog link for this Session.')]),
+        ...(links ? [t('No matching version-catalog link for this Session.')] : notAsked),
       ],
     },
   }

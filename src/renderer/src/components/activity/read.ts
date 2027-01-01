@@ -2,24 +2,17 @@
 // journals, and the Host's own record of the LayerFS CLI calls it made.
 import { classifyAttribution, type ConnectSource } from '@shared/connect-contracts'
 import type { JournalRow } from '@shared/connect-data'
+import type { TracePage, TraceRecord } from '@shared/host-api'
 
 import { journalAttribution, shortRef } from '@/components/shared/attribution-utils'
 import type { ActivityEntry } from '@/data/activity'
+import type { LogSource } from '@/data/log'
 import { host, type CliActivityAction, type CliActivityInvocation } from '@/host/client'
 import { t } from '@/i18n'
+import { madeOnce } from '@/lib/made-once'
 
-export interface ActivityRead {
-  entries: ActivityEntry[]
-  /** Sources that could not be read, each in a few words. */
-  errors: string[]
-  warning: string | null
-  /** CLI only: how many actions matched, and how many of the newest were read in full. */
-  actions?: { matching: number; read: number }
-}
-
-const CLI_ACTIONS_READ = 40
-
-export function journalEntry(row: JournalRow): ActivityEntry {
+/** `imported`: the Session it is in came from another installation (journalAttribution). */
+export function journalEntry(row: JournalRow, imported = false): ActivityEntry {
   return {
     key: `journal:${row.sessionId}:${row.id}`,
     at: row.timestamp ?? row.startedAt,
@@ -36,12 +29,16 @@ export function journalEntry(row: JournalRow): ActivityEntry {
     errorCode: row.errorCode,
     errorMessage: row.errorMessage,
     commitId: row.commitId,
-    attribution: journalAttribution(row),
+    attribution: journalAttribution(row, imported),
     duration: row.duration,
     exitCode: null,
     paths: row.changedFiles,
   }
 }
+
+/** The rows of a journal as entries of a log. */
+export const ownEntry = madeOnce((row: JournalRow) => journalEntry(row))
+export const importedEntry = madeOnce((row: JournalRow) => journalEntry(row, true))
 
 function errorWords(item: unknown): string | null {
   if (typeof item === 'string') return item.trim() || null
@@ -53,6 +50,7 @@ function errorWords(item: unknown): string | null {
 }
 
 interface JournalQuery {
+  session?: string
   project?: string
   limit: number
   outcome?: string
@@ -60,14 +58,26 @@ interface JournalQuery {
   category?: string
 }
 
-export async function readJournal(query: JournalQuery): Promise<ActivityRead> {
-  const page = await host.journal(query)
-  return {
-    entries: page.items.map(journalEntry),
-    errors: (page.errors as unknown[]).map(errorWords).filter((s): s is string => !!s),
-    warning: null,
-  }
-}
+/** The journals of the Sessions that are asked for. Each page is asked for with the same question, and with the place as the page before gave it. */
+export const journalLog = (query: JournalQuery): LogSource<JournalRow, { errors: string[] }> => ({
+  key: `journal:${JSON.stringify(query)}`,
+  idOf: (row) => `${row.sessionId}:${row.id}`,
+  read: async (after) => {
+    const { items, total, next, errors } = await host.journal({ ...query, after })
+    return { items, total, next, facts: { errors: (errors as unknown[]).map(errorWords).filter((words): words is string => !!words) } }
+  },
+})
+
+const TRACE_PAGE = 300
+/** What a Session did step by step, the last step first. */
+export const traceLog = (session: string): LogSource<TraceRecord, Pick<TracePage, 'agent' | 'kind' | 'agents'>> => ({
+  key: `trace:${session}`,
+  idOf: (record) => record.id,
+  read: async (before) => {
+    const { records, from, total, agent, kind, agents } = await host.sessionTrace(session, { limit: TRACE_PAGE, ...(before !== null && { before: Number(before) }) })
+    return { items: records.toReversed(), next: from > 0 ? String(from) : null, total, facts: { agent, kind, agents } }
+  },
+})
 
 async function poolMap<T, R>(list: readonly T[], concurrency: number, run: (item: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
   const results = new Array<PromiseSettledResult<R>>(list.length)
@@ -87,16 +97,40 @@ async function poolMap<T, R>(list: readonly T[], concurrency: number, run: (item
   return results
 }
 
-async function allInvocations(actionId: string): Promise<CliActivityInvocation[]> {
-  const items: CliActivityInvocation[] = []
+/** An action, and the LayerFS CLI calls it made. */
+export interface CliStep {
+  action: CliActivityAction
+  calls: CliActivityInvocation[]
+  /** Why its calls are not all here, in a few words. */
+  missing: string | null
+}
+
+const CALL_PAGES = 10
+async function callsOf(action: CliActivityAction): Promise<CliStep> {
+  const calls: CliActivityInvocation[] = []
   let after: string | undefined
-  for (let page = 0; page < 10; page++) {
-    const result = await host.cliActivityInvocations(actionId, 100, after)
-    items.push(...result.items)
-    if (!result.next) break
-    after = result.next
+  for (let page = 0; page < CALL_PAGES; page++) {
+    const { items, next } = await host.cliActivityInvocations(action.id, 100, after)
+    calls.push(...items)
+    if (!next) return { action, calls, missing: null }
+    after = next
   }
-  return items
+  return { action, calls, missing: t('only its first {n} calls were read', { n: calls.length }) }
+}
+
+/** An action that ended makes no more calls: they are read once, until there is another number of them. */
+const ended = new Map<string, { action: string; step: Promise<CliStep> }>()
+const ENDED_KEPT = 2000
+function stepOf(action: CliActivityAction): Promise<CliStep> {
+  if (action.status === 'running') return callsOf(action)
+  const now = JSON.stringify([action.status, action.invocationCount, action.outcome])
+  const known = ended.get(action.id)
+  if (known?.action === now) return known.step
+  const step = callsOf(action)
+  ended.set(action.id, { action: now, step })
+  if (ended.size > ENDED_KEPT) ended.delete(ended.keys().next().value!)
+  step.catch(() => ended.delete(action.id))
+  return step
 }
 
 function cliOutcome(status: string | undefined, fallback: string): string {
@@ -126,7 +160,7 @@ function cliAttribution(sessionId: string | null, toolCallId: string | null, com
   return { type, source, evidence }
 }
 
-function cliEntry(action: CliActivityAction, inv: CliActivityInvocation | null, index: number, note?: string): ActivityEntry {
+function cliEntry(action: CliActivityAction, inv: CliActivityInvocation | null, note?: string): ActivityEntry {
   const sessionId = inv?.sessionId ?? action.sessionId ?? null
   const toolCallId = inv?.toolCallId ?? action.toolCallId ?? null
   const commitId = inv?.commitId ?? action.commitId ?? null
@@ -134,7 +168,7 @@ function cliEntry(action: CliActivityAction, inv: CliActivityInvocation | null, 
   const fallback = action.outcome ?? action.status ?? 'unknown'
   const argv = inv?.argv
   return {
-    key: `cli:${action.id}:${inv?.id ?? `action-${index}`}`,
+    key: `cli:${action.id}:${inv?.id ?? 'action'}`,
     at: inv?.at ?? action.at ?? null,
     sessionId,
     sessionTitle: null,
@@ -158,34 +192,38 @@ function cliEntry(action: CliActivityAction, inv: CliActivityInvocation | null, 
   }
 }
 
-export async function readCli(project: string | undefined, origin: string): Promise<ActivityRead> {
-  const summary = await host.cliActivity({ origin, status: 'all', search: '', limit: 100 })
-  const matching = project
-    ? summary.items.filter((action) => action.target === project || action.projects?.includes(project))
-    : summary.items
-  const newest = matching.slice(0, CLI_ACTIONS_READ)
-  const settled = await poolMap(newest, 4, async (action) => ({ action, invocations: await allInvocations(action.id) }))
-  const entries: ActivityEntry[] = []
-  const errors: string[] = []
-  settled.forEach((result, index) => {
-    const action = newest[index]
-    if (result.status === 'rejected') {
-      errors.push(`${action.label}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`)
-      entries.push(cliEntry(action, null, index, t('Invocation list could not be read; showing action-level facts only (outcome kept unconfirmed when invocations are missing).')))
-      return
+const ACTIONS = 40
+/** A project's actions are picked from among all of them, this many at a time, and this many times for each page that is asked for. */
+const LOOKED_THROUGH = 100
+const LOOKS = 5
+
+/** The LayerFS CLI calls of every project, or of one, by the actions that made them. */
+export const cliLog = (project: string | undefined, origin: string): LogSource<CliStep, { warning: string | null }> => ({
+  key: `cli:${JSON.stringify([project, origin])}`,
+  idOf: ({ action }) => action.id,
+  read: async (before) => {
+    const found: CliActivityAction[] = []
+    let next: string | null = before, since: number | null = null, warning: string | null = null
+    // The newest page is looked for again and again: one look each time.
+    for (let look = 0; look < (before === null || !project ? 1 : LOOKS); look++) {
+      const page = await host.cliActivity({ origin, status: 'all', search: '', limit: project ? LOOKED_THROUGH : ACTIONS, before: next })
+      found.push(...page.items.filter((action) => !project || action.target === project || action.projects?.includes(project)))
+      ;[next, since, warning] = [page.next, page.items.at(-1)?.at ?? since, page.warning]
+      if (next === null || found.length >= ACTIONS) break
     }
-    const { invocations } = result.value
-    if (invocations.length > 0) {
-      invocations.forEach((inv, i) => entries.push(cliEntry(action, inv, i)))
-      return
-    }
-    if (action.invocationCount && action.invocationCount > 0 && action.status !== 'running') {
-      const note = t('{count} invocation(s) counted, but none were returned; outcome is Unknown.', { count: action.invocationCount })
-      entries.push({ ...cliEntry(action, null, index, note), outcome: 'unknown' })
-      return
-    }
-    entries.push(cliEntry(action, null, index))
-  })
-  entries.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
-  return { entries, errors, warning: summary.warning, actions: { matching: matching.length, read: newest.length } }
-}
+    const settled = await poolMap(found, 4, stepOf)
+    const items = settled.map((result, i): CliStep => (result.status === 'fulfilled' ? { ...result.value, action: found[i] } : { action: found[i], calls: [], missing: result.reason instanceof Error ? result.reason.message : String(result.reason) }))
+    return { items, next, total: null, since, facts: { warning } }
+  },
+})
+
+/** What could not be read of the calls, each in a few words. */
+export const cliErrors = (steps: readonly CliStep[]): string[] => steps.flatMap(({ action, missing }) => (missing ? [`${action.label}: ${missing}`] : []))
+
+const entriesOf = madeOnce(({ action, calls, missing }: CliStep): ActivityEntry[] => {
+  if (calls.length > 0) return calls.map((call) => cliEntry(action, call))
+  if (missing) return [cliEntry(action, null, t('Invocation list could not be read; showing action-level facts only (outcome kept unconfirmed when invocations are missing).'))]
+  if (action.invocationCount && action.status !== 'running') return [{ ...cliEntry(action, null, t('{count} invocation(s) counted, but none were returned; outcome is Unknown.', { count: action.invocationCount })), outcome: 'unknown' }]
+  return [cliEntry(action, null)]
+})
+export const cliEntries = (steps: readonly CliStep[]): ActivityEntry[] => steps.flatMap(entriesOf).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))

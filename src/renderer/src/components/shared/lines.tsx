@@ -32,7 +32,7 @@ export function LineGroup({ heading, aside = 'narrow', label, list: ref, childre
   if (!heading) return list
   return (
     <section className={cn('grid min-w-0 gap-x-6 gap-y-3', ASIDE[aside])}>
-      <h2 className="min-w-0 self-start text-lg leading-7 font-semibold break-words @min-[44rem]/lines:sticky @min-[44rem]/lines:top-20 @min-[44rem]/lines:py-2">{heading}</h2>
+      <h2 className="min-w-0 self-start text-lg leading-7 font-semibold break-words break-keep @min-[44rem]/lines:sticky @min-[44rem]/lines:top-20 @min-[44rem]/lines:py-2">{heading}</h2>
       {list}
     </section>
   )

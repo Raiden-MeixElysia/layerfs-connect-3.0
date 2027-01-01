@@ -230,12 +230,14 @@ export const host = {
     call<SessionOperationDetail>('GET', `/api/sessions/${enc(id)}/operations/${enc(opId)}`),
   sessionPersistence: (id: string) =>
     call<SessionPersistence>('GET', `/api/sessions/${enc(id)}/persistence`),
-  sessionPersistenceAction: (id: string, action: 'save' | 'reconcile' | 'adopt') =>
+  sessionPersistenceAction: (id: string, action: KeepAction) =>
     call<SessionPersistence>('POST', `/api/sessions/${enc(id)}/persistence`, { action }),
-  journal: (params: { project?: string; session?: string; limit?: number; outcome?: string; category?: string; caller?: string } = {}) =>
-    call<JournalPage>('GET', `/api/sessions/journal${q({ project: params.project, session: params.session, limit: params.limit, outcome: params.outcome, category: params.category, caller: params.caller })}`),
-  cliActivity: (params: { origin?: string; status?: string; search?: string; limit?: number } = {}) =>
-    call<{ items: CliActivityAction[]; next: string | null; warning: string | null; cleared?: boolean }>('GET', `/api/cli-activity?summary=1&${new URLSearchParams({ origin: params.origin ?? 'all', status: params.status ?? 'all', search: params.search ?? '', ...(params.limit ? { limit: String(params.limit) } : {}) }).toString()}`),
+  /** A page of the Sessions' operations, newest first. Later pages are asked for with the same words, and `after` what the page before gave as `next`. */
+  journal: ({ project, session, limit, outcome, category, caller, after }: { project?: string; session?: string; limit?: number; outcome?: string; category?: string; caller?: string; after?: string | null } = {}) =>
+    call<JournalPage>('GET', `/api/sessions/journal${q({ project, session, limit, outcome, category, caller, after })}`),
+  /** A page of the actions that called the LayerFS CLI, newest first; the next one is asked for with `before` what this one gave as `next`. */
+  cliActivity: (params: { origin?: string; status?: string; search?: string; limit?: number; before?: string | null } = {}) =>
+    call<{ items: CliActivityAction[]; next: string | null; warning: string | null; cleared?: boolean }>('GET', `/api/cli-activity?summary=1&${new URLSearchParams({ origin: params.origin ?? 'all', status: params.status ?? 'all', search: params.search ?? '', ...(params.limit ? { limit: String(params.limit) } : {}), ...(params.before ? { before: params.before } : {}) }).toString()}`),
   cliActivityInvocations: (actionId: string, limit = 100, after?: string) =>
     call<{ items: CliActivityInvocation[]; total: number; next: string | null }>('GET', `/api/cli-activity/${enc(actionId)}/invocations${q({ limit, after })}`),
   /** The project's Sandboxes with their mounted Workspaces: the one project read that asks Sandbox daemons. */
@@ -338,12 +340,18 @@ export interface CliActivityAction {
   projects?: string[]
 }
 
+/** All that is ever done to keep a Session's record. */
+export type KeepAction = 'save' | 'reconcile'
+
 export interface SessionPersistence {
   state: 'conflict' | 'save-unknown' | 'saving' | 'failed' | 'local' | 'saved' | string
   last_seq: number
   saved_through: number
   pending: number
+  /** It can be kept on a Branch of its project. That says nothing of who may write there. */
   portable: boolean
+  /** A copy of a record that another installation writes. Older Hosts leave it out. */
+  readOnly?: boolean
   local_only: string | null
   branch: string | null
   store?: { branch?: string; head?: string | null } | null

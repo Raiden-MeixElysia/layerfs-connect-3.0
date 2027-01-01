@@ -5,14 +5,15 @@ import { FolderMove, Hierarchy3 } from '@/components/icons'
 
 import { ActivityLog } from '@/components/activity/activity-log'
 import { OUTCOMES } from '@/components/activity/activity-page'
-import { readJournal } from '@/components/activity/read'
+import { LogChanged, LogCount, LogEnd } from '@/components/activity/log-state'
+import { journalLog, ownEntry } from '@/components/activity/read'
 import { SearchField } from '@/components/projects/history/parts'
 import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
 import { ImportSessionDialog } from '@/components/sessions/import-session-dialog'
 import { ViewMenu } from '@/components/shared/view-menu'
 import { Button } from '@/components/ui/button'
 import { bySession, type EntryGroup, entryMatches } from '@/data/activity'
-import { useHostQuery, usePoll } from '@/host/use-host'
+import { useLog } from '@/host/use-log'
 import { useI18n } from '@/i18n'
 import { useKept } from '@/lib/use-kept'
 
@@ -39,7 +40,7 @@ interface TrajectoryTabProps {
 }
 
 export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: TrajectoryTabProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const place = `trajectory:${project}`
   const [outcome, setOutcome] = useKept(`${place}:outcome`, 'all')
   const [caller, setCaller] = useKept(`${place}:caller`, 'all')
@@ -48,16 +49,11 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: Trajecto
   const [importOpen, setImportOpen] = useState(false)
 
   const asked = (value: string) => (value === 'all' ? undefined : value)
-  const page = useHostQuery(
-    () => readJournal({ project, limit: 300, outcome: asked(outcome), caller: asked(caller), category: asked(category) }),
-    [project, outcome, caller, category],
-    [place, outcome, caller, category].join(':'),
-  )
-  usePoll(page.reload, 8000, !page.error)
-  const sessions = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return bySession((page.data?.entries ?? []).filter((entry) => entryMatches(entry, needle)))
-  }, [page.data, query])
+  const reader = useLog(journalLog({ project, limit: 300, outcome: asked(outcome), caller: asked(caller), category: asked(category) }), 8000)
+  const { log, error } = reader
+  const entries = useMemo(() => log?.items.map(ownEntry) ?? [], [log?.items, locale])
+  const needle = query.trim().toLowerCase()
+  const sessions = useMemo(() => bySession(entries.filter((entry) => entryMatches(entry, needle))), [entries, needle])
   const narrowed = [outcome, caller, category].some((value) => value !== 'all')
 
   const heading = ({ key, entries }: EntryGroup) => {
@@ -83,9 +79,10 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: Trajecto
             { label: t('Operation kind'), value: category, options: KINDS, onChange: setCategory },
             { label: t('Outcome'), value: outcome, options: OUTCOMES, onChange: setOutcome },
           ]}
-          loading={page.loading}
-          onRefresh={page.reload}
+          loading={reader.loading}
+          onRefresh={reader.again}
         />
+        <LogCount log={log} searched={needle !== ''} />
         <Button variant="ghost" className="ml-auto text-muted-foreground" onClick={() => setImportOpen(true)}><FolderMove data-icon="inline-start" />{t('Import session')}</Button>
       </div>
       <ImportSessionDialog
@@ -94,16 +91,17 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: Trajecto
         onOpenChange={setImportOpen}
         onImported={(sessionId) => {
           setImportOpen(false)
-          page.reload()
+          reader.again()
           onOpenSession?.(sessionId)
         }}
       />
 
-      {page.data && page.error && <AsyncBanner kind="stale" detail={page.error.message} />}
-      {page.data && page.data.errors.length > 0 && <AsyncBanner kind="partial" detail={page.data.errors.join(' · ')} />}
+      {log && error && <AsyncBanner kind="stale" detail={error.message} action={<Button variant="outline" size="sm" onClick={reader.again}>{t('Retry')}</Button>} />}
+      <LogChanged reader={reader} />
+      {log && log.facts.errors.length > 0 && <AsyncBanner kind="partial" detail={log.facts.errors.join(' · ')} />}
 
-      {!page.data ? (
-        page.error ? <LoadError error={page.error} what={t('Trajectory')} onRetry={page.reload} retrying={page.loading} /> : <Loading label={t('Reading agent trajectory…')} />
+      {!log ? (
+        error ? <LoadError error={error} what={t('Trajectory')} onRetry={reader.again} retrying={reader.loading} /> : <Loading label={t('Reading agent trajectory…')} />
       ) : sessions.length === 0 ? (
         <Empty
           icon={Hierarchy3}
@@ -122,6 +120,7 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: Trajecto
           openVersion={(entry) => { const { commitId } = entry; return commitId && onOpenCommit ? () => onOpenCommit(entry.branch ?? undefined, commitId) : null }}
         />
       )}
+      <LogEnd reader={reader} />
     </div>
   )
 }

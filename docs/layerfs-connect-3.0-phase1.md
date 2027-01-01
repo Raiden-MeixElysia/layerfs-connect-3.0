@@ -114,6 +114,11 @@ the first `original` snapshot and merging evidence (Rule 10).
 Evidence strings travel with every attribution (`evidence` list in the UI), and inferred or
 reconciled links are labeled `Reconciled`, never disguised as `Direct`.
 
+A Host that says itself how a record is linked (`attributionType`, `source`, `evidence`, `original` on
+journal rows and version links) is taken at its word, `unknown` included. The order above decides only
+where it leaves that out. An inherited record (`inherited_from`) counts as neither `direct` nor
+`reconciled` by itself.
+
 ## Phase 1 UI inventory
 
 Sidebar `NAV_ITEMS` (`src/renderer/src/components/app-sidebar.tsx`) is fixed to `Projects`,

@@ -48,7 +48,8 @@ Moving through versions:
 - Opening from a stack or plate: main's versions already known are drawn at once (`beginHistory`, host/use-project-history.ts:168); the other Branches and the timeline follow. Opened any other way: `Loading`.
 - Failed: `LoadError` with Retry. No history at all: `Empty` `No history yet`; a Branch with none: `No versions on this Branch`. Some Branches refused: `AsyncBanner kind="partial"` with each reason once and Retry; what was read of them before stays, and they are not asked for again until then. A Branch that was too much to answer at once is then read a page at a time. Earlier versions refused: the reason and `Try again` in their row.
 - `?commit=` outside the loaded history: `MissingNote` (components/projects/history-tab.tsx:366) names the id and offers to read it. Once read it lies under the row of versions that were not, and the stack moves to it; no other version stands in for it.
-- No Session made the version: `No Session recorded for this version`, never shown as Direct.
+- No Session made the version: `No Session recorded for this version`, never shown as Direct. One that is linked to it in a way nobody knows is named, with Unknown.
+- Several Sessions may be linked to one version: the one it was made in goes first (`producersOf`, components/projects/history/use-version-links.ts:18), and the summary says how many others there are. The details list them, each with its own attribution.
 
 ## Menus and dialogs
 
@@ -58,6 +59,7 @@ Moving through versions:
 | 0dcdbd8a   6 h ago                                         |
 | <edit> src/session.ts  +48 -12       its diff, file by file|
 | Session    Rework login          Attribution  <v> Direct   |
+| Other Sessions  Fix orders  Reconciled                     |
 | Branch     feature-login         Parent       1a2b Pin ... |
 | Author     builder               Time         Dec 31 10:53 |
 +------------------------------------------------------------+
