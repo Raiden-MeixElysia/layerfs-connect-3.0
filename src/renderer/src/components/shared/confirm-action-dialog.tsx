@@ -2,9 +2,10 @@
 // will happen in a title, what it takes with it in a sentence, and the two ways out.
 import { type ReactNode, useRef } from 'react'
 
-import { LoadError, uncertainError } from '@/components/projects/states'
+import { LoadError } from '@/components/projects/states'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Spinner } from '@/components/ui/spinner'
+import { uncertainError } from '@/host/client'
 import { useI18n } from '@/i18n'
 
 export interface ConfirmActionDialogProps {

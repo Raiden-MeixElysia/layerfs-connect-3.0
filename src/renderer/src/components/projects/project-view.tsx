@@ -31,6 +31,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { shortId } from '@/data/format'
 import { host, onHostEvent } from '@/host/client'
 import { useHostQuery, usePoll } from '@/host/use-host'
+import { isEmpty, knownOf, useMounts } from '@/host/use-mounts'
 import { useI18n } from '@/i18n'
 import { useKeptScroll } from '@/lib/use-kept'
 import { cn } from '@/lib/utils'
@@ -143,9 +144,11 @@ export function ProjectView({
   const [asks, setAsks] = useState(0)
   usePoll(refresh, 15_000)
 
-  const firstWs = s?.sandboxes.flatMap((box) => (box.workspaces ?? []).map((ws) => ({ ws, box })))[0]
-  const workspaceLabel = firstWs?.ws.branch || firstWs?.ws.name || null
-  const workspaceTitle = firstWs ? `${firstWs.ws.path} (${firstWs.box.name})` : undefined
+  // The project's own answer lists its Sandboxes and asks none of them: only the Workspaces tab does.
+  const sandboxes = knownOf(s?.sandboxes ?? [], useMounts(project))
+  const firstWs = sandboxes.flatMap(({ sandbox, mounts }) => (mounts ?? []).map((ws) => ({ ws, sandbox })))[0]
+  const workspaceLabel = firstWs ? firstWs.ws.branch || firstWs.ws.name : !s ? t('Unknown') : sandboxes.every(isEmpty) ? null : t(sandboxes.some(({ error }) => error) ? 'Unknown' : 'Not read yet')
+  const workspaceTitle = firstWs ? [firstWs.ws.path, `(${firstWs.sandbox.name})`].filter(Boolean).join(' ') : undefined
   const machineName = s?.project.machine ?? s?.sandboxes.find((box) => box.machine)?.machine ?? null
 
   useEffect(() => {
@@ -332,7 +335,7 @@ export function ProjectView({
             />
           </TabsContent>
           <TabsContent value="workspaces" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">
-            <WorkspacesTab project={project} tick={asks} branches={s?.branches} onOpenCommit={(b, id) => openCommit(b, id)} />
+            <WorkspacesTab key={project} project={project} asks={asks} onOpenCommit={(b, id) => openCommit(b, id)} />
           </TabsContent>
           <TabsContent value="activity" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">
             <ActivityPage

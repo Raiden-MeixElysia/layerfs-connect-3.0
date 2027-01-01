@@ -560,16 +560,30 @@ export interface SandboxRecord {
 
 /** A mounted side Branch; mounting main is refused (D14). */
 export interface WorkspaceInfo {
+  /** Its handle, `<sandbox>:<name>` or `<sandbox>:<path>`. Names, paths and drive letters are used again: it does not tell one mount from a later one. */
   ws: string
+  /** The handle as newer Hosts call it. */
+  workspace?: string | null
+  /** This very mount, for every call about it: opaque, and never another mount's. A Host that gives it takes it in place of the handle. */
+  workspaceRef?: string | null
+  /** What kind of mount it is, in the Host's word. */
+  kind?: string | null
+  /** How it is mounted (`fuse`, `nfs`, `winfsp`, …), when that is not its Sandbox's route. */
+  route?: string | null
+  readOnly?: boolean | null
   name?: string | null
   branch: string
-  path: string
+  /** Where it is mounted; null when the Host does not say. */
+  path: string | null
   activity?: string | null
+  /** The Commit it was mounted at, or saved last; without one, `baseLayer` is the version. */
   base?: string | null
   baseLayer?: string | null
+  /** The digest of its content. Not a version. */
   root?: string | null
   headMovedSinceMount?: boolean | null
-  dirty?: { inodes: number; entries: number } | null
+  /** Not saved: files written to (`inodes`), and names that came, went or moved (`entries`). Either alone is a change. */
+  dirty?: { inodes: StorageInteger | null; entries: StorageInteger | null } | null
   pendingMerge?: boolean | null
   revision?: number | null
 }
@@ -594,9 +608,9 @@ export interface SandboxInfo {
   machine: string | null
   runtime?: SandboxRuntime | string | null
   platform?: SandboxPlatform | string
-  /** Its Workspaces: `ws` is the handle every Workspace call takes (`<sandbox>:<path>`). */
+  /** Its Workspaces; empty says that there are none only when `unread` is not set. */
   workspaces: WorkspaceInfo[]
-  /** The project read lists records only: its Workspaces were not read. */
+  /** The Host listed its record and did not ask it: what is mounted in it is not known (GET /api/sandboxes/<name> asks). */
   unread?: boolean
 }
 

@@ -24,7 +24,7 @@ const LIMITS = {
   largestPage: 1000,
   /** A place in a folder whose page holds nothing, and still leads on. */
   hole: null,
-  /** Calls that are refused Busy ("file.read"); "*" is an operation on the whole Store. */
+  /** Calls that are refused Busy ("file.read"), or only for one of their subjects ("sandbox.get desk"); "*" is an operation on the whole Store. */
   busy: [],
 }
 const PAST_HOLE = 1_000_000
@@ -35,6 +35,22 @@ class Project {
     this.key = key
     this.versions = new Map()
     this.branches = new Map([['main', { name: 'main', head: null, forkedFrom: null }]])
+    this.sandboxes = []
+  }
+
+  /** A running Sandbox; `more` adds to its record. */
+  sandbox(name, more = {}) {
+    const made = { name, project: this.key, machine: 'native', state: 'running', route: 'fuse', id: `run-${name}-${this.sandboxes.length}`, created: 1_700_000_000_000 + this.sandboxes.length, ...more, workspaces: [] }
+    this.sandboxes.push(made)
+    return made
+  }
+
+  /** Mounts a Branch in one of them as it is now; `more` adds to its row, and is what may change in it. */
+  mount(sandbox, name, branch, more = {}) {
+    const at = this.head(branch)
+    const made = { ws: `${sandbox.name}:${name}`, name, branch, directory: `/work/${name}`, mounted: true, ...(at.startsWith(LAYER) ? { base_layer: at } : { base: at }), root: idOf('77', at), dirty: { inodes: 0, entries: 0 }, pending_merge: false, ...more }
+    sandbox.workspaces.push(made)
+    return made
   }
 
   /** Puts a version on a Branch: `files` maps paths to their content, null for a file that goes. */
@@ -108,10 +124,13 @@ export function layerfsStandIn(limits = {}) {
   const family = (name, answers) => Object.fromEntries(Object.entries(answers).map(([call, answer]) => [call, async (...args) => {
     calls.push([`${name}.${call}`, ...args])
     const ofStore = ['branch', 'commit', 'file'].includes(name) && rules.busy.includes('*')
-    if (ofStore || rules.busy.includes(`${name}.${call}`)) refuse('Busy', 'store.push is running')
+    if (ofStore || [`${name}.${call}`, `${name}.${call} ${args[0]}`].some((one) => rules.busy.includes(one))) refuse('Busy', 'store.push is running')
     return answer(...args)
   }]))
   const branchRecord = (p, b) => ({ name: b.name, base: b.name === 'main' ? b.head : b.forkedFrom, head: b.name === 'main' ? null : b.head, ...(b.name === 'main' ? {} : { forked_from: b.forkedFrom }) })
+  const everySandbox = () => [...projects.values()].flatMap((p) => p.sandboxes)
+  const sandboxOf = (name) => everySandbox().find((s) => s.name === name) ?? refuse('NoSuchSandbox', `no Sandbox ${name}`)
+  const mountOf = (ws) => { const sandbox = everySandbox().find((s) => s.workspaces.some((w) => w.ws === ws)); return sandbox ? { sandbox, mount: sandbox.workspaces.find((w) => w.ws === ws) } : refuse('NoSuchWorkspace', `${ws} is not mounted`) }
   const summary = ({ key }) => { const [store, name] = key.split('/'); return { project: key, store, name, kind: 'sqlite', machine: 'native', created: 1 } }
 
   return {
@@ -123,7 +142,20 @@ export function layerfsStandIn(limits = {}) {
 
     project: family('project', { list: () => ({ items: [...projects.values()].map(summary), next_page_pos: null }), get: (key) => summary(at(key)) }),
     store: family('store', { status: () => ({ state: rules.busy.includes('*') ? 'busy' : 'idle', holders: [], file: { exists: true, bytes: 1, wal_bytes: 0 } }) }),
-    sandbox: family('sandbox', { list: () => ({ items: [], next_page_pos: null }) }),
+    // Listing reads the records only, as LayerFS does: what is mounted in a Sandbox, only asking it tells.
+    sandbox: family('sandbox', {
+      list: (key) => ({ items: at(key).sandboxes.map(({ workspaces, ...record }) => record), next_page_pos: null }),
+      get: (name) => ({ ...sandboxOf(name), workspaces: sandboxOf(name).workspaces.map((w) => ({ ...w })), next_page_pos: null }),
+    }),
+    workspace: family('workspace', {
+      status: (ws) => { const { mount } = mountOf(ws); return { overlay: { ...mount.dirty }, pending_merge: mount.pending_merge } },
+      unmount(ws, { discard = false } = {}) {
+        const { sandbox, mount } = mountOf(ws)
+        if (!discard && (mount.dirty.inodes > 0 || mount.dirty.entries > 0)) refuse('Dirty', `${ws} has uncommitted changes`)
+        sandbox.workspaces = sandbox.workspaces.filter((w) => w !== mount)
+        return { ok: true }
+      },
+    }),
     branch: family('branch', {
       list: (key) => ({ items: [...at(key).branches.values()].map((b) => branchRecord(at(key), b)), next_page_pos: null }),
       get: (key, name) => { const p = at(key); return { ...branchRecord(p, p.branches.get(name) ?? refuse('NoSuchBranch', `no Branch ${name}`)), saved_head: { id: p.head(name) } } },

@@ -4,7 +4,8 @@ import { projectKey, type ProjectSummary, type SandboxInfo } from '@shared/host-
 import { storeFacts, useStorageView } from '@/components/projects/store-facts'
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog'
 import { Button } from '@/components/ui/button'
-import { host, HostError } from '@/host/client'
+import { canForce } from '@/data/workspaces'
+import { host, HostError, uncertainError } from '@/host/client'
 import { t, useI18n } from '@/i18n'
 
 interface DeleteProjectDialogProps {
@@ -21,12 +22,14 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
   const [error, setError] = useState<Error | null>(null)
   const [uncertain, setUncertain] = useState(false)
   const inFlight = useRef(false)
+  /** Null while they are being listed; `unlisted` when that failed, which is not that there are none. */
   const [sandboxes, setSandboxes] = useState<SandboxInfo[] | null>(null)
+  const [unlisted, setUnlisted] = useState(false)
   const [unknown, setUnknown] = useState<string[]>([])
   const readSandboxes = () =>
     host.projectSandboxes(projectKey(project)).then(
-      (list) => setSandboxes(list),
-      () => setSandboxes([]),
+      (list) => { setSandboxes(list); setUnlisted(false) },
+      () => { setSandboxes((known) => known ?? []); setUnlisted(true) },
     )
   useEffect(() => {
     void readSandboxes()
@@ -70,6 +73,7 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
         <>
           {t('This permanently deletes the project and its history from the Store {store}. This cannot be undone.', { store: store.name })}
           {open.length > 0 && <span className="block">{t(open.length === 1 ? 'Its Sandbox {names} closes first.' : 'Its Sandboxes {names} close first.', { names: open.map((s) => s.name).join(', ') })}</span>}
+          {unlisted && <span className="block">{t('Its Sandboxes could not be listed. If one is open, LayerFS refuses to delete it.')}</span>}
         </>
       }
       confirmLabel={t('Delete project')}
@@ -80,7 +84,8 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
       uncertain={uncertain}
       errorTitle={t('Could not delete {name}', { name: project.name })}
       onConfirm={() => void remove(open.length > 0)}
-      other={open.length > 0 && error && (
+      // Only where LayerFS can end a Sandbox by force, and never while it is unknown what became of the last try.
+      other={open.length > 0 && open.every((sandbox) => canForce(sandbox)) && error && !uncertainError(error) && (
         <Button variant="outline" disabled={deleting} onClick={() => void remove(true, true)} title={t('Closes them even with Workspaces whose state LayerFS cannot learn')}>{t('Force close and delete')}</Button>
       )}
     >

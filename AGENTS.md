@@ -140,7 +140,7 @@ Run from the repository root:
 - Targeted renderer / contract / bridge unit tests (fast, platform independent):
 
   ```sh
-  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs test/saved-reads.test.mjs test/store-facts.test.mjs test/host-paging.test.mjs
+  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs test/saved-reads.test.mjs test/store-facts.test.mjs test/host-paging.test.mjs test/workspaces.test.mjs
   ```
 
   `node --test` importing `.ts` prints `MODULE_TYPELESS_PACKAGE_JSON` on Node 24;
@@ -240,6 +240,12 @@ Run from the repository root:
   overviews again (the catalog, a project's state, Storage); a page then reads what is new by their
   account, skips what was refused or is on its way, and asks for nothing while the overview says that
   the Store refuses. Covered by `test/host-paging.test.mjs`.
+- Sandboxes and Workspaces: a listed Sandbox was not asked (`unread`), so it is not empty; `host/use-mounts.ts`
+  asks each once and keeps every answer under the instance it is of (`data/workspaces.ts`: a Sandbox by its time
+  and run, a mount by its `workspaceRef`), because names, paths and drive letters are used again. Requests go by
+  `workspaceRef`, or by a handle without a drive letter or a backslash. Either dirty count alone is a change.
+  Discard and force close are offered only where LayerFS can (`canForce`, not WinFsp) and never while an outcome
+  is unknown, and Discard only for changes known to be there. Covered by `test/workspaces.test.mjs`.
 - Lists: everything that is not a stack is plain lines (`components/shared/lines.tsx`): `LineGroup`
   with its heading beside it, `Line` that opens in place or leads to a page, `LineFacts` for the
   rest. No tables, column headings, frames, pagination bars or detail Sheets for list items. A state

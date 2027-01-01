@@ -28,6 +28,14 @@ export class HostError extends Error {
   }
 }
 
+const UNANSWERED = new Set(['Unknown', 'Unresolved', 'Timeout', 'no-host', 'host-offline'])
+/** A change that failed may have happened on LayerFS all the same: its answer was lost, or it was sent and nothing settled it (`attempted`). */
+export function uncertainError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const { status, code, detail } = error as Partial<HostError>
+  return status === 0 || UNANSWERED.has(String(code)) || detail?.attempted === true
+}
+
 /** Fires with a layout 2 home's conversion refusal, from whichever call met it first. */
 const conversionEvents = new EventTarget()
 let lastConversion: HostError | null = null

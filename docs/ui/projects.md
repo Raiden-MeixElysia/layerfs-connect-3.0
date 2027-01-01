@@ -84,7 +84,7 @@ Create is disabled until the name is valid and a Store is chosen.
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | DeleteProjectDialog | components/projects/delete-project-dialog.tsx:17 | On `ConfirmActionDialog`; waits until the project's Sandboxes are known, closes them first, and offers to force that only after it failed |
+| [1] | DeleteProjectDialog | components/projects/delete-project-dialog.tsx:18 | On `ConfirmActionDialog`; waits until the project's Sandboxes are listed, and says so when they could not be. It closes them first; forcing that is offered only after it was refused, and where LayerFS can (see `workspaces.md`) |
 
 It cannot be closed while deleting. Closing returns the focus to what opened it, or to the page when that is gone with the project. Both dialogs are mounted once in `App.tsx`.
 

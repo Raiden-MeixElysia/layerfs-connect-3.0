@@ -7,11 +7,13 @@ import { LfsBranch, LfsSandbox, LfsWorkspace } from '@/components/lfs-icons'
 import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { StateChip } from '@/components/state-chip'
 import { Refusal } from '@/components/refusal'
+import { Button } from '@/components/ui/button'
 import { stateLook } from '@/data/states'
-import { host } from '@/host/client'
+import { canForce } from '@/data/workspaces'
+import { host, uncertainError } from '@/host/client'
 
-/** Closes a Sandbox; a refused close offers a forced one, which names the Workspaces of unknown state. */
-export function CloseSandbox({ name, onClosed }: { name: string; onClosed?: () => void }) {
+/** Closes a Sandbox. One that was refused stays as it is, with the reason; closing it by force is offered only where LayerFS can, and not while it is unknown how the last try ended. */
+export function CloseSandbox({ sandbox, onClosed }: { sandbox: SandboxInfo; onClosed?: () => void }) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -20,7 +22,7 @@ export function CloseSandbox({ name, onClosed }: { name: string; onClosed?: () =
     setBusy(true)
     setError(null)
     try {
-      const done = await host.closeSandbox(name, force)
+      const done = await host.closeSandbox(sandbox.name, force)
       setUnknown(done.unknown ?? [])
       onClosed?.()
     } catch (e) {
@@ -32,8 +34,9 @@ export function CloseSandbox({ name, onClosed }: { name: string; onClosed?: () =
   return <span className="flex flex-wrap items-center justify-end gap-2">
     {error !== null && <Refusal error={error} compact className="max-w-96 text-sm text-destructive" />}
     {unknown && unknown.length > 0 && <span className="text-sm text-destructive" title={unknown.join('\n')}>{t('Closed by force; Workspaces of unknown state: {list}', { list: unknown.join(', ') })}</span>}
-    <button type="button" disabled={busy} onClick={() => void close(error !== null)} title={error !== null ? t('Close even with Workspaces whose state LayerFS cannot learn') : t('Close this Sandbox')} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-muted-foreground outline-none hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-      {busy ? <Loader className="animate-spin" /> : <X />}{error !== null ? t('Force close') : t('Close')}
+    {error !== null && !uncertainError(error) && canForce(sandbox) && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void close(true)} title={t('Close even with Workspaces whose state LayerFS cannot learn')}>{t('Force close')}</Button>}
+    <button type="button" disabled={busy} onClick={() => void close(false)} title={t('Close this Sandbox')} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-muted-foreground outline-none hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+      {busy ? <Loader className="animate-spin" /> : <X />}{t('Close')}
     </button>
   </span>
 }
@@ -114,7 +117,7 @@ function SandboxTile({ sandbox, branches, reading, unavailable, onBrowseFiles, o
         <span className="font-mono text-sm text-muted-foreground" title={sandbox.machine}>{sandbox.machine}</span>
       )}
       <StateChip entity="sandbox" state={sandbox.state} op={sandbox.op} />
-      {sandbox.state !== 'gone' && <CloseSandbox name={sandbox.name} onClosed={onChanged} />}
+      {sandbox.state !== 'gone' && <CloseSandbox sandbox={sandbox} onClosed={onChanged} />}
     </header>
     <ul className="flex flex-col mt-3 gap-1" aria-label={t('Mounted Workspaces')}>
       {sandbox.state === 'unresolved' && <li className="py-1">
@@ -126,7 +129,7 @@ function SandboxTile({ sandbox, branches, reading, unavailable, onBrowseFiles, o
         : unavailable ? <li className="py-1 text-sm text-muted-foreground">{t('Workspace status unavailable.')}</li>
           : !sandbox.workspaces.length ? <li className="py-1 text-sm text-muted-foreground">{t('No Workspace mounted')}</li>
           : sandbox.workspaces.map((workspace) => <li key={workspace.ws} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-muted/40 px-3 py-2 text-sm">
-            <span className="flex min-w-0 flex-1 basis-40 items-center gap-2" title={workspace.path}>
+            <span className="flex min-w-0 flex-1 basis-40 items-center gap-2" title={workspace.path ?? undefined}>
               <LfsWorkspace className="shrink-0 text-muted-foreground" />
               {workspace.name && <span className="shrink-0 font-semibold">{workspace.name}</span>}
               <span className="truncate font-mono">{workspace.path}</span>

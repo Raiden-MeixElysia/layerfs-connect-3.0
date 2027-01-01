@@ -15,9 +15,9 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | PageHeader | components/projects/project-view.tsx:265 | Back, the project's name, and `ProjectStatus` (components/projects/project-view.tsx:75) only when it is not ready; `i` holds key, Workspace, Machine, recent Commit and Store |
-| [2] | TabsList | components/projects/project-view.tsx:279 | `PROJECT_TABS` in order: History, Files, Trajectory, Workspaces, Activity; the capsule stretches to the chosen one, then settles |
-| [3] | Tab bodies | components/projects/project-view.tsx:316 | History and Files fill the height and scroll inside; the others scroll the page |
+| [1] | PageHeader | components/projects/project-view.tsx:268 | Back, the project's name, and `ProjectStatus` (components/projects/project-view.tsx:76) only when it is not ready; `i` holds key, Workspace, Machine, recent Commit and Store. What is mounted is known only from the Workspaces tab: until it asked, `Not read yet`; `Not mounted` once every Sandbox said so |
+| [2] | TabsList | components/projects/project-view.tsx:282 | `PROJECT_TABS` in order: History, Files, Trajectory, Workspaces, Activity; the capsule stretches to the chosen one, then settles |
+| [3] | Tab bodies | components/projects/project-view.tsx:319 | History and Files fill the height and scroll inside; the others scroll the page |
 
 Tab, Branch and Commit stay in the address through `onLocationChange`. History picks its Branch in `BranchBar`, Files in its own Select.
 
@@ -64,7 +64,7 @@ Tab, Branch and Commit stay in the address through `onLocationChange`. History p
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | More project actions | components/projects/project-view.tsx:289 | Refresh reads the project and its tab again; Delete opens `DeleteProjectDialog` (see `projects.md`) |
+| [1] | More project actions | components/projects/project-view.tsx:292 | Refresh reads the project and its tab again; Delete opens `DeleteProjectDialog` (see `projects.md`) |
 
 ## Notes
 

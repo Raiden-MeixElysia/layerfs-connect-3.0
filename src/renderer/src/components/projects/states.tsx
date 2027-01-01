@@ -13,14 +13,6 @@ import { cn } from '@/lib/utils'
 export const unreachable = (error: Error) =>
   (error instanceof HostError && (error.code === 'no-host' || error.code === 'host-offline' || error.status === 0)) || error instanceof TypeError
 
-/** True when a failed mutation may have applied on LayerFS anyway (network cut or Unknown result). */
-export function uncertainError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false
-  if ('status' in error && (error as { status?: number }).status === 0) return true
-  if ('code' in error && ['Unknown', 'Unresolved', 'no-host', 'host-offline'].includes(String((error as { code?: unknown }).code))) return true
-  return false
-}
-
 /** What went wrong, in one line the reader can act on. */
 export function explain(error: Error, what = 'it'): { title: string; detail: string } {
   if (unreachable(error))
@@ -71,6 +63,8 @@ interface LoadErrorProps {
   /** "this project's history", "the Sandboxes" … */
   what: string
   onRetry?: () => void
+  /** The retry is on its way: the button that was pressed says so, and keeps the focus. */
+  retrying?: boolean
   className?: string
   /** True when this error came from a mutation whose effect may or may not have been applied. */
   uncertain?: boolean
@@ -82,7 +76,7 @@ interface LoadErrorProps {
   hideRetry?: boolean
 }
 
-export function LoadError({ error, what, onRetry, className, uncertain = false, title, mutation = false, hideRetry = false }: LoadErrorProps) {
+export function LoadError({ error, what, onRetry, retrying = false, className, uncertain = false, title, mutation = false, hideRetry = false }: LoadErrorProps) {
   useI18n()
   const kind = errorKind(error)
   const code = errorCodeOf(error)
@@ -130,8 +124,8 @@ export function LoadError({ error, what, onRetry, className, uncertain = false, 
         )}
         {onRetry && !hideRetry && (
           <div className="pt-4">
-            <Button variant="outline" size="sm" className="text-foreground" onClick={onRetry}>
-              <ArrowsRotate data-icon="inline-start" />{t('Try again')}</Button>
+            <Button variant="outline" size="sm" className="text-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50" aria-disabled={retrying} onClick={retrying ? undefined : onRetry}>
+              <ArrowsRotate data-icon="inline-start" className={retrying ? 'motion-safe:animate-spin' : undefined} />{t(retrying ? 'Reading…' : 'Try again')}</Button>
           </div>
         )}
       </AlertDescription>
