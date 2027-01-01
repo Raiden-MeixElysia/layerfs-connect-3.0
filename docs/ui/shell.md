@@ -37,7 +37,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 ## States
 
-Recent projects: two `Skeleton` rows while reading, `Projects unavailable` with Retry when it failed, `No projects yet` when there are none.
+Recent projects: two `Skeleton` rows and no count while reading, `Projects unavailable` with Retry when it failed, `No projects yet` when there are none.
 
 ## Menus and dialogs
 

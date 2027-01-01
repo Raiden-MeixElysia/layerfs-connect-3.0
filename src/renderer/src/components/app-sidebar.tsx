@@ -193,7 +193,7 @@ export function AppSidebar({
                     <Button type="button" variant="ghost" size="sm" className="h-8 min-w-0 flex-1 justify-start gap-1 px-2 text-sm font-medium text-muted-foreground hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground">
                       <ChevronRight aria-hidden="true" className="shrink-0 transition-transform duration-150 group-data-[state=open]/coll:rotate-90" />
                       <span className="truncate">{t('Recent projects')}</span>
-                      <span className="ml-auto tabular-nums text-muted-foreground">{projects.data?.length ?? 0}</span>
+                      {projects.data && <span className="ml-auto tabular-nums text-muted-foreground">{projects.data.length}</span>}
                     </Button>
                   </CollapsibleTrigger>
                   <Tooltip>
