@@ -245,7 +245,10 @@ Run from the repository root:
   and run, a mount by its `workspaceRef`), because names, paths and drive letters are used again. Requests go by
   `workspaceRef`, or by a handle without a drive letter or a backslash. Either dirty count alone is a change.
   Discard and force close are offered only where LayerFS can (`canForce`, not WinFsp) and never while an outcome
-  is unknown, and Discard only for changes known to be there. Covered by `test/workspaces.test.mjs`.
+  is unknown, and Discard only for changes known to be there. Save what an answer says of a Sandbox's state
+  before its refusal; one that did not answer is `unknown`, not as it was listed. `WorkspaceUnmounted` is an
+  end whose cleanup failed, not a refusal: nothing is sent for that mount again. Covered by
+  `test/workspaces.test.mjs`.
 - Lists: everything that is not a stack is plain lines (`components/shared/lines.tsx`): `LineGroup`
   with its heading beside it, `Line` that opens in place or leads to a page, `LineFacts` for the
   rest. No tables, column headings, frames, pagination bars or detail Sheets for list items. A state

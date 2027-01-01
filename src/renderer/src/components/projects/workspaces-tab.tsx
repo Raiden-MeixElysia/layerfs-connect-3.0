@@ -11,7 +11,7 @@ import { LineGroup, Lines } from '@/components/shared/lines'
 import { asError } from '@/data/paged'
 import { handleOf } from '@/data/workspaces'
 import { uncertainError } from '@/host/client'
-import { askAgain, isEmpty, type MountRow, openMounts, readMounts, rowsOf, unmount, useMounts } from '@/host/use-mounts'
+import { askAgain, dismiss, isEmpty, type MountRow, openMounts, readMounts, rowsOf, unmount, useMounts } from '@/host/use-mounts'
 import { useI18n } from '@/i18n'
 
 interface WorkspacesTabProps {
@@ -49,12 +49,12 @@ export function WorkspacesTab({ project, asks = 0, onOpenCommit }: WorkspacesTab
       {sandboxes && mounts.error && <LoadError error={mounts.error} what={t('Workspaces')} onRetry={() => void readMounts(project)} retrying={mounts.listing} title={t('Refresh failed — showing previous Workspace list')} />}
       {!sandboxes ? (
         mounts?.error ? <LoadError error={mounts.error} what={t('Project Workspaces')} onRetry={() => void readMounts(project)} retrying={mounts.listing} /> : <Loading label={t('Reading Sandboxes and Workspaces…')} />
-      ) : sandboxes.every(isEmpty) ? (
+      ) : sandboxes.every(isEmpty) && !rows.length ? (
         <Empty icon={FolderConnection} title={t('No Workspaces mounted')} />
       ) : (
         <Lines>
           <LineGroup label={t('Project Workspaces')} list={list}>
-            {rows.map((row) => <MountLine key={row.id} row={row} onEnd={(discard) => setEnding({ row, discard })} onCheck={() => void askAgain(project, row.in.key)} onOpenCommit={onOpenCommit} />)}
+            {rows.map((row) => <MountLine key={row.id} row={row} onEnd={(discard) => setEnding({ row, discard })} onCheck={() => void askAgain(project, row.in.key)} onDismiss={() => dismiss(project, row.id)} onOpenCommit={onOpenCommit} />)}
             {sandboxes.filter(needsLine).map((state) => <SandboxLine key={state.key} state={state} onCheck={() => void askAgain(project, state.key)} />)}
           </LineGroup>
         </Lines>
@@ -99,7 +99,10 @@ function EndMount({ project, ending: { row, discard }, now, onClose }: EndMountP
     }
   }
   const name = nameOf(ws)
+  const which = [handleOf(ws), ws.branch, ws.path].filter(Boolean).join(' · ')
   const unsure = !!error && uncertainError(error)
+  // It was unmounted, and only the cleanup after that failed: the question is answered.
+  if (now?.unclean && !pending) return <ConfirmActionDialog open over onOpenChange={onClose} title={t('{name} is unmounted', { name })} description={which} error={now.unclean} errorTitle={t('The cleanup after it failed')} />
   return (
     <ConfirmActionDialog
       open
@@ -120,7 +123,7 @@ function EndMount({ project, ending: { row, discard }, now, onClose }: EndMountP
       errorTitle={t(unsure ? 'Unmount not confirmed' : discard ? 'Could not discard and unmount' : 'Could not unmount Workspace')}
       onConfirm={() => void end()}
     >
-      <p className="text-sm break-words text-muted-foreground">{[handleOf(ws), ws.branch, ws.path].filter(Boolean).join(' · ')}</p>
+      <p className="text-sm break-words text-muted-foreground">{which}</p>
       {!may && !unsure && !pending && <p role="status" className="text-sm">{t('What is mounted here has changed since. Close this and look again.')}</p>}
     </ConfirmActionDialog>
   )

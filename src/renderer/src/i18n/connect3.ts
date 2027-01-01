@@ -645,4 +645,10 @@ export const connect3Zh: Record<string, string> = {
   'What is mounted here has changed since. Close this and look again.': '这里的挂载刚刚变了，请关掉后重新查看。',
   'Not there any more': '已经不在了',
   'This Host gives no reference for this mount: only the LayerFS CLI can ask for its changes and unmount it.': '当前 Host 没有给出这个挂载的引用，只能用 LayerFS CLI 查看改动和卸载。',
+  'Out of contact': '失联',
+  'Unmounted, cleanup failed': '已经卸载，清理没有完成',
+  'The cleanup after it failed': '后面的清理没有完成',
+  'Cleanup': '清理',
+  'Got it': '知道了',
+  '{name} is unmounted': '{name} 已经卸载',
 }

@@ -13,7 +13,9 @@ export interface ConfirmActionDialogProps {
   onOpenChange: (open: boolean) => void
   title: string
   description: ReactNode
-  confirmLabel: string
+  /** What was asked is done, and there is nothing left to confirm: the one button closes it. */
+  over?: boolean
+  confirmLabel?: string
   pendingLabel?: string
   destructive?: boolean
   pending?: boolean
@@ -22,14 +24,14 @@ export interface ConfirmActionDialogProps {
   /** The failed change may have applied anyway. */
   uncertain?: boolean
   errorTitle?: string
-  onConfirm: () => void
+  onConfirm?: () => void
   /** Another way through, beside the confirm button. */
   other?: ReactNode
   /** Something to fill in first. */
   children?: ReactNode
 }
 
-export function ConfirmActionDialog({ open, onOpenChange, title, description, confirmLabel, pendingLabel, destructive = true, pending = false, confirmDisabled = false, error, uncertain = false, errorTitle, onConfirm, other, children }: ConfirmActionDialogProps) {
+export function ConfirmActionDialog({ open, onOpenChange, title, description, over = false, confirmLabel, pendingLabel, destructive = true, pending = false, confirmDisabled = false, error, uncertain = false, errorTitle, onConfirm, other, children }: ConfirmActionDialogProps) {
   const { t } = useI18n()
   const cameFrom = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null)
   return (
@@ -56,19 +58,19 @@ export function ConfirmActionDialog({ open, onOpenChange, title, description, co
         {children}
         {error && <LoadError error={error} what={title} uncertain={uncertain || uncertainError(error)} mutation title={errorTitle} />}
         <AlertDialogFooter>
-          <AlertDialogCancel variant="ghost" disabled={pending}>{t('Cancel')}</AlertDialogCancel>
+          <AlertDialogCancel variant={over ? 'outline' : 'ghost'} disabled={pending}>{t(over ? 'Close' : 'Cancel')}</AlertDialogCancel>
           {other}
-          <AlertDialogAction
+          {!over && <AlertDialogAction
             variant={destructive ? 'destructive' : 'default'}
             disabled={pending || confirmDisabled}
             onClick={(event) => {
               event.preventDefault()
-              if (!pending && !confirmDisabled) onConfirm()
+              if (!pending && !confirmDisabled) onConfirm?.()
             }}
           >
             {pending && <Spinner data-icon="inline-start" className="motion-reduce:animate-none" />}
             {pending && pendingLabel ? pendingLabel : confirmLabel}
-          </AlertDialogAction>
+          </AlertDialogAction>}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -150,6 +150,45 @@ test('a Sandbox that is down, refused in the list, or busy with something nobody
   assert.match(sandbox('lost').error.message, /did not say what is mounted/)
 })
 
+test('a Sandbox that does not answer is not in the state the list recorded', async () => {
+  const box = () => [sandbox('desk').sandbox.state, sandbox('desk').error?.code ?? null, sandbox('desk').mounts]
+  const row = { ws: 'desk:edit', workspaceRef: 'desk:@1', name: 'edit', branch: 'side', path: null, dirty: { inodes: 1, entries: 0 }, pendingMerge: false }
+  list({ name: 'desk', created: 1, runtimeId: 'r1', state: 'running' })
+  // It says itself that it is lost: that is its state now, though it does not tell what is mounted.
+  answers['GET /api/sandboxes/desk'] = detail('desk', [], { state: 'lost', downReason: 'worker unavailable' })
+  await mounts.readMounts(key)
+  assert.deepEqual([box(), nothingMounted()], [['lost', 'Unavailable', null], false])
+  // While it is asked again, what it said last stays; then it is what it says.
+  const slow = later()
+  answers['GET /api/sandboxes/desk'] = () => slow.promise
+  const again = mounts.readMounts(key)
+  await settle()
+  assert.deepEqual([box(), sandbox('desk').reading], [['lost', 'Unavailable', null], true])
+  slow.resolve(detail('desk', [row]))
+  await again
+  assert.deepEqual(box(), ['running', null, [row]])
+  // Refused without a word of its state, that is not known any more; what was mounted stays, and nothing is done to it unseen.
+  assert.deepEqual(offered('desk:edit'), ['unmount'])
+  for (const [code, status] of [['Busy', 409], ['Unavailable', 502]]) {
+    answers['GET /api/sandboxes/desk'] = () => { throw new Refused(code, 'it does not answer', status) }
+    await mounts.readMounts(key)
+    assert.deepEqual([box(), offered('desk:edit')], [['unknown', code, [row]], []])
+  }
+  answers['GET /api/sandboxes/desk'] = detail('desk', [row])
+  await mounts.askAgain(key, sandbox('desk').key)
+  assert.deepEqual([box(), offered('desk:edit')], [['running', null, [row]], ['unmount']])
+})
+
+test('the one that was listed is who a Sandbox is compared with, also when its detail leaves that out', async () => {
+  list({ name: 'desk', created: 1, runtimeId: 'r1' })
+  answers['GET /api/sandboxes/desk'] = detail('desk', [], { created: null, runtimeId: null })
+  await mounts.readMounts(key)
+  assert.equal(nothingMounted(), true)
+  answers['GET /api/sandboxes/desk'] = detail('desk', [], { created: null, runtimeId: 'r2' })
+  await mounts.askAgain(key, sandbox('desk').key)
+  assert.ok(sandbox('desk').error instanceof mounts.Gone)
+})
+
 test('a detail of another instance is dropped: another time, another run, another project', async () => {
   list({ name: 'desk', created: 1, runtimeId: 'r1' })
   const row = { ws: 'desk:edit', name: 'edit', branch: 'side', path: 'X:\\', dirty: { inodes: 0, entries: 0 } }
@@ -323,6 +362,63 @@ test('what was asked before an unmount has no say about it', async () => {
   third.resolve(detail('desk', []))
   await settle()
   assert.deepEqual([nothingMounted(), sandbox('desk').reading], [true, false])
+})
+
+test('unmounted, with only the cleanup failed: it has ended, the reason stays, and nothing is sent for it again', async () => {
+  list({ name: 'desk', created: 1, runtimeId: 'r1' }, { name: 'nightly' })
+  answers['GET /api/sandboxes/nightly'] = detail('nightly', [], { created: null, runtimeId: null })
+  const row = (n, more) => ({ ws: `desk:${n}`, workspaceRef: `desk:@${n}`, name: n, branch: 'side', path: 'X:\\', dirty: { inodes: 1, entries: 0 }, pendingMerge: true, ...more })
+  answers['GET /api/sandboxes/desk'] = detail('desk', [row('edit'), row('two')])
+  await mounts.readMounts(key)
+  const id = idOf('desk:edit')
+  answers['DELETE /api/workspaces/desk:@edit'] = () => { throw new Refused('WorkspaceUnmounted', 'unmounted; its folder could not be removed', 502) }
+  sent = []
+  // The Host still lists it: that it is unmounted was said of this very one.
+  await assert.rejects(mounts.unmount(key, id), { code: 'WorkspaceUnmounted' })
+  await settle()
+  assert.deepEqual(sent, ['DELETE /api/workspaces/desk:@edit', 'GET /api/sandboxes/desk'], 'its own Sandbox is asked again')
+  const edit = rowOf('desk:edit')
+  assert.deepEqual([edit.id, edit.unclean.code, edit.kept, edit.dirty, edit.pendingMerge, offered('desk:edit')], [id, 'WorkspaceUnmounted', undefined, false, false, ['check']])
+  await assert.rejects(mounts.unmount(key, id), /not there any more/)
+  await mounts.askAgain(key, sandbox('desk').key)
+  await mounts.readMounts(key)
+  assert.ok(!sent.slice(1).some((request) => request.startsWith('DELETE')), 'no second one is sent')
+  assert.deepEqual([rowOf('desk:edit').unclean.code, offered('desk:edit'), offered('desk:two')], ['WorkspaceUnmounted', ['check'], ['unmount']])
+  assert.deepEqual(mounts.knownOf([{ name: 'desk', created: 1, runtimeId: 'r1' }], now())[0].mounts.map((ws) => ws.name), ['two'], 'it does not count as mounted')
+  // Listed no longer, the reason stays where the mount was, until the reader has seen it.
+  answers['GET /api/sandboxes/desk'] = detail('desk', [row('two')])
+  await mounts.readMounts(key)
+  assert.deepEqual([mounts.rowsOf(now()).map(({ ws: { name } }) => name), offered('desk:edit')], [['edit', 'two'], ['dismiss']])
+  list({ name: 'nightly' })
+  await mounts.readMounts(key)
+  assert.deepEqual([mounts.rowsOf(now()).map(({ ws: { name } }) => name), nothingMounted()], [['edit'], true], 'also when its Sandbox is closed')
+  mounts.dismiss(key, id)
+  assert.deepEqual(mounts.rowsOf(now()), [])
+  // Should it be listed once more, it is still the one that ended.
+  list({ name: 'desk', created: 1, runtimeId: 'r1' })
+  answers['GET /api/sandboxes/desk'] = detail('desk', [row('edit')])
+  await mounts.readMounts(key)
+  assert.deepEqual([rowOf('desk:edit').unclean.code, offered('desk:edit')], ['WorkspaceUnmounted', ['check']])
+  // Mounted anew it has another reference, and is another mount.
+  answers['GET /api/sandboxes/desk'] = detail('desk', [row('edit', { workspaceRef: 'desk:@next' })])
+  await mounts.readMounts(key)
+  assert.deepEqual(mounts.rowsOf(now()).map(({ ws: { workspaceRef }, unclean }) => [workspaceRef, !!unclean]), [['desk:@next', false]])
+})
+
+test('without a reference, what the Sandbox lists after such an end is taken for mounted', async () => {
+  list({ name: 'desk', created: 1, runtimeId: 'r1' })
+  const row = { ws: 'desk:edit', name: 'edit', branch: 'side', path: null, dirty: { inodes: 1, entries: 0 }, pendingMerge: false }
+  answers['GET /api/sandboxes/desk'] = detail('desk', [row])
+  await mounts.readMounts(key)
+  const slow = later()
+  answers['GET /api/sandboxes/desk'] = () => slow.promise
+  answers['DELETE /api/workspaces/desk:edit'] = () => { throw new Refused('WorkspaceUnmounted', 'unmounted; its folder could not be removed', 502) }
+  await assert.rejects(mounts.unmount(key, idOf('desk:edit')), { code: 'WorkspaceUnmounted' })
+  await settle()
+  assert.deepEqual([rowOf('desk:edit').unclean.code, offered('desk:edit')], ['WorkspaceUnmounted', []], 'not before its Sandbox answered')
+  slow.resolve(detail('desk', [row]))
+  await settle()
+  assert.deepEqual([rowOf('desk:edit').unclean, offered('desk:edit')], [undefined, ['unmount']])
 })
 
 test('through this Host, Dirty is refused and nothing is lost; saved, it ends', async () => {

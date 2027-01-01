@@ -59,16 +59,19 @@ interface MountLineProps {
   row: MountRow
   onEnd: (discard: boolean) => void
   onCheck: () => void
+  /** The reader has seen why something was left behind of a mount that ended. */
+  onDismiss: () => void
   onOpenCommit?: (branch: string | undefined, commitId: string) => void
 }
 
-export function MountLine({ row: { id, ws, in: { sandbox, reading }, dirty, unsaved, pendingMerge, unread, kept, unsure, may }, onEnd, onCheck, onOpenCommit }: MountLineProps) {
+export function MountLine({ row: { id, ws, in: { sandbox, reading, error }, dirty, unsaved, pendingMerge, unread, kept, unsure, unclean, may }, onEnd, onCheck, onDismiss, onOpenCommit }: MountLineProps) {
   useI18n()
   const version = mountedAt(ws)
   const unnamed = addressOf(ws) === null && t('This Host gives no reference for this mount: only the LayerFS CLI can ask for its changes and unmount it.')
   const look = stateLook('sandbox', sandbox.state)
-  const words: Word[] = [
-    ...(CALM.has(sandbox.state) || isUnsettled(sandbox) ? [] : [{ tone: 'quiet' as const, icon: HelpCircle, text: t(look.label), why: opWords(sandbox.op) ?? undefined }]),
+  // A Sandbox that did not answer, or is in the middle of something, has a line of its own.
+  const words: Word[] = unclean ? [{ tone: 'warning', icon: AlertTriangle, text: t('Unmounted, cleanup failed'), why: reasonOf(unclean) }] : [
+    ...(CALM.has(sandbox.state) || error || isUnsettled(sandbox) ? [] : [{ tone: 'quiet' as const, icon: HelpCircle, text: t(look.label), why: opWords(sandbox.op) ?? undefined }]),
     ...(dirty ? [{ tone: 'warning' as const, icon: AlertTriangle, text: t('Unsaved changes') }] : dirty === null && unread ? [{ tone: 'quiet' as const, icon: HelpCircle, text: t('Changes unknown'), why: unnamed || reasonOf(unread) }] : []),
     ...(pendingMerge ? [{ tone: 'warning' as const, icon: AlertTriangle, text: t('Pending Merge') }] : []),
     ...(kept ? [{ tone: 'warning' as const, icon: unsure ? HelpCircle : AlertTriangle, text: unsure ? t('Unmount not confirmed') : withCode(t('Not unmounted'), kept), why: reasonOf(kept) }] : []),
@@ -83,7 +86,7 @@ export function MountLine({ row: { id, ws, in: { sandbox, reading }, dirty, unsa
           facts={[
             { label: t('Mounted version'), value: version ? (onOpenCommit ? <FactLink mono title={version} onClick={() => onOpenCommit(isLayerId(version) ? 'main' : ws.branch, version)}>{shortId(version)}</FactLink> : <code title={version}>{shortId(version)}</code>) : t('Unknown') },
             { label: t('Branch'), value: ws.headMovedSinceMount && t('Newer versions were saved since') },
-            { label: t('Not saved'), value: ws.readOnly ? t('Mounted read only') : unsavedWords(unsaved) },
+            { label: t('Not saved'), value: !unclean && (ws.readOnly ? t('Mounted read only') : unsavedWords(unsaved)) },
             { label: t('Pending Merge'), value: pendingMerge === null && t('Unknown') },
             { label: t('Path'), value: ws.path && <code>{ws.path}</code> },
             { label: t('Sandbox'), value: sandbox.name },
@@ -91,6 +94,7 @@ export function MountLine({ row: { id, ws, in: { sandbox, reading }, dirty, unsa
             { label: t('Mounted through'), value: ws.route ?? sandbox.route },
             { label: t('Last operation'), value: ws.activity || sandbox.op?.name },
             { label: t('Unmount'), value: kept ? reasonOf(kept) : unnamed },
+            { label: t('Cleanup'), value: unclean && reasonOf(unclean) },
           ]}
         />
       }
@@ -102,6 +106,7 @@ export function MountLine({ row: { id, ws, in: { sandbox, reading }, dirty, unsa
       <span className="truncate text-sm text-muted-foreground" title={ws.branch}>{ws.branch}</span>
       <span className="relative z-10 flex justify-end gap-1">
         {may.check && <Again reading={reading} label="Check again" onClick={onCheck} />}
+        {may.dismiss && <Button type="button" variant="ghost" size="sm" onClick={onDismiss}>{t('Got it')}</Button>}
         {may.unmount && <Button type="button" variant="ghost" size="sm" className="reveal-action" onClick={() => onEnd(false)}>{t('Unmount')}</Button>}
         {may.discard && <Button type="button" variant="ghost" size="sm" className="reveal-action text-destructive hover:text-destructive" onClick={() => onEnd(true)}>{t('Discard')}</Button>}
       </span>
