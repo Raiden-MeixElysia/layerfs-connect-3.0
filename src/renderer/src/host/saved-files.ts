@@ -7,6 +7,7 @@ import { type FileText, unreadText, withWindow } from '@/data/file-text'
 import { onceAtATime, type Paged, type Unfinished, unread } from '@/data/paged'
 import { type Resource, SavedReads } from '@/data/saved-reads'
 import { host, HostError, onHostEvent, type VersionPage } from '@/host/client'
+import { onReadable } from '@/host/start'
 
 export const savedReads = new SavedReads()
 
@@ -219,7 +220,8 @@ let layersRefused: Error | null = null
 let watching = false
 function refuseLayers(error: Error) {
   // Another LayerFS may answer once the Host is back.
-  if (!watching) onHostEvent(() => {}, () => { layersRefused = null })
+  const forget = () => { layersRefused = null }
+  if (!watching) { onHostEvent(() => {}, forget); onReadable(forget) }
   watching = true
   layersRefused = error
 }

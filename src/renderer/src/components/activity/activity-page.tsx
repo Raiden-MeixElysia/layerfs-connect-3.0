@@ -7,8 +7,7 @@ import { ActivityLog } from '@/components/activity/activity-log'
 import { type ActivityRead, readCli, readJournal } from '@/components/activity/read'
 import { PageHeader } from '@/components/motion/page-header'
 import { SearchField } from '@/components/projects/history/parts'
-import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
-import { useHostBridgeState } from '@/components/shared/host-status-badge'
+import { AsyncBanner, Empty, HostNotice, LoadError, Loading } from '@/components/projects/states'
 import { normalizeOutcome } from '@/components/shared/outcome-badge'
 import { ViewMenu } from '@/components/shared/view-menu'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -49,7 +48,6 @@ interface ActivityPageProps {
 
 export function ActivityPage({ project, embedded = false, onOpenSession, onOpenCommit }: ActivityPageProps) {
   const { t } = useI18n()
-  const bridge = useHostBridgeState()
   const place = `activity:${project ?? ''}`
   const [source, setSource] = useKept<Source>(`${place}:source`, 'journal')
   const [origin, setOrigin] = useKept(`${place}:origin`, 'all')
@@ -110,7 +108,7 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
   )
   const body = (
     <>
-      {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
+      {!embedded && <HostNotice shown={!!value} />}
       {value && page.error && <AsyncBanner kind="stale" detail={page.error.message} action={<Button variant="outline" size="sm" onClick={page.reload}>{t('Retry')}</Button>} />}
       {value?.warning && <Note icon={AlertTriangle}>{value.warning}</Note>}
       {value && value.errors.length > 0 && <AsyncBanner kind="partial" detail={value.errors.slice(0, 3).join(' · ')} />}
@@ -118,7 +116,7 @@ export function ActivityPage({ project, embedded = false, onOpenSession, onOpenC
         <Note icon={TerminalSquare}>{t('Showing every CLI invocation from the newest {n} matching actions ({total} actions match). Narrow the search or origin to inspect older actions.', { n: value.actions.read, total: value.actions.matching })}</Note>
       )}
       {!value ? (
-        page.error ? <LoadError error={page.error} what={t('Activity')} onRetry={page.reload} /> : <Loading label={t('Reading activity…')} />
+        page.error ? <LoadError error={page.error} what={t('Activity')} onRetry={page.reload} retrying={page.loading} /> : <Loading label={t('Reading activity…')} />
       ) : days.length === 0 ? (
         <Empty
           icon={Hierarchy3}

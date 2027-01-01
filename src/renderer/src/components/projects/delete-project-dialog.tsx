@@ -5,7 +5,7 @@ import { storeFacts, useStorageView } from '@/components/projects/store-facts'
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog'
 import { Button } from '@/components/ui/button'
 import { canForce } from '@/data/workspaces'
-import { host, HostError, uncertainError } from '@/host/client'
+import { host, HostError, NotSent, uncertainError } from '@/host/client'
 import { t, useI18n } from '@/i18n'
 
 interface DeleteProjectDialogProps {
@@ -57,7 +57,7 @@ export function DeleteProjectDialog({ project, onClose, onDelete }: DeleteProjec
           ? t('A project in a PostgreSQL Store cannot be deleted by LayerFS 2.0 yet. Disconnect the Store on Storage to drop it from this home.')
           : null
       setError(known && cause instanceof HostError ? new HostError(cause.code, `${known} ${cause.message}`, cause.status) : failure)
-      setUncertain(close || (cause instanceof HostError && cause.status === 0))
+      setUncertain(!(cause instanceof NotSent) && (close || uncertainError(cause)))
       void readSandboxes()
       inFlight.current = false
       setDeleting(false)

@@ -19,8 +19,8 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | PageHeader | components/storage/storage-page.tsx:205 | The size of every measured Store together beside the title; Refresh shows on hover or focus |
-| [2] | DoctorButton, DoctorFindings | components/storage/needs-attention.tsx:21 | Only when `layerfs doctor` found something or did not answer; opens each finding with its entity and the call that fixes it |
+| [1] | PageHeader | components/storage/storage-page.tsx:203 | The size of every measured Store together beside the title; Refresh shows on hover or focus |
+| [2] | DoctorButton, DoctorFindings | components/storage/needs-attention.tsx:22 | Only when `layerfs doctor` found something or did not answer; opens each finding with its entity and the call that fixes it |
 | [3] | StrataColumn | components/strata/strata-column.tsx:49 | One plate per Store, biggest first, as thick as its size; an outline when LayerFS does not report one. Sizes are 64-bit integers, compared and added exactly (`data/exact.ts`), every byte in the tooltip |
 | [4] | StoreRow | components/storage/store-row.tsx:99 | Name, a word only when something is wrong or under way, projects, and size or `PostgreSQL`; its menu shows on hover or focus |
 

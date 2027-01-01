@@ -19,8 +19,8 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | PageHeader, SearchField | components/activity/activity-page.tsx:146 | The search field matches everything recorded about an entry, shown or not |
-| [2] | ViewMenu | components/activity/activity-page.tsx:98 | Source, Caller (CLI calls only), Outcome and Refresh, each choice in its own submenu; the icon takes the accent while something is narrowed |
+| [1] | PageHeader, SearchField | components/activity/activity-page.tsx:144 | The search field matches everything recorded about an entry, shown or not |
+| [2] | ViewMenu | components/activity/activity-page.tsx:96 | Source, Caller (CLI calls only), Outcome and Refresh, each choice in its own submenu; the icon takes the accent while something is narrowed |
 | [3] | ActivityLog | components/activity/activity-log.tsx:35 | One line per operation under its local day; the day stays beside its lines while they scroll |
 | [4] | Recorded | components/activity/activity-log.tsx:101 | The rest of what was recorded, opened under the line; a fact with nothing to say is left out |
 

@@ -1,17 +1,22 @@
+import { createContext, useContext } from 'react'
+
 import { t, useI18n } from '@/i18n'
 import { AlertCircle, AlertTriangle, ArrowsRotate, CloudCross, Key, LinkOff } from '@/components/icons'
 
+import { StatusWord } from '@/components/shared/status-word'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Empty as ShadcnEmpty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
-import { HostError } from '@/host/client'
+import { HostError, lostHost, NotSent, unreachable } from '@/host/client'
+import { restartHost, useStart } from '@/host/start'
 import { cn } from '@/lib/utils'
 
-/** True when the host itself could not be reached, not when it refused. */
-export const unreachable = (error: Error) =>
-  (error instanceof HostError && (error.code === 'no-host' || error.code === 'host-offline' || error.status === 0)) || error instanceof TypeError
+/** A button that says itself that what it asked for is under way. It stays where it is, with the focus, and is not pressed twice. */
+export function BusyButton({ busy, onClick, className, ...props }: React.ComponentProps<typeof Button> & { busy: boolean }) {
+  return <Button type="button" {...props} aria-disabled={busy} onClick={busy ? undefined : onClick} className={cn('aria-disabled:pointer-events-none aria-disabled:opacity-50', className)} />
+}
 
 /** What went wrong, in one line the reader can act on. */
 export function explain(error: Error, what = 'it'): { title: string; detail: string } {
@@ -58,6 +63,9 @@ export function Loading({ label, className }: { label: string; className?: strin
   )
 }
 
+/** A notice over this says already that the Host is away, and has the way out. */
+const Noticed = createContext(false)
+
 interface LoadErrorProps {
   error: Error
   /** "this project's history", "the Sandboxes" … */
@@ -78,13 +86,21 @@ interface LoadErrorProps {
 
 export function LoadError({ error, what, onRetry, retrying = false, className, uncertain = false, title, mutation = false, hideRetry = false }: LoadErrorProps) {
   useI18n()
-  const kind = errorKind(error)
-  const code = errorCodeOf(error)
+  const { away, restarting, failed, reason } = useStart()
+  const noticed = useContext(Noticed)
+  if (noticed && !mutation && lostHost(error)) return <StatusWord tone="quiet" icon={CloudCross}>{t('Not read yet')}</StatusWord>
+  // While the Host is away no read can be tried again, whatever it failed for: what helps is to start the Host again. A change is never repeated from here.
+  const restart = away && !mutation && !noticed
+  const kind = restart ? 'offline' : errorKind(error)
+  const given = errorCodeOf(error)
+  // The heading says it all: the code is the bridge's own word for it, or what was read before the Host went away failed for something else. What the Host said as it went stays.
+  const plain = kind === 'offline' && (given === 'host-offline' || !lostHost(error))
+  const code = plain ? null : given
   const statusText = error instanceof HostError && error.status > 0 ? String(error.status) : null
   const unknownOutcome = uncertain || (error instanceof HostError && ['Unknown', 'Unresolved'].includes(error.code))
   const Icon = kind === 'offline' ? CloudCross : kind === 'permission-denied' ? Key : kind === 'unavailable' ? LinkOff : AlertCircle
   const heading = title ?? (
-    kind === 'offline' ? t('The Connect host is offline')
+    kind === 'offline' ? t(failed ? 'The Host could not be started again' : 'The Connect host is offline')
       : kind === 'permission-denied' ? t('Permission denied for {what}', { what })
         : kind === 'unavailable' ? t('{what} unavailable', { what })
           : t('Could not read {what}', { what })
@@ -92,7 +108,8 @@ export function LoadError({ error, what, onRetry, retrying = false, className, u
   const detail =
     kind === 'offline'
       ? mutation
-        ? t('Connect cannot reach its host process, so this change could not be confirmed. Reconnect or restart the host before trying again.')
+        ? t(error instanceof NotSent ? 'The Host is offline, so this was not sent.' : 'Connect cannot reach its host process, so this change could not be confirmed. Reconnect or restart the host before trying again.')
+        : restart && reason ? t(reason)
         : t('Connect cannot reach its host process, so {what} cannot be read right now. Reconnect or restart the host; your saved state stays on disk.', { what })
       : kind === 'permission-denied'
         ? t('LayerFS or the host refused access to {what}. Check your permissions or credentials before trying again.', { what })
@@ -115,17 +132,19 @@ export function LoadError({ error, what, onRetry, retrying = false, className, u
       </div>
       <AlertDescription className="flex w-full flex-col gap-2 font-sans text-sm leading-relaxed text-muted-foreground">
         <span className="break-words">{detail}</span>
-        {error.message && error.message !== detail && <span className="break-words text-foreground/90">{error.message}</span>}
+        {error.message && error.message !== detail && !(plain && restart) && <span className="break-words text-foreground/90">{plain ? t(error.message) : error.message}</span>}
         {unknownOutcome && (
           <span className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-warning">
             <AlertTriangle aria-hidden="true" className="mt-1 shrink-0" />
             <span>{t('This operation may already have completed, but its result is unknown. Inspect the current state before retrying.')}</span>
           </span>
         )}
-        {onRetry && !hideRetry && (
+        {onRetry && !hideRetry && !(away && (mutation || noticed)) && (
           <div className="pt-4">
-            <Button variant="outline" size="sm" className="text-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50" aria-disabled={retrying} onClick={retrying ? undefined : onRetry}>
-              <ArrowsRotate data-icon="inline-start" className={retrying ? 'motion-safe:animate-spin' : undefined} />{t(retrying ? 'Reading…' : 'Try again')}</Button>
+            <BusyButton variant="outline" size="sm" className="text-foreground" busy={restart ? restarting : retrying} onClick={restart ? () => void restartHost() : onRetry}>
+              <ArrowsRotate data-icon="inline-start" className={(restart ? restarting : retrying) ? 'motion-safe:animate-spin' : undefined} />
+              {restart ? t(restarting ? 'Restarting the Host…' : 'Restart the Host') : t(retrying ? 'Reading…' : 'Try again')}
+            </BusyButton>
           </div>
         )}
       </AlertDescription>
@@ -159,15 +178,42 @@ export function Empty({ icon, title, children, action, className }: EmptyProps) 
   )
 }
 
-export type AsyncBannerKind = 'stale' | 'partial' | 'reconnecting' | 'unknown'
+export type AsyncBannerKind = 'stale' | 'partial' | 'reconnecting' | 'offline' | 'unknown'
 
-/** Non-blocking state banner for Stale, Reconnecting, Partial data and Unknown result states. */
+/** What a page says of its connection, over what it shows. With nothing to show its LoadError says it. What is read by parts goes inside: no part says it again. */
+export function HostNotice({ shown, children }: { shown: boolean; children?: React.ReactNode }) {
+  useI18n()
+  const { away, restarting, reconnecting, reason } = useStart()
+  return (
+    <>
+      {!away && reconnecting && <AsyncBanner kind="reconnecting" />}
+      {away && shown && (
+        <AsyncBanner
+          kind="offline"
+          detail={reason && t(reason)}
+          action={
+            <BusyButton variant="outline" size="sm" busy={restarting} onClick={() => void restartHost()}>
+              <ArrowsRotate data-icon="inline-start" className={restarting ? 'motion-safe:animate-spin' : undefined} />{t(restarting ? 'Restarting the Host…' : 'Restart the Host')}
+            </BusyButton>
+          }
+        />
+      )}
+      <Noticed value={away && shown}>{children}</Noticed>
+    </>
+  )
+}
+
+/** Non-blocking state banner for Stale, Reconnecting, Offline, Partial data and Unknown result states. */
 export function AsyncBanner({ kind, detail, action, className }: { kind: AsyncBannerKind; detail?: React.ReactNode; action?: React.ReactNode; className?: string }) {
   useI18n()
+  const { away, failed } = useStart()
+  // The page says already that the Host is away.
+  if (kind === 'stale' && away) return null
   const label =
     kind === 'stale' ? t('Showing stale data — the last successful read is displayed while refreshing fails.')
       : kind === 'partial' ? t('Partial data — some sources did not answer, so these lists may be incomplete.')
         : kind === 'reconnecting' ? t('Reconnecting to the Connect host — live updates resume automatically.')
+        : kind === 'offline' ? t(failed ? 'The Host could not be started again. This is what was read before.' : 'The Connect host is offline. This is what was read before.')
           : t('Unknown result — the outcome of an operation could not be confirmed. Inspect current state before acting again.')
   return (
     <Alert role="status" className={cn('flex flex-wrap items-center gap-3 border-0 bg-transparent p-0 text-sm', className)}>
@@ -179,7 +225,8 @@ export function AsyncBanner({ kind, detail, action, className }: { kind: AsyncBa
         </span>
         {detail && kind !== 'partial' && <span className="min-w-0 truncate text-muted-foreground" title={typeof detail === 'string' ? detail : undefined}>{detail}</span>}
       </AlertDescription>
-      {action && <div className="ml-auto flex items-center gap-2">{action}</div>}
+      {/* While the Host is away nothing can be tried again: what helps then is in the page's notice. */}
+      {action && (kind === 'offline' || !away) && <div className="ml-auto flex items-center gap-2">{action}</div>}
     </Alert>
   )
 }

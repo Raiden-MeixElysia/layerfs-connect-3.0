@@ -5,6 +5,7 @@ import { parseHash, serializeHash, type RouteTarget } from '@shared/hash-route'
 import { AppSidebar, type NavId, type Selection } from '@/components/app-sidebar'
 import { ActivityPage } from '@/components/activity/activity-page'
 import { viewTransition } from '@/components/motion/view-transition'
+import { FirstUse } from '@/components/first-use'
 import { DeleteProjectDialog } from '@/components/projects/delete-project-dialog'
 import { NewProjectDialog } from '@/components/projects/new-project-dialog'
 import { ProjectView } from '@/components/projects/project-view'
@@ -20,6 +21,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { UpgradeScreen, useConversion } from '@/components/upgrade-screen'
 import { WindowBar } from '@/components/window-bar'
+import { enterHome, useStart } from '@/host/start'
 import { useProjects } from '@/host/use-projects'
 import { useI18n } from '@/i18n'
 
@@ -72,6 +74,8 @@ function readDesktopSidebarPreference(): boolean {
 
 export function App() {
   const conversion = useConversion()
+  const { home: found } = useStart()
+  const empty = typeof found === 'object' ? found : null
   const { locale, t } = useI18n()
   const tabs = useTabs(home, initialTarget)
   const tab = tabs.active
@@ -222,8 +226,8 @@ export function App() {
       : selected.kind === 'session'
         ? selected.title ?? t('Session')
         : t(PAGE_LABELS[selected.id])
-    document.title = `${label} · LayerFS Connect`
-  }, [selected, locale, t])
+    document.title = empty ? 'LayerFS Connect' : `${label} · LayerFS Connect`
+  }, [selected, locale, t, empty])
 
   const updateProjectLocation = (location: { tab?: string; branch?: string; commit?: string }) => {
     tabs.updateLocation(tab.id, (previous: ProjectLocation | undefined) => {
@@ -235,6 +239,12 @@ export function App() {
   }
 
   if (conversion) return <UpgradeScreen refusal={conversion} />
+  // A home that was just made has nothing yet that another place could be about.
+  const goIn = () => viewTransition(() => {
+    tabs.closeWhere((place) => place.selected.kind !== 'nav' || place.selected.id !== 'projects')
+    enterHome()
+  })
+  if (empty) return <FirstUse home={empty} onEnter={goIn} />
 
   return (
     <TooltipProvider>

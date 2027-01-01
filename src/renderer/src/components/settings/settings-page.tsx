@@ -1,8 +1,7 @@
 import { CheckCircle, LinkOff } from '@/components/icons'
 
 import { PageHeader } from '@/components/motion/page-header'
-import { AsyncBanner, LoadError, Loading } from '@/components/projects/states'
-import { useHostBridgeState } from '@/components/shared/host-status-badge'
+import { HostNotice, LoadError, Loading } from '@/components/projects/states'
 import { StatusWord } from '@/components/shared/status-word'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -17,8 +16,7 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 
 export function SettingsPage({ back }: { back?: { label: string; onBack: () => void } }) {
   const { t, locale, setLocale } = useI18n()
-  const bridge = useHostBridgeState()
-  const status = useHostQuery(() => host.status(), [bridge.state])
+  const status = useHostQuery(() => host.status(), [])
   const info = status.data
   const cliAvailable = Boolean(info?.settings.cli)
 
@@ -27,7 +25,7 @@ export function SettingsPage({ back }: { back?: { label: string; onBack: () => v
       <PageHeader sticky className="page-header-solid" size="lg" width="max-w-none" title={t('Settings')} back={back} />
       <div className="w-full min-w-0 flex-1">
         <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-8 px-8 pt-1 pb-12 @min-[56rem]/workspace:px-12">
-          {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
+          <HostNotice shown={!!info} />
           <Card className="max-w-3xl">
             <CardHeader className="pb-4">
               <CardTitle className="row-span-2 self-center">{t('Language')}</CardTitle>
@@ -61,14 +59,14 @@ export function SettingsPage({ back }: { back?: { label: string; onBack: () => v
               ) : null}
             </CardHeader>
             <CardContent>
-                {status.loading && !info ? (
+                {status.error && !info ? (
+                  <LoadError error={status.error} what={t('LayerFS runtime')} onRetry={status.reload} retrying={status.loading} />
+                ) : !info ? (
                   <Loading label={t('Loading…')} />
-                ) : status.error && !info ? (
-                  <LoadError error={status.error} what={t('LayerFS runtime')} onRetry={status.reload} />
-                ) : info ? (
+                ) : (
                   <>
                     {status.error && (
-                      <LoadError error={status.error} what={t('LayerFS runtime')} onRetry={status.reload} className="mb-4" />
+                      <LoadError error={status.error} what={t('LayerFS runtime')} onRetry={status.reload} retrying={status.loading} className="mb-4" />
                     )}
                     <dl className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
                       <Fact label={t('LayerFS version')}>
@@ -95,7 +93,7 @@ export function SettingsPage({ back }: { back?: { label: string; onBack: () => v
                       )}
                     </dl>
                   </>
-                ) : null}
+                )}
             </CardContent>
           </Card>
         </div>

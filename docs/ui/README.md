@@ -9,7 +9,7 @@ drawn in [../layerfs-model.md](../layerfs-model.md).
 
 | File | Surface |
 |---|---|
-| [shell.md](shell.md) | App shell: icon rail, open sidebar with recent projects, compact overlay, window bar, and how pages change |
+| [shell.md](shell.md) | App shell: icon rail, open sidebar with recent projects, compact overlay, window bar, first use, a Host that is away, and how pages change |
 | [projects.md](projects.md) | Projects as stacks or a list, filter / group / sort menu, New project and Delete project dialogs |
 | [project.md](project.md) | Project page: one-row header, facts, tab order (History, Files, Trajectory, Workspaces, Activity), Files tab |
 | [project-history.md](project-history.md) | Project History: Branch pills, the open stack, version summary, draggable timeline, details Sheet |

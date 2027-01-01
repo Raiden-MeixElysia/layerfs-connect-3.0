@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import type { FileChange, ForkTree } from '@/data/forks'
 import type { Stratum } from '@/data/strata'
 import { ago, shortId, when } from '@/data/format'
+import { lostHost } from '@/host/client'
 import { cannotCompare, readMore, type VersionDiff, versionDiffOf } from '@/host/saved-files'
 import { useSavedRead } from '@/host/use-saved-read'
 
@@ -131,6 +132,7 @@ function VersionFacts({ project, version, changes, moreChanges, detailsRef, onDe
   const files: { path: string; kind: string; counts: ReactNode }[] = read
     ? read.items.map((f) => ({ path: f.path, kind: f.kind, counts: lineCounts(f) }))
     : changes.map((c) => ({ ...c, counts: null }))
+  const unread = diff?.error && !cannotCompare(diff.error) && files.length === 0 ? diff.error : null
   const more = files.length > SHOWN || (read ? read.next !== null || read.cutShort : moreChanges)
 
   return (
@@ -149,10 +151,11 @@ function VersionFacts({ project, version, changes, moreChanges, detailsRef, onDe
           })}
         </ul>
       )}
-      {resource && diff?.error && !cannotCompare(diff.error) && files.length === 0 && <LoadError error={diff.error} what={t('the Commit diff')} onRetry={() => readMore(resource)} />}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {resource && unread && <LoadError error={unread} what={t('the Commit diff')} onRetry={() => readMore(resource)} />}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
         {linksQ.error
-          ? <LoadError error={linksQ.error} what={t('Session attribution')} title={t('Could not read Session attribution')} onRetry={linksQ.reload} />
+          // With the Host away neither was read: that is said once.
+          ? !(unread && lostHost(linksQ.error)) && <LoadError error={linksQ.error} what={t('Session attribution')} title={t('Could not read Session attribution')} onRetry={linksQ.reload} />
           : linksQ.data !== undefined && attribution.type === 'unknown'
             ? <span className="flex items-center gap-3 text-sm text-muted-foreground" title={attribution.evidence.join('\n')}><HelpCircle aria-hidden="true" />{t('No Session recorded for this version')}</span>
             : linksQ.data !== undefined && <AttributionBadge type={attribution.type} source={attribution.source} evidence={attribution.evidence} compact />}

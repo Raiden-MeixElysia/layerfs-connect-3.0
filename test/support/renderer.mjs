@@ -19,13 +19,25 @@ registerHooks({
   resolve(name, context, next) {
     if (name === '@/i18n') return { url: WORDS, format: 'module', shortCircuit: true }
     const alias = Object.keys(ROOTS).find((start) => name.startsWith(start))
-    return alias ? { url: pathToFileURL(resolve(root, ROOTS[alias], `${name.slice(alias.length)}.ts`)).href, format: 'module', shortCircuit: true } : next(name, context)
+    if (!alias) return next(name, context)
+    const [path, window] = name.slice(alias.length).split('?')
+    const { href } = pathToFileURL(resolve(root, ROOTS[alias], `${path}.ts`))
+    // What a module of one window imports belongs to that window too.
+    const of = window ? `?${window}` : /\?window=\d+$/.exec(context.parentURL ?? '')?.[0] ?? ''
+    return { url: href + of, format: 'module', shortCircuit: true }
   },
   load(url, context, next) {
-    if (!url.startsWith('file:') || !url.endsWith('.ts')) return next(url, context)
+    if (!url.startsWith('file:') || !/\.ts(\?window=\d+)?$/.test(url)) return next(url, context)
     const { outputText } = ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023, verbatimModuleSyntax: true } })
     return { format: 'module', source: outputText, shortCircuit: true }
   },
 })
 
 export const load = (name) => import(name)
+
+let windows = 0
+/** The modules as a window that was just opened has them: they share nothing with those loaded before. */
+export function openWindow(...names) {
+  const window = `window=${++windows}`
+  return Promise.all(names.map((name) => import(`${name}?${window}`)))
+}

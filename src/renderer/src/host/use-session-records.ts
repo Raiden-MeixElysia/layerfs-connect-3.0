@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { SessionRecordSummary } from '@shared/session-api'
 
 import { host, onHostEvent } from '@/host/client'
+import { onReadable } from '@/host/start'
 import { keepAnswer, lastAnswer } from '@/host/use-host'
 
 const KEY = 'sessions'
@@ -28,6 +29,7 @@ export function useSessionRecords(tick?: unknown) {
   useEffect(() => onHostEvent((event) => {
     if (event.type === 'session-journal') reload()
   }), [reload])
+  useEffect(() => onReadable(reload), [reload])
 
   return { sessions, error, reload }
 }

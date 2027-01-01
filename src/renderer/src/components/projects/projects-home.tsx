@@ -9,15 +9,15 @@ import { Segmented, type SegmentedOption } from '@/components/motion/tabs'
 import { SearchField } from '@/components/projects/history/parts'
 import { ProjectStacks } from '@/components/projects/home/project-stacks'
 import { ProjectList, type ProjectRowData } from '@/components/projects/home/project-list'
-import { AsyncBanner, Empty, LoadError } from '@/components/projects/states'
+import { AsyncBanner, Empty, HostNotice, LoadError } from '@/components/projects/states'
 import { storeFacts, useStorageView } from '@/components/projects/store-facts'
 import { runsOn, sandboxesByProject, useMachinesView } from '@/components/projects/where-chips'
 import { refusedWords } from '@/components/refusal'
-import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { ViewMenu } from '@/components/shared/view-menu'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toMs } from '@/data/format'
+import { useReadable } from '@/host/start'
 import { usePoll } from '@/host/use-host'
 import { askAgain, UNREAD, useProjectDetails } from '@/host/use-project-details'
 import type { ProjectCatalog } from '@/host/use-projects'
@@ -79,7 +79,6 @@ interface ProjectsHomeProps {
 
 export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeleteProject }: ProjectsHomeProps) {
   const { t } = useI18n()
-  const bridge = useHostBridgeState()
   const [query, setQuery] = useKept('projects:query', '')
   const [group, setGroup] = useKept<Group>('projects:group', 'none')
   const [sort, setSort] = useKept<Sort>('projects:sort', 'recent')
@@ -142,6 +141,7 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
   }
   const narrowed = statusFilter !== 'all' || group !== 'none' || sort !== 'recent'
   const refresh = () => { askAgain(); projects.reload() }
+  useReadable(askAgain)
   const refused = rows.flatMap(({ project, detail }) => (detail.refused && detail.error ? [[project.name, detail.error] as const] : []))
 
   return (
@@ -180,11 +180,11 @@ export function ProjectsHome({ projects, onOpenProject, onNewProject, onDeletePr
         }
       />
       <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-8 px-8 pt-1 pb-12 @min-[56rem]/workspace:px-12">
-        {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
+        <HostNotice shown={!!data} />
         {data && error && <AsyncBanner kind="stale" detail={error.message} action={<Button variant="outline" size="sm" onClick={projects.reload}>{t('Retry')}</Button>} />}
         {refused.length > 0 && <AsyncBanner kind="partial" detail={refusedWords(refused)} action={<Button variant="outline" size="sm" disabled={projects.loading} onClick={refresh}>{t('Retry')}</Button>} />}
         {error && !data ? (
-          <LoadError error={error} what={t('Projects')} onRetry={projects.reload} />
+          <LoadError error={error} what={t('Projects')} onRetry={projects.reload} retrying={projects.loading} />
         ) : !data ? (
           <div className="flex flex-col gap-2" aria-busy="true" aria-label={t('Loading projects')}>
             {Array.from({ length: 4 }, (_, i) => (

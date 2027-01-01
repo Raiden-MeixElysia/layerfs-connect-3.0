@@ -20,15 +20,15 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | PageHeader | components/settings/settings-page.tsx:27 | The page's title |
-| [2] | Language | components/settings/settings-page.tsx:33 | A Select (`data-testid="language-switcher"`) that changes the language at once and keeps the page |
-| [3] | LayerFS runtime | components/settings/settings-page.tsx:52 | `GET /api/status`: what Connect runs LayerFS with, and whether it can |
+| [1] | PageHeader | components/settings/settings-page.tsx:25 | The page's title |
+| [2] | Language | components/settings/settings-page.tsx:31 | A Select (`data-testid="language-switcher"`) that changes the language at once and keeps the page |
+| [3] | LayerFS runtime | components/settings/settings-page.tsx:50 | `GET /api/status`: what Connect runs LayerFS with, and whether it can |
 
 ## States
 
 - Reading: `Loading` beside a Language Select that already works. Failed: `LoadError` with the original code and Retry; with facts shown it stands above them.
 - No CLI configured: `Unavailable` in amber, and the CLI fact says so. Native daemon is left out when the Host reports none.
-- Read again when the Host reconnects.
+- Read again once the Host is back after it was away (`shell.md`).
 
 ## Menus and dialogs
 

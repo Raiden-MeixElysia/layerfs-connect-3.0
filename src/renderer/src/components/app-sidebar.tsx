@@ -5,6 +5,7 @@ import { projectKey, projectRef, type ProjectSummary } from '@shared/host-api'
 import { useFlip } from '@/components/motion/flip'
 import { useIndicator } from '@/components/motion/indicator'
 import { LfsProject } from '@/components/lfs-icons'
+import { BusyButton } from '@/components/projects/states'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -21,6 +22,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { toMs } from '@/data/format'
+import { useStart } from '@/host/start'
 import type { ProjectCatalog } from '@/host/use-projects'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -63,6 +65,7 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const { t } = useI18n()
   const { open, setOpen } = useSidebar()
+  const { away } = useStart()
   const isMac = window.connect.platform === 'darwin'
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -209,9 +212,11 @@ export function AppSidebar({
                   {projects.error && !projects.data ? (
                     <div className="mx-1 mb-1 flex flex-wrap items-center gap-2 px-2 py-2 text-sm text-muted-foreground">
                       <span>{t('Projects unavailable')}</span>
-                      <Button type="button" variant="ghost" size="sm" onClick={projects.reload} className="text-primary">
-                        <ArrowsRotate data-icon="inline-start" />{t('Retry')}
-                      </Button>
+                      {!away && (
+                        <BusyButton variant="ghost" size="sm" busy={projects.loading} onClick={projects.reload} className="text-primary">
+                          <ArrowsRotate data-icon="inline-start" />{t(projects.loading ? 'Reading…' : 'Retry')}
+                        </BusyButton>
+                      )}
                     </div>
                   ) : !projects.data ? (
                     <div className="flex flex-col gap-1 px-1 py-1" aria-busy="true" aria-label={t('Loading projects')}>

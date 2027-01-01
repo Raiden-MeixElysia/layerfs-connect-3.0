@@ -9,7 +9,6 @@ import { readJournal } from '@/components/activity/read'
 import { SearchField } from '@/components/projects/history/parts'
 import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
 import { ImportSessionDialog } from '@/components/sessions/import-session-dialog'
-import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { ViewMenu } from '@/components/shared/view-menu'
 import { Button } from '@/components/ui/button'
 import { bySession, type EntryGroup, entryMatches } from '@/data/activity'
@@ -41,7 +40,6 @@ interface TrajectoryTabProps {
 
 export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: TrajectoryTabProps) {
   const { t } = useI18n()
-  const bridge = useHostBridgeState()
   const place = `trajectory:${project}`
   const [outcome, setOutcome] = useKept(`${place}:outcome`, 'all')
   const [caller, setCaller] = useKept(`${place}:caller`, 'all')
@@ -101,12 +99,11 @@ export function TrajectoryTab({ project, onOpenSession, onOpenCommit }: Trajecto
         }}
       />
 
-      {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
       {page.data && page.error && <AsyncBanner kind="stale" detail={page.error.message} />}
       {page.data && page.data.errors.length > 0 && <AsyncBanner kind="partial" detail={page.data.errors.join(' · ')} />}
 
       {!page.data ? (
-        page.error ? <LoadError error={page.error} what={t('Trajectory')} onRetry={page.reload} /> : <Loading label={t('Reading agent trajectory…')} />
+        page.error ? <LoadError error={page.error} what={t('Trajectory')} onRetry={page.reload} retrying={page.loading} /> : <Loading label={t('Reading agent trajectory…')} />
       ) : sessions.length === 0 ? (
         <Empty
           icon={Hierarchy3}

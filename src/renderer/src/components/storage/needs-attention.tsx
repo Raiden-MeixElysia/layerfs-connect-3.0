@@ -9,6 +9,7 @@ import { Refusal } from '@/components/refusal'
 import { Button } from '@/components/ui/button'
 import { ago } from '@/data/format'
 import { host } from '@/host/client'
+import { useStart } from '@/host/start'
 import { type Loaded, useHostQuery } from '@/host/use-host'
 import { t, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -20,8 +21,9 @@ export const useDoctor = (tick: number) => useHostQuery(() => host.doctor(), [ti
 /** How many findings there are, or that doctor did not answer; nothing while it reads or when all is well. */
 export function DoctorButton({ read, open, onToggle }: { read: Loaded<DoctorReport>; open: boolean; onToggle: () => void }) {
   useI18n()
+  const { away } = useStart()
   const findings = read.data?.findings ?? []
-  if (!read.error && findings.length === 0) return null
+  if (away || (!read.error && findings.length === 0)) return null
   const bad = !!read.error || findings.some((f) => f.severity === 'error')
   return (
     <Button

@@ -29,6 +29,26 @@ export interface RefusalDetail {
   [key: string]: unknown
 }
 
+/** One thing the Host can do, or why it cannot. */
+export interface HostFeature {
+  /** `available`; whatever else it says, it is not. */
+  state: string
+  code?: string | null
+  /** A code, words, or both. */
+  reason?: string | { code?: string | null; message?: string | null } | null
+  message?: string | null
+}
+
+/** GET /api/capabilities: asked before anything is read. A Host without it answers 404, and is read as it is. */
+export interface HostCapabilities {
+  /** The protocol between Connect and its Host. */
+  protocol?: string | null
+  /** `uninitialized` while there is no LayerFS home to read. */
+  home?: string | null
+  /** By name; `home.initialize` is POST /api/home/initialize. */
+  features?: Readonly<Record<string, HostFeature | undefined>> | null
+}
+
 /** Preserve the SDK's text, including any status or clearing call it names. */
 export interface SdkRefusal {
   code: string

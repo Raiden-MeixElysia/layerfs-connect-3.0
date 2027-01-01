@@ -21,12 +21,12 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | PageHeader | components/sessions/session-page.tsx:120 | Title, project and Branch; a word only while it runs or when it ended in an error. `i` holds agent, started, ended, turns, tool calls, Workspace, how its record is kept, and its id (components/sessions/session-page.tsx:336) |
-| [2] | Notices | components/sessions/session-page.tsx:363 | Only what went wrong: recovery required, a Session or Workspace error, failed steps, a record that was not kept |
-| [3] | VersionLine | components/sessions/session-page.tsx:252 | A version it is linked to, and how; opens to the Commit's facts, its attribution and evidence, and its diff |
-| [4] | ActivityLog | components/sessions/session-page.tsx:198 | What it did by day, from its operation journal, or from its trace when it has none |
+| [1] | PageHeader | components/sessions/session-page.tsx:119 | Title, project and Branch; a word only while it runs or when it ended in an error. `i` holds agent, started, ended, turns, tool calls, Workspace, how its record is kept, and its id (components/sessions/session-page.tsx:334) |
+| [2] | Notices | components/sessions/session-page.tsx:361 | Only what went wrong: recovery required, a Session or Workspace error, failed steps, a record that was not kept |
+| [3] | VersionLine | components/sessions/session-page.tsx:250 | A version it is linked to, and how; opens to the Commit's facts, its attribution and evidence, and its diff |
+| [4] | ActivityLog | components/sessions/session-page.tsx:196 | What it did by day, from its operation journal, or from its trace when it has none |
 
-- A link that is not plainly `made here` says what it is: Referenced, Reported link or Workspace head (`RELATION`, components/sessions/session-page.tsx:237).
+- A link that is not plainly `made here` says what it is: Referenced, Reported link or Workspace head (`RELATION`, components/sessions/session-page.tsx:235).
 - Its attribution is one of five kinds, by icon and word: Direct, Reconciled, Imported, Manual, Unknown. Only Direct takes the accent.
 - Turns and tool calls come from `sessionMetrics` (components/sessions/session-metrics.ts:12), which counts what was recorded and does not guess.
 
@@ -49,7 +49,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 
 | [n] | Component | file:line | one line |
 |---|---|---|---|
-| [1] | SessionMenu | components/sessions/session-page.tsx:298 | Save and Reconcile keep the record on a Session Branch; both are off for a Session without a project. An unconfirmed result is said to be unknown |
+| [1] | SessionMenu | components/sessions/session-page.tsx:296 | Save and Reconcile keep the record on a Session Branch; both are off for a Session without a project. An unconfirmed result is said to be unknown |
 
 ## Notes
 

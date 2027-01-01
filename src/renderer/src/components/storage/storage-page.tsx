@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { Collapse } from '@/components/motion/collapse'
 import { PageHeader } from '@/components/motion/page-header'
-import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
+import { AsyncBanner, Empty, HostNotice, LoadError, Loading } from '@/components/projects/states'
 import { Refusal } from '@/components/refusal'
 import { ConfirmByName } from '@/components/storage/dialogs/confirm-by-name'
 import { DoctorButton, DoctorFindings, useDoctor } from '@/components/storage/needs-attention'
@@ -14,7 +14,6 @@ import { useNow } from '@/components/storage/job-progress'
 import { StoreRow as Row } from '@/components/storage/store-row'
 import { StorePage } from '@/components/storage/store-page'
 import { StrataColumn } from '@/components/strata/strata-column'
-import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { focusOf } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
 import { biggestFirst, exactOf, scaled } from '@/data/exact'
@@ -55,7 +54,6 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   const machinesRead = useHostQuery(() => host.machines(), [look])
   const doctor = useDoctor(checks)
   const known = useStorageJobs()
-  const bridge = useHostBridgeState()
   const now = useNow(10_000)
   const [doctorOpen, setDoctorOpen] = useState(false)
   const [dialog, setDialog] = useState<StorageDialog | null>(null)
@@ -98,7 +96,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
   const jobOf = (store: string) => cardJob(allJobs, store, known.dismissed, now)
   const bridgeBanners = (
     <>
-      {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" detail={bridge.lastError ?? undefined} />}
+      <HostNotice shown={!!view} />
       {view && storage.error && (
         <AsyncBanner
           kind="stale"
@@ -225,7 +223,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
         {notices}
         <Collapse open={doctorOpen}><DoctorFindings read={doctor} /></Collapse>
         {!view ? (
-          storage.error ? <LoadError error={storage.error} what={t('Storage')} onRetry={storage.reload} /> : <Loading label={t('Reading the Stores')} />
+          storage.error ? <LoadError error={storage.error} what={t('Storage')} onRetry={storage.reload} retrying={storage.loading} /> : <Loading label={t('Reading the Stores')} />
         ) : stores.length === 0 ? (
           <Empty icon={HardDrive} title={t('No Stores yet')} />
         ) : (

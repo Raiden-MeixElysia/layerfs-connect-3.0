@@ -3,7 +3,7 @@
 import type { WorkspaceInfo } from '@shared/host-api'
 
 import { AlertTriangle, ArrowsRotate, HelpCircle, type IconType } from '@/components/icons'
-import { errorCodeOf } from '@/components/projects/states'
+import { BusyButton, errorCodeOf } from '@/components/projects/states'
 import { refusalOf } from '@/components/refusal'
 import { FactLink, Line, LineFacts, LineName } from '@/components/shared/lines'
 import { type StatusTone, StatusWord } from '@/components/shared/status-word'
@@ -36,9 +36,9 @@ const withCode = (words: string, error: Error) => { const code = errorCodeOf(err
 
 export const nameOf = (ws: WorkspaceInfo) => ws.name || handleOf(ws)
 
-/** Asks a Sandbox again. What was pressed says itself that it is being read, and stays where it is, with the focus. */
+/** Asks a Sandbox again. */
 const Again = ({ reading, label, onClick }: { reading: boolean; label: string; onClick: () => void }) => (
-  <Button type="button" variant="ghost" size="sm" aria-disabled={reading} className="aria-disabled:pointer-events-none aria-disabled:opacity-50" onClick={reading ? undefined : onClick}>{t(reading ? 'Reading…' : label)}</Button>
+  <BusyButton variant="ghost" size="sm" busy={reading} onClick={onClick}>{t(reading ? 'Reading…' : label)}</BusyButton>
 )
 
 /** Every count in full, and which of them is not known; that one is zero goes without saying. */

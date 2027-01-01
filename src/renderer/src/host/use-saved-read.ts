@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 
 import type { Unfinished } from '@/data/paged'
 import type { Resource } from '@/data/saved-reads'
+import { lostHost } from '@/host/client'
 import { savedReads } from '@/host/saved-files'
+import { useReadable } from '@/host/start'
 
 /**
  * What was read so far of some things saved versions hold, each in its place. They are read on by
- * themselves until `enough` says so, but not past a page that failed: that takes `readMore`.
+ * themselves until `enough` says so, but not past a page that failed: that takes `readMore`. What
+ * failed only because the Host was away is read on once it is back.
  */
 export function useSavedReads<List extends Unfinished<unknown>>(resources: readonly Resource<List>[], enough: (list: List) => boolean): readonly List[] {
   const keys = resources.map((resource) => resource.key).join('\n')
@@ -29,6 +32,10 @@ export function useSavedReads<List extends Unfinished<unknown>>(resources: reado
     const { resources, enough } = latest.current
     void savedReads.begin(resources, enough)
   }, [keys])
+  useReadable(() => {
+    savedReads.forgive(lostHost)
+    void savedReads.begin(resources, enough)
+  })
   return lists
 }
 

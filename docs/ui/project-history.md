@@ -28,14 +28,14 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 |---|---|---|---|
 | [1] | BranchBar | components/projects/history/branch-bar.tsx:32 | main and the Branches worked on last, the chosen one filled; the last button opens search, filters and `BranchTree` in a Popover |
 | [2] | StrataView | components/projects/history/strata-view.tsx:57 | The chosen version drawn out in the accent color, what it was built on under it, newer versions as outlines; tiles on its face count its changed files, up to five. Under the last version that was read, one row leads on to the earlier ones |
-| [3] | VersionSummary | components/projects/history/version-summary.tsx:51 | Message, id and time move with the stack; files with line counts, attribution and Session are read once a version stays on show |
+| [3] | VersionSummary | components/projects/history/version-summary.tsx:52 | Message, id and time move with the stack; files with line counts, attribution and Session are read once a version stays on show |
 | [4] | Timeline | components/projects/history/timeline.tsx:153 | Every Branch over time; lanes from `lanes.ts`; a dot stands on the chosen version, and its time under the lanes points up at it. Nothing is drawn between the two: a line would run through the Branch names. Where main's earlier versions were not read it starts with `Earlier` and a few dots; longer than its box, it fades at that edge |
 
 What a stack holds comes from `strataOf` (data/strata.ts:37): the Branch's own Commits, then its parent's history from the fork point down, to main.
 
 Reading on:
 - `use-project-history.ts` keeps one unbroken line of versions per Branch (`Line`, data/history-lines.ts:21). LayerFS gives a page at a time: every later page is asked for with the `head` of the first and the `next` of the last (`readOlder`, host/use-project-history.ts:179), so versions saved meanwhile never shift it.
-- Versions that were not read take one row, whatever their number: the plates above and below that row are not neighbors. They are read when asked for, and as the reader comes near (`NEAR`, components/projects/history-tab.tsx:35). When they come in, the version on show keeps its place.
+- Versions that were not read take one row, whatever their number: the plates above and below that row are not neighbors. They are read when asked for, and as the reader comes near (`NEAR`, components/projects/history-tab.tsx:37). When they come in, the version on show keeps its place.
 - Each time the project was read again (`refreshHistory`, host/use-project-history.ts:121), the Branches whose newest version is another one by now are read, each by itself and once; what is new goes on top of what was read.
 
 Moving through versions:
@@ -47,7 +47,7 @@ Moving through versions:
 
 - Opening from a stack or plate: main's versions already known are drawn at once (`beginHistory`, host/use-project-history.ts:168); the other Branches and the timeline follow. Opened any other way: `Loading`.
 - Failed: `LoadError` with Retry. No history at all: `Empty` `No history yet`; a Branch with none: `No versions on this Branch`. Some Branches refused: `AsyncBanner kind="partial"` with each reason once and Retry; what was read of them before stays, and they are not asked for again until then. A Branch that was too much to answer at once is then read a page at a time. Earlier versions refused: the reason and `Try again` in their row.
-- `?commit=` outside the loaded history: `MissingNote` (components/projects/history-tab.tsx:362) names the id and offers to read it. Once read it lies under the row of versions that were not, and the stack moves to it; no other version stands in for it.
+- `?commit=` outside the loaded history: `MissingNote` (components/projects/history-tab.tsx:366) names the id and offers to read it. Once read it lies under the row of versions that were not, and the stack moves to it; no other version stands in for it.
 - No Session made the version: `No Session recorded for this version`, never shown as Direct.
 
 ## Menus and dialogs

@@ -25,6 +25,7 @@ import type { FileText as SavedText } from '@/data/file-text'
 import { shortId, bytes } from '@/data/format'
 import { asError, eachOf } from '@/data/paged'
 import { type ChangeKind, type Changes, changesOf, type Folder, folderOf, type LastChange, lastChangeOf, newestVersion, readMore, readSmaller, type SavedVersion, savedReads, textOf, tooBig } from '@/host/saved-files'
+import { useStart } from '@/host/start'
 import { useSavedRead, useSavedReads } from '@/host/use-saved-read'
 import { useI18n } from '@/i18n'
 import { useKept } from '@/lib/use-kept'
@@ -91,6 +92,7 @@ function StatusMark({ status }: { status: ChangeKind | undefined }) {
 /** The list of changed files was refused, so the letters in the tree are not all there. It stays until they are. */
 function MarksMissing({ changes: { error, reading }, again, onMore }: { changes: Changes; again?: string; onMore: () => void }) {
   const { t } = useI18n()
+  const { away } = useStart()
   const open = useRef(false)
   /** What it said last: it goes on saying it while the list is read again, and on its way out. */
   const said = useRef({ code: '', message: '', again })
@@ -101,7 +103,7 @@ function MarksMissing({ changes: { error, reading }, again, onMore }: { changes:
     <Collapse open={open.current}>
       <div role="status" className="flex flex-col items-start px-2 pb-4">
         <StatusWord tone="warning" icon={AlertTriangle} title={`${code}: ${message}`}>{t('Marks missing')} · {code}</StatusWord>
-        <Button type="button" variant="ghost" size="sm" disabled={reading} onClick={onMore} className="ml-4">{reading && <Spinner data-icon="inline-start" aria-hidden="true" className="motion-reduce:animate-none" />}{label ?? t('Try again')}</Button>
+        <Button type="button" variant="ghost" size="sm" disabled={reading || away} onClick={onMore} className="ml-4">{reading && <Spinner data-icon="inline-start" aria-hidden="true" className="motion-reduce:animate-none" />}{label ?? t('Try again')}</Button>
       </div>
     </Collapse>
   )

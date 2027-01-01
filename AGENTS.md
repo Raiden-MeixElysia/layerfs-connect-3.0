@@ -140,7 +140,7 @@ Run from the repository root:
 - Targeted renderer / contract / bridge unit tests (fast, platform independent):
 
   ```sh
-  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs test/saved-reads.test.mjs test/store-facts.test.mjs test/host-paging.test.mjs test/workspaces.test.mjs
+  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs test/saved-reads.test.mjs test/store-facts.test.mjs test/host-paging.test.mjs test/workspaces.test.mjs test/host-start.test.mjs
   ```
 
   `node --test` importing `.ts` prints `MODULE_TYPELESS_PACKAGE_JSON` on Node 24;
@@ -218,7 +218,7 @@ Run from the repository root:
   `#sidebar-close` the open sidebar's; only one exists at a time. The rail is the default and the
   choice is kept in `connect.sidebar`, except below 1024px, where the sidebar opens over the page.
   There is no `New chat`, `Recent sessions`, `Agents idle`, `StorageActivityLine`, footer or
-  `HostStatusBadge`; pages show `AsyncBanner` / `LoadError` themselves. No LED dots, pulse rings,
+  `HostStatusBadge`; pages show `HostNotice` / `LoadError` themselves. No LED dots, pulse rings,
   aura or cursor glow components.
 - Stacks: Projects and History draw saved versions as plates (`components/strata/slab.tsx`). What a
   stack holds is decided in `data/strata.ts`, tested by `test/strata.test.mjs`: never draw a version
@@ -240,6 +240,14 @@ Run from the repository root:
   overviews again (the catalog, a project's state, Storage); a page then reads what is new by their
   account, skips what was refused or is on its way, and asks for nothing while the overview says that
   the Store refuses. Covered by `test/host-paging.test.mjs`.
+- First use and a Host that is away (`host/start.ts`): `GET /api/capabilities` comes before every other read, and
+  of a home that is `uninitialized` nothing is read (`FirstUse`). A Host without that address (404, like the one in
+  this repository) is read as before. `POST /api/home/initialize` and a restart happen only when the reader presses,
+  and once; after a failed or lost answer only the capabilities are read until they said how things stand. From
+  `offline` until `connected` nothing is sent: reads and changes fail as `NotSent`, one `Restart the Host` per page
+  takes the place of every Retry, and a page's parts say `Not read yet`. Afterwards what is on screen is read again
+  through `onReadable` / `useReadable`, never a change. A read refused while the bridge is connected keeps its Retry.
+  Covered by `test/host-start.test.mjs`.
 - Sandboxes and Workspaces: a listed Sandbox was not asked (`unread`), so it is not empty; `host/use-mounts.ts`
   asks each once and keeps every answer under the instance it is of (`data/workspaces.ts`: a Sandbox by its time
   and run, a mount by its `workspaceRef`), because names, paths and drive letters are used again. Requests go by

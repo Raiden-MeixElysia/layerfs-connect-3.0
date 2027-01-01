@@ -16,13 +16,12 @@ import { PageHeader } from '@/components/motion/page-header'
 import { viewTransition } from '@/components/motion/view-transition'
 import { FilesTab } from '@/components/projects/files-tab'
 import { HistoryTab } from '@/components/projects/history-tab'
-import { AsyncBanner, LoadError, Loading } from '@/components/projects/states'
+import { AsyncBanner, HostNotice, LoadError, Loading } from '@/components/projects/states'
 import { isProject } from '@/components/projects/store-facts'
 import { StoreBanner } from '@/components/projects/store-banner'
 import { TrajectoryTab } from '@/components/projects/trajectory-tab'
 import { WorkspacesTab } from '@/components/projects/workspaces-tab'
 import { type FactItem, FactsButton } from '@/components/shared/facts-button'
-import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { StatusWord } from '@/components/shared/status-word'
 import { go } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
@@ -30,6 +29,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { shortId } from '@/data/format'
 import { host, onHostEvent } from '@/host/client'
+import { useReadable, useStart } from '@/host/start'
 import { useHostQuery, usePoll } from '@/host/use-host'
 import { isEmpty, knownOf, useMounts } from '@/host/use-mounts'
 import { useI18n } from '@/i18n'
@@ -75,7 +75,10 @@ interface ProjectViewProps {
 /** What keeps the project from being ready; nothing when it is. */
 function ProjectStatus({ state, error, loading }: { state?: ProjectState; error?: Error; loading: boolean }) {
   const { t } = useI18n()
+  const { away } = useStart()
   const storeState = state?.project.storeState
+  // The page says already why nothing is known of it now.
+  if (away) return null
   if (!state) return error ? <StatusWord tone="warning" icon={LinkOff}>{t('Unavailable')}</StatusWord> : loading ? <StatusWord tone="quiet" icon={ArrowsRotate} spin>{t('Loading…')}</StatusWord> : null
   if (error) return <StatusWord tone="warning" icon={AlertTriangle} title={error.message}>{t('Stale')}</StatusWord>
   if (storeState === 'busy' || state.project.storeOp) return <StatusWord tone="warning" icon={AlertTriangle}>{t('Busy')}</StatusWord>
@@ -100,7 +103,6 @@ export function ProjectView({
   onDeleteProject,
 }: ProjectViewProps) {
   const { t } = useI18n()
-  const bridge = useHostBridgeState()
   const [ownTab, setTab] = useState<ProjectTab>(() => askedTab(initialTab) ?? (initialCommit ? 'history' : 'files'))
   const [branch, setBranch] = useState<string>(initialBranch ?? 'main')
   const [historyFocus, setHistoryFocus] = useState<{ kind: 'commit' | 'layer'; id: string } | undefined>(() =>
@@ -142,6 +144,7 @@ export function ProjectView({
   const refresh = () => setRevision((value) => value + 1)
   /** Goes up only when the reader asks: what is slow to read again. */
   const [asks, setAsks] = useState(0)
+  useReadable(() => setAsks((value) => value + 1))
   usePoll(refresh, 15_000)
 
   // The project's own answer lists its Sandboxes and asks none of them: only the Workspaces tab does.
@@ -212,7 +215,7 @@ export function ProjectView({
       />
     )
   ) : state.error ? (
-    <LoadError error={state.error} what={label} onRetry={refresh} />
+    <LoadError error={state.error} what={label} onRetry={refresh} retrying={state.loading} />
   ) : (
     <Loading label={t('Reading {value1}', { value1: label })} />
   )
@@ -239,7 +242,7 @@ export function ProjectView({
       onOpenSession={onOpenSession}
     />
   ) : state.error ? (
-    <LoadError error={state.error} what={t("this project's history")} onRetry={refresh} />
+    <LoadError error={state.error} what={t("this project's history")} onRetry={refresh} retrying={state.loading} />
   ) : (
     <Loading label={t('Reading Branches and Commits')} />
   )
@@ -314,37 +317,38 @@ export function ProjectView({
       />
       <div {...scroller} className={cn('vt-panel min-h-0 flex-1 overflow-y-auto', (tab === 'files' || tab === 'history') && 'flex flex-col')}>
         <div className={cn('mx-auto flex w-full min-w-0 flex-col gap-8 px-8 pt-3 pb-6 @min-[56rem]/workspace:px-12', tab === 'files' || tab === 'history' ? 'min-h-0 flex-1' : 'min-h-full')}>
-          {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
-          {s && state.error && <AsyncBanner kind="stale" detail={state.error.message} action={<Button variant="outline" size="sm" onClick={refresh}>{t('Retry')}</Button>} />}
-          {s && <StoreBanner state={s} onStart={(machine) => startStoreMachine(machine)} />}
-          {!s && state.error && tab !== 'files' && tab !== 'history' && tab !== 'trajectory' && tab !== 'activity' && (
-            <LoadError error={state.error} what={label} onRetry={refresh} />
-          )}
-          <TabsContent value="files" className={cn('mt-0 flex min-h-0 flex-1 flex-col outline-none')}>
-            {filesView}
-          </TabsContent>
-          <TabsContent value="history" className="mt-0 flex min-h-0 flex-1 flex-col outline-none">
-            {historyViewNode}
-          </TabsContent>
-          <TabsContent value="trajectory" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">
-            <TrajectoryTab
-              key={project}
-              project={project}
-              onOpenSession={onOpenSession}
-              onOpenCommit={(b, id) => openCommit(b, id)}
-            />
-          </TabsContent>
-          <TabsContent value="workspaces" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">
-            <WorkspacesTab key={project} project={project} asks={asks} onOpenCommit={(b, id) => openCommit(b, id)} />
-          </TabsContent>
-          <TabsContent value="activity" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">
-            <ActivityPage
-              project={project}
-              embedded
-              onOpenSession={onOpenSession}
-              onOpenCommit={(p, b, id) => (p === project || !onOpenProjectCommit ? openCommit(b, id) : onOpenProjectCommit(p, b, id))}
-            />
-          </TabsContent>
+          <HostNotice shown={!!s}>
+            {s && state.error && <AsyncBanner kind="stale" detail={state.error.message} action={<Button variant="outline" size="sm" onClick={refresh}>{t('Retry')}</Button>} />}
+            {s && <StoreBanner state={s} onStart={(machine) => startStoreMachine(machine)} />}
+            {!s && state.error && tab !== 'files' && tab !== 'history' && tab !== 'trajectory' && tab !== 'activity' && (
+              <LoadError error={state.error} what={label} onRetry={refresh} retrying={state.loading} />
+            )}
+            <TabsContent value="files" className={cn('mt-0 flex min-h-0 flex-1 flex-col outline-none')}>
+              {filesView}
+            </TabsContent>
+            <TabsContent value="history" className="mt-0 flex min-h-0 flex-1 flex-col outline-none">
+              {historyViewNode}
+            </TabsContent>
+            <TabsContent value="trajectory" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">
+              <TrajectoryTab
+                key={project}
+                project={project}
+                onOpenSession={onOpenSession}
+                onOpenCommit={(b, id) => openCommit(b, id)}
+              />
+            </TabsContent>
+            <TabsContent value="workspaces" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">
+              <WorkspacesTab key={project} project={project} asks={asks} onOpenCommit={(b, id) => openCommit(b, id)} />
+            </TabsContent>
+            <TabsContent value="activity" className="mt-0 flex min-h-[24rem] flex-1 flex-col outline-none">
+              <ActivityPage
+                project={project}
+                embedded
+                onOpenSession={onOpenSession}
+                onOpenCommit={(p, b, id) => (p === project || !onOpenProjectCommit ? openCommit(b, id) : onOpenProjectCommit(p, b, id))}
+              />
+            </TabsContent>
+          </HostNotice>
         </div>
       </div>
     </Tabs>

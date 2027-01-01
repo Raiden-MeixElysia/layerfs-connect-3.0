@@ -77,6 +77,11 @@ export class SavedReads {
     return eachOf(resources.filter((resource) => !this.get(resource).error), (resource) => this.until(resource, enough))
   }
 
+  /** Drops the failures that say nothing of what was asked for: `begin` reads those on again. */
+  forgive(which: (error: Error) => boolean) {
+    for (const entry of this.entries.values()) if (entry.list.error && which(entry.list.error)) this.show(entry, { ...entry.list, error: null })
+  }
+
   subscribe<List extends Unfinished<unknown>>(resource: Resource<List>, listener: () => void): () => void {
     const { listeners } = this.entryOf(resource)
     listeners.add(listener)

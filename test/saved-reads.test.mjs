@@ -77,6 +77,26 @@ test('callers that waited for a page that failed do not ask again by themselves'
   assert.deepEqual(asked, [0])
 })
 
+test('what failed for a reason that is gone is read on by itself, and what was refused is not', async () => {
+  const reads = new SavedReads()
+  const [gone, refused] = [new Error('the Host is away'), new Error('Busy')]
+  const asked = { away: [], busy: [] }
+  const pages = { away: { 0: [['a'], 1], 1: gone }, busy: { 0: refused } }
+  const [away, busy] = [listOf(pages.away, 'away', asked.away), listOf(pages.busy, 'busy', asked.busy)]
+  await reads.begin([away, busy], all)
+  pages.away[1] = [['b'], null]
+  pages.busy[0] = [['c'], null]
+  await reads.begin([away, busy], all)
+  assert.deepEqual([asked.away, asked.busy], [[0, 1], [0]], 'neither is, as long as nobody says so')
+  let shown = 0
+  reads.subscribe(away, () => { shown++ })
+  reads.forgive((error) => error === gone)
+  assert.deepEqual([reads.get(away), shown], [{ items: ['a'], next: 1, reading: false, error: null }, 1], 'what was read stays')
+  await reads.begin([away, busy], all)
+  assert.deepEqual([asked.away, asked.busy], [[0, 1, 1], [0]])
+  assert.deepEqual([reads.get(away).items, reads.get(busy).error], [['a', 'b'], refused])
+})
+
 /** Windows as LayerFS cuts them: whole lines up to `lines` of them and `budget` bytes; a longer line alone, cut. */
 function windowsOf(saved, { lines = 2000, budget = 48 * 1024 } = {}) {
   const rows = saved.split(/(?<=\n)/)

@@ -9,7 +9,8 @@ import { type ProjectSummary, type SdkOperation, type StorageInteger, type Stora
 
 import { go } from '@/components/tabs/go'
 import { StoreIcon } from '@/components/storage/identity/store-icon'
-import { host, onHostEvent, onProjectsChanged } from '@/host/client'
+import { host, lostHost, onHostEvent, onProjectsChanged } from '@/host/client'
+import { onReadable, startNow } from '@/host/start'
 import { POLL_MS } from '@/host/use-host'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -30,8 +31,9 @@ function load() {
       view = answer
       listeners.forEach((listener) => listener())
     },
-    () => {
-      if (asked !== version) return
+    (reason: Error) => {
+      // With the Host away, what was read before is still the best there is.
+      if (asked !== version || (view && lostHost(reason))) return
       view = null
       listeners.forEach((listener) => listener())
     },
@@ -48,9 +50,10 @@ function subscribe(listener: () => void) {
       if (event.type === 'storage' || (event.type === 'storage-job' && event.job.ended)) load()
     })
     const offProjects = onProjectsChanged(load)
+    const offReadable = onReadable(load)
     // the list calls carry state and op: re-read while shown, so a project's banner follows work started elsewhere (§8.9)
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') load() }, POLL_MS)
-    detach = () => { offEvents(); offProjects(); clearInterval(timer) }
+    const timer = setInterval(() => { if (document.visibilityState === 'visible' && !startNow().away) load() }, POLL_MS)
+    detach = () => { offEvents(); offProjects(); offReadable(); clearInterval(timer) }
     load()
   }
   return () => {

@@ -18,6 +18,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { isLayerId } from '@/host/saved-files'
+import { lostHost } from '@/host/client'
+import { useStart } from '@/host/start'
 import { useHostQuery } from '@/host/use-host'
 import { findVersion, type ProjectHistory, readOlder, refreshHistory, treeOf, useProjectHistory } from '@/host/use-project-history'
 import { type ForkTree, ancestry } from '@/data/forks'
@@ -54,6 +56,7 @@ export function HistoryTab({ project, state: given, asks = 0, onOpenSession, ...
   const history = useProjectHistory(project)
   const [tries, setTries] = useState(0)
   const retry = () => setTries((n) => n + 1)
+  const { away } = useStart()
   // What was refused is asked for again only when one of the two went up.
   const heard = useRef(asks + tries)
   const q = useHostQuery(() => {
@@ -65,15 +68,16 @@ export function HistoryTab({ project, state: given, asks = 0, onOpenSession, ...
   const tree = useMemo(() => history && treeOf(history), [history, locale])
 
   if (!history || !tree) {
-    if (q.error) return <LoadError error={q.error} what={t("this project's history")} onRetry={retry} />
+    if (q.error) return <LoadError error={q.error} what={t("this project's history")} onRetry={retry} retrying={q.loading} />
     return <Loading label={t('Reading Branches and Commits')} />
   }
   if (tree.layers.length === 0 && tree.commits.size === 0) {
-    if (history.refused.main) return <LoadError error={history.refused.main} what={t("this project's history")} onRetry={retry} />
+    if (history.refused.main) return <LoadError error={history.refused.main} what={t("this project's history")} onRetry={retry} retrying={q.loading} />
     // The page says above why the Store cannot be read. Once it can, this opens by itself: nothing was asked for yet.
     return history.state.project.refusal ? null : <Empty icon={Crosshairs} title={t('No history yet')} />
   }
-  const refused = refusedWords(Object.entries(history.refused))
+  // That the Host is away is said once, over the page.
+  const refused = refusedWords(Object.entries(history.refused).filter(([, error]) => !(away && lostHost(error))))
   return (
     <HistoryBody
       key={`${project}:${rest.initialItem?.id ?? ''}`}

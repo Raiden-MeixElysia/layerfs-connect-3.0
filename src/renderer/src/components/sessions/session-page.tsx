@@ -9,13 +9,12 @@ import { projectLabel, type TracePage } from '@shared/host-api'
 import { ActivityLog } from '@/components/activity/activity-log'
 import { journalEntry } from '@/components/activity/read'
 import { PageHeader } from '@/components/motion/page-header'
-import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
+import { AsyncBanner, Empty, HostNotice, LoadError, Loading } from '@/components/projects/states'
 import { outcomeOfTrace, type SessionVersion, useSessionVersions } from '@/components/sessions/session-versions'
 import { sessionMetrics } from '@/components/sessions/session-metrics'
 import { Attribution, AttributionBadge } from '@/components/shared/attribution-badge'
 import { CommitDiffSection } from '@/components/shared/commit-diff-view'
 import { type FactItem, FactsButton } from '@/components/shared/facts-button'
-import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { FactLink, Line, LineFacts, LineGroup, LineName, Lines } from '@/components/shared/lines'
 import { Notice } from '@/components/shared/notice'
 import { OutcomeBadge } from '@/components/shared/outcome-badge'
@@ -74,7 +73,7 @@ export function SessionPage({ sessionId, title, back, onOpenProject, onOpenCommi
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         <PageHeader sticky motion={false} size="md" width="max-w-none" back={back} carry={`title:${sessionId}`} title={title ?? t('Session')} />
         <div className="mx-auto w-full min-w-0 max-w-none px-8 pt-2 pb-12 @min-[56rem]/workspace:px-12">
-          {failure ? <LoadError error={failure} what={t('Session')} onRetry={query.reload} /> : <Loading label={t('Reading Session…')} />}
+          {failure ? <LoadError error={failure} what={t('Session')} onRetry={query.reload} retrying={query.loading} /> : <Loading label={t('Reading Session…')} />}
         </div>
       </div>
     )
@@ -119,7 +118,6 @@ interface SessionBodyProps {
 
 function SessionBody({ session, back, trace, journal, persistence, unread, stale, loading, onReload, onOpenProject, onOpenCommit }: SessionBodyProps) {
   const { t } = useI18n()
-  const bridge = useHostBridgeState()
   const project = session.project ?? session.scenario?.project ?? null
   const { versions, error: linksError, failures } = useSessionVersions(session, project, trace, journal)
   const [keeping, setKeeping] = useState<Keep | null>(null)
@@ -170,7 +168,7 @@ function SessionBody({ session, back, trace, journal, persistence, unread, stale
       />
       <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-12 px-8 pt-2 pb-12 @min-[56rem]/workspace:px-12">
         <div className="flex flex-col gap-4 empty:hidden">
-          {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
+          <HostNotice shown />
           {stale && <AsyncBanner kind="stale" detail={stale.message} />}
           {(unread.length > 0 || linksError || failures > 0) && (
             <AsyncBanner kind="partial" detail={[...unread.slice(0, 2), linksError?.message, failures > 0 ? t('{n} Commit version-link lookups failed; attribution falls back to session journal/trace evidence.', { n: failures }) : null].filter(Boolean).join(' · ')} />
