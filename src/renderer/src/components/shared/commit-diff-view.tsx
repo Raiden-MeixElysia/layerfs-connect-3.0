@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
 import { Edit, FileMinus, FilePlus } from '@/components/icons'
 
-import type { CommitDiffFile, CommitDiffPage } from '@shared/connect-data'
-import { Button } from '@/components/ui/button'
+import type { CommitDiffFile } from '@shared/connect-data'
 import { Empty, LoadError, Loading } from '@/components/projects/states'
-import { host } from '@/host/client'
+import { ReadOn } from '@/components/shared/read-on'
 import { shortId } from '@/data/format'
+import { cannotCompare, changedPathsOf, type ChangedPaths, type FileDiff, fileDiffOf, passes, readMore, type SavedVersion, type VersionDiff, versionDiffOf } from '@/host/saved-files'
+import { useSavedRead } from '@/host/use-saved-read'
 import { useI18n } from '@/i18n'
 
 const kindLook = (kind: string) => {
@@ -27,6 +27,14 @@ function Counts({ file }: { file: CommitDiffFile }) {
   )
 }
 
+/** Why a file's changed lines are not here: each reason LayerFS gives stays its own. */
+function omittedWords(reason: string | null | undefined, t: (words: string, values?: Record<string, string>) => string): string {
+  if (!reason) return t('LayerFS left out the changed lines of this file.')
+  if (/binary/i.test(reason)) return t('This is not a text file, so there are no lines to compare.')
+  if (/too.?large/i.test(reason)) return t('This file is too large to compare line by line.')
+  return t('LayerFS left out changed lines of this file: {reason}', { reason })
+}
+
 function DiffFile({ file, named }: { file: CommitDiffFile; named: boolean }) {
   const { t } = useI18n()
   const look = kindLook(file.kind)
@@ -41,10 +49,8 @@ function DiffFile({ file, named }: { file: CommitDiffFile; named: boolean }) {
           <Counts file={file} />
         </h4>
       )}
-      {file.hunksOmitted ? (
-        <p role="status" className="text-sm text-muted-foreground">{t('The file changed, but its diff text exceeded the LayerFS read budget. This is not shown as an empty diff.')}</p>
-      ) : file.lines.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('No textual line changes reported.')}</p>
+      {file.lines.length === 0 ? (
+        !file.hunksOmitted && <p className="text-sm text-muted-foreground">{t('No textual line changes reported.')}</p>
       ) : (
         <div className="max-h-[24rem] overflow-auto">
           <table className="w-max min-w-full border-collapse font-mono text-sm leading-6">
@@ -54,10 +60,10 @@ function DiffFile({ file, named }: { file: CommitDiffFile; named: boolean }) {
             </thead>
             <tbody>
               {file.lines.map((line, index) => {
-                const l = oldLine
-                const r = newLine
-                if (line.op !== '+') oldLine++
-                if (line.op !== '-') newLine++
+                const l = line.left ?? oldLine
+                const r = line.right ?? newLine
+                if (line.op !== '+') oldLine = l + 1
+                if (line.op !== '-') newLine = r + 1
                 return (
                   <tr key={index} className={line.op === '+' ? 'bg-diff-add/[0.09]' : line.op === '-' ? 'bg-diff-del/[0.08]' : undefined}>
                     <td aria-hidden="true" className="w-10 px-2 text-right align-top tabular-nums select-none text-code-line-number">{line.op === '+' ? '' : l}</td>
@@ -74,132 +80,87 @@ function DiffFile({ file, named }: { file: CommitDiffFile; named: boolean }) {
           </table>
         </div>
       )}
+      {file.hunksOmitted && <p role="status" className="text-sm text-muted-foreground">{omittedWords(file.omitted, t)}</p>}
     </article>
   )
 }
 
-/** The files a Commit changed, against the Commit before it. */
-export function CommitDiffSection({ project, branch, commitId, pathFilter, from }: { project: string; branch: string; commitId: string; pathFilter?: string; from?: string | null }) {
+const compared = (diff: VersionDiff) => diff.from !== undefined
+const named = (paths: ChangedPaths) => paths.from !== undefined
+
+/** The files a version changed, against the version before it. */
+export function CommitDiffSection({ project, branch, commitId }: { project: string; branch: string; commitId: string }) {
   const { t } = useI18n()
-  const layerEndpoint = commitId.startsWith('32') || !!from?.startsWith('32')
-  const [page, setPage] = useState<CommitDiffPage | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<Error | null>(null)
-  const [cursor, setCursor] = useState<string | null>(null)
-  const gen = useRef(0)
-
-  const load = useCallback((nextCursor?: string | null) => {
-    if (layerEndpoint) return
-    const myGen = nextCursor ? gen.current : ++gen.current
-    setLoading(true)
-    setError(null)
-    host.commitDiff(project, branch, commitId, nextCursor ?? undefined, from ?? undefined).then(
-      (result) => {
-        if (myGen !== gen.current) return
-        setPage((prev) => nextCursor && prev
-          ? { ...result, items: [...prev.items, ...result.items.filter((f) => !prev.items.some((p) => p.path === f.path))] }
-          : result)
-        setCursor(result.nextCursor)
-      },
-      (err: unknown) => {
-        if (myGen !== gen.current) return
-        setError(err instanceof Error ? err : new Error(String(err)))
-      },
-    ).finally(() => { if (myGen === gen.current) setLoading(false) })
-  }, [project, branch, commitId, from, layerEndpoint])
-
-  useEffect(() => {
-    setPage(null)
-    setCursor(null)
-    setError(null)
-    if (!layerEndpoint) load(null)
-    else gen.current++
-  }, [commitId, load, layerEndpoint])
-
-  if (layerEndpoint || error?.message.includes('takes two saved Commits'))
-    return <p role="status" className="text-sm text-muted-foreground">{t('LayerFS commit.diff compares two saved Commits and cannot use a Layer as either endpoint. Compare files from the Files tab instead.')}</p>
-  const visible = page ? (pathFilter ? page.items.filter((file) => file.path === pathFilter) : page.items) : []
+  const version = { branch, id: commitId }
+  const resource = versionDiffOf(project, version)
+  const diff = useSavedRead(resource, compared)
+  // When its lines were refused, the names of its files may still be had.
+  const refused = diff?.from === undefined && diff?.error && !cannotCompare(diff.error) && !passes(diff.error) ? diff.error : null
+  const names = useSavedRead(refused ? changedPathsOf(project, version) : null, named)
+  if (!diff) return null
+  const { items, next, error, from, cutShort } = diff
+  if (from === undefined) {
+    if (!error) return <Loading label={t('Reading Commit diff…')} />
+    if (cannotCompare(error)) return <p role="status" className="text-sm text-muted-foreground">{t('This LayerFS cannot compare versions on main. Their files are in the Files tab.')}</p>
+    return (
+      <section aria-label={t('Commit diff')} className="flex min-w-0 flex-col gap-6">
+        <LoadError error={error} what={t('the Commit diff')} onRetry={() => readMore(resource)} />
+        {names && names.items.length > 0 && <ChangedNames names={names} onMore={() => readMore(changedPathsOf(project, version))} />}
+      </section>
+    )
+  }
+  if (items.length === 0 && next === null && !cutShort)
+    return from === null
+      ? <p role="status" className="text-sm text-muted-foreground">{t('This is the first version. There is none before it to compare with.')}</p>
+      : <Empty icon={Edit} title={t('No changed files')} />
   return (
     <section aria-label={t('Commit diff')} className="flex min-w-0 flex-col gap-6">
-      {error && <LoadError error={error} what={t('the Commit diff')} onRetry={() => load(null)} />}
-      {!page && loading && <Loading label={t('Reading Commit diff…')} />}
-      {page && visible.length === 0 && !error && !loading && <Empty icon={Edit} title={t('No changed files')} />}
-      {visible.map((file) => <DiffFile key={file.path} file={file} named />)}
-      {cursor && <Button variant="outline" size="sm" className="self-start" disabled={loading} onClick={() => load(cursor)}>{loading ? t('Loading…') : t('Load more diff')}</Button>}
+      {items.map((file) => <DiffFile key={file.path} file={file} named />)}
+      <ReadOn list={diff} onMore={() => readMore(resource)} />
+      {cutShort && <p role="status" className="text-sm text-muted-foreground">{t('There are more changed files, but LayerFS did not say where to read on.')}</p>}
     </section>
   )
 }
 
-/** One file against an earlier saved version of it. */
-export function FileDiffSection({ project, branch, path, head, left, leftBranch }: {
-  project: string
-  branch: string
-  path: string
-  head?: string | null
-  left?: string | null
-  leftBranch: string
-}) {
+function ChangedNames({ names, onMore }: { names: ChangedPaths; onMore: () => void }) {
   const { t } = useI18n()
-  const [files, setFiles] = useState<CommitDiffFile[]>([])
-  const [pageNum, setPageNum] = useState(1)
-  const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<Error | null>(null)
-  const gen = useRef(0)
+  return (
+    <>
+      <ul aria-label={t('Changed files')} className="flex min-w-0 flex-col gap-3">
+        {names.items.map(({ path, kind }) => {
+          const look = kindLook(kind)
+          return (
+            <li key={path} className="flex min-w-0 items-center gap-3 text-sm" title={path}>
+              <look.icon role="img" aria-label={t(look.label)} />
+              <span className="min-w-0 truncate">{path.replace(/^\//, '')}</span>
+            </li>
+          )
+        })}
+      </ul>
+      <ReadOn list={names} onMore={onMore} />
+    </>
+  )
+}
 
-  const load = useCallback((nextPage: number, append: boolean) => {
-    if (!left) return
-    const myGen = append ? gen.current : ++gen.current
-    setLoading(true)
-    setError(null)
-    host.fileQuery(project, { kind: 'compare', branch, path, pin: head || undefined, left: left || undefined, rightBranch: leftBranch, size: 200, page: nextPage }).then(
-      (res) => {
-        if (myGen !== gen.current) return
-        const rawRows = Array.isArray(res?.rows) ? (res.rows as Record<string, unknown>[]) : []
-        const lines = rawRows.map((r) => ({
-          op: (r.op === '+' || r.op === '-' ? r.op : ' ') as '+' | '-' | ' ',
-          text: String(r.text ?? ''),
-        }))
-        const resFile: CommitDiffFile = {
-          path,
-          kind: String(res?.change_kind || 'Modified'),
-          hunksOmitted: !!res?.omission_reason,
-          lines,
-        }
-        setFiles((prev) => {
-          if (!append || prev.length === 0) return [resFile]
-          return [{ ...resFile, hunksOmitted: prev[0].hunksOmitted || resFile.hunksOmitted, lines: [...prev[0].lines, ...resFile.lines] }]
-        })
-        setPageNum(nextPage)
-        setHasMore(!!res?.has_more)
-      },
-      (err: unknown) => {
-        if (myGen !== gen.current) return
-        setError(err instanceof Error ? err : new Error(String(err)))
-      },
-    ).finally(() => { if (myGen === gen.current) setLoading(false) })
-  }, [project, branch, path, head, left, leftBranch])
+const opened = (diff: FileDiff) => diff.items.length > 0
 
-  useEffect(() => {
-    setFiles([])
-    setPageNum(1)
-    setHasMore(false)
-    setError(null)
-    if (left) load(1, false)
-    else gen.current++
-  }, [load, left])
-
-  if (!left) return <p role="status" className="text-sm text-muted-foreground">{t('No earlier saved version of this file to compare against.')}</p>
+/** One file's lines against an earlier version of it; `from` is null when there is none. */
+export function FileDiffSection({ project, path, from, to }: { project: string; path: string; from: SavedVersion | null; to: SavedVersion }) {
+  const { t } = useI18n()
+  const resource = from && fileDiffOf(project, from, to, path)
+  const diff = useSavedRead(resource, opened)
+  if (!from || !resource || !diff) return <p role="status" className="text-sm text-muted-foreground">{t('No earlier saved version of this file to compare against.')}</p>
+  const { items, next, error, kind, omitted } = diff
+  const file: CommitDiffFile = { path, kind, hunksOmitted: omitted !== null, omitted, lines: [...items] }
   return (
     <section aria-label={t('File diff')} className="flex min-w-0 flex-col gap-3">
       <p className="flex items-center gap-3 text-sm text-muted-foreground">
-        {t('vs')} <code title={left}>{shortId(left)}</code>
-        {files.map((file) => <Counts key={file.path} file={file} />)}
+        {t('vs')} <code title={from.id}>{shortId(from.id)}</code>
+        <Counts file={file} />
       </p>
-      {error && <LoadError error={error} what={t('File diff')} onRetry={() => load(1, false)} />}
-      {!error && loading && files.length === 0 && <Loading label={t('Reading…')} />}
-      {!error && files.map((file) => <DiffFile key={file.path} file={file} named={false} />)}
-      {hasMore && !error && <Button variant="outline" size="sm" className="self-start" disabled={loading} onClick={() => load(pageNum + 1, true)}>{loading ? t('Loading…') : t('Load more diff')}</Button>}
+      {items.length > 0 || next === null
+        ? <><DiffFile file={file} named={false} /><ReadOn list={diff} onMore={() => readMore(resource)} /></>
+        : error ? <LoadError error={error} what={t('File diff')} onRetry={() => readMore(resource, opened)} /> : <Loading label={t('Reading…')} />}
     </section>
   )
 }

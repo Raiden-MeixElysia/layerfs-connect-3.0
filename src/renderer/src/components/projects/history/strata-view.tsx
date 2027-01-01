@@ -7,6 +7,8 @@ import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, u
 import { Glide } from '@/components/motion/glide'
 import { type PlateSpot, spotOf, takePlates, useLeavePlates } from '@/components/strata/flight'
 import { Slab, slabHalfWidth } from '@/components/strata/slab'
+import { ReadOn } from '@/components/shared/read-on'
+import type { Line } from '@/data/history-lines'
 import type { Stratum } from '@/data/strata'
 import { ago, when } from '@/data/format'
 
@@ -27,26 +29,37 @@ const TILES = [[-0.41, 0.13, 0.82, 0.28], [-0.13, -0.15, 0.54, 0.22], [-0.41, -0
 interface FlightSpot extends PlateSpot {
   /** The height its name was at. */
   nameY?: number
+  /** How much of it showed, in this stack; from another page a plate comes whole. */
+  seen?: number
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 const smooth = (n: number) => n * n * (3 - 2 * n)
 
+/** Versions that were not read yet, and the way to them. */
+export interface Older {
+  line: Line
+  onRead: () => void
+}
+
 interface StrataViewProps {
   /** The plate this whole stack is one page up. */
   whole: string
   items: readonly Stratum[]
+  /** Where the stack has versions that were not read: under `at` of its items. They take one row, whatever their number. */
+  older: (Older & { at: number }) | null
   /** The place in the stack everything follows; whole numbers are versions. */
   position: Glide
   /** The version nearest to it. */
   index: number
 }
 
-export function StrataView({ whole, items, position, index }: StrataViewProps) {
+export function StrataView({ whole, items, older, position, index }: StrataViewProps) {
   useI18n()
   const box = useRef<HTMLDivElement>(null)
   const plates = useRef(new Map<string, SVGGElement>())
   const labels = useRef(new Map<string, HTMLLIElement>())
+  const under = useRef<HTMLDivElement>(null)
   const byKeys = useRef(false)
   const [size, setSize] = useState({ w: 0, h: 0 })
   useLayoutEffect(() => {
@@ -59,16 +72,21 @@ export function StrataView({ whole, items, position, index }: StrataViewProps) {
     return () => observer.disconnect()
   }, [])
 
+  const gap = older?.at ?? Infinity
+  const count = items.length + (older ? 1 : 0)
+  /** The row a place in the stack is on: what lies under the unread versions is one row further down. */
+  const rowOf = useCallback((at: number) => at + clamp(at - gap + 1, 0, 1), [gap])
+
   const { edge, cx, names, pull, rows, top } = useMemo(() => {
     const edge = Math.round(clamp(Math.min(size.h * 0.46, (size.w - NAMES - 48) / 2.1), 112, 256) / 4) * 4
     const pull = edge * 0.36
     const rows = Math.max(1, Math.floor((size.h - edge - DEPTH - 8) / GAP) + 1)
-    const spare = Math.max(0, size.h - edge - DEPTH - (Math.min(rows, items.length) - 1) * GAP)
+    const spare = Math.max(0, size.h - edge - DEPTH - (Math.min(rows, count) - 1) * GAP)
     const cx = slabHalfWidth(edge) + 4
     return { edge, pull, rows, cx, top: edge / 2 + Math.min(spare / 2, 48), names: cx * 2 + pull * 0.866 + 32 }
-  }, [size, items.length])
-  const lowest = Math.max(0, items.length - rows)
-  const startAt = useCallback((at: number) => clamp(at - ABOVE, 0, lowest), [lowest])
+  }, [size, count])
+  const lowest = Math.max(0, count - rows)
+  const startAt = useCallback((at: number) => clamp(rowOf(at) - ABOVE, 0, lowest), [rowOf, lowest])
   const [first, setFirst] = useState(() => Math.floor(startAt(position.value)))
   const seen = items.slice(Math.max(0, first - SPARE), first + rows + SPARE)
 
@@ -88,12 +106,20 @@ export function StrataView({ whole, items, position, index }: StrataViewProps) {
     const named = air ? 1 - (1 - air.named) * away : 1
     drawn.current.clear()
     const frame = air && box.current ? box.current.getBoundingClientRect() : null
+    const shownAt = (row: number) => clamp(1 - Math.max(-row, row - (rows - 1)), 0, 1)
+    if (under.current) {
+      // Out of sight it waits just past the last row: further down it would make the page longer.
+      const row = clamp(gap - start, -1, rows)
+      under.current.style.transform = `translateY(${top + row * GAP - 16}px)`
+      under.current.style.opacity = String(shownAt(row) * named * (1 - away))
+      under.current.style.visibility = shownAt(row) > 0 ? '' : 'hidden'
+    }
     const from = Math.max(0, lead - SPARE)
     items.slice(from, lead + rows + SPARE).forEach((s, k) => {
       const i = from + k
-      const row = i - start
+      const row = rowOf(i) - start
       const near = smooth(Math.max(0, 1 - Math.abs(i - at)))
-      const shown = clamp(1 - Math.max(-row, row - (rows - 1)), 0, 1)
+      const shown = shownAt(row)
       let x = cx + pull * 0.866 * near
       let y = top + row * GAP + pull * 0.5 * near
       let scale = 1
@@ -104,9 +130,10 @@ export function StrataView({ whole, items, position, index }: StrataViewProps) {
         scale += (spot.edge / edge - 1) * away
       }
       const plate = plates.current.get(s.id)
+      const seen = spot ? shown + ((spot.seen ?? 1) - shown) * away : shown * (1 - away)
       if (plate) {
         plate.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
-        plate.style.opacity = String(spot ? 1 - (1 - shown) * (1 - away) : shown * (1 - away))
+        plate.style.opacity = String(seen)
         plate.style.setProperty('--accent-on', String(near))
         plate.style.setProperty('--solid', String(1 - clamp(at - i, 0, 1)))
       }
@@ -115,12 +142,12 @@ export function StrataView({ whole, items, position, index }: StrataViewProps) {
       if (label) {
         if (spot?.nameY !== undefined && frame) nameY += (spot.nameY - frame.top - nameY) * away
         label.style.transform = `translateY(${nameY - 16}px)`
-        label.style.opacity = String(shown * named)
+        label.style.opacity = String(spot && spot.seen === undefined ? shown * named : seen * named)
         label.style.setProperty('--near', String(near))
       }
-      drawn.current.set(s.id, { x, y, edge: edge * scale, nameY })
+      drawn.current.set(s.id, { x, y, edge: edge * scale, nameY, seen })
     })
-  }, [position, startAt, items, rows, cx, pull, top, edge, whole])
+  }, [position, startAt, rowOf, gap, items, rows, cx, pull, top, edge, whole])
 
   const setOff = (from: Map<string, FlightSpot>, named: number, pace: number) => {
     flight.current?.glide.stop()
@@ -130,24 +157,26 @@ export function StrataView({ whole, items, position, index }: StrataViewProps) {
     glide.onRest(() => { flight.current = null; drawNow.current() })
     glide.to(1)
   }
-  const laid = useRef<{ edge: number; top: number } | null>(null)
+  const laid = useRef<{ edge: number; top: number; items: readonly Stratum[] } | null>(null)
   useLayoutEffect(() => {
     if (size.w === 0 || !box.current) return
     const was = laid.current
-    laid.current = { edge, top }
+    laid.current = { edge, top, items }
     if (!was) {
       const from = takePlates()
       if (from) setOff(from, 0, 0)
       return
     }
-    if (was.edge === edge && was.top === top) return
+    // Older versions came in under it: they fade in, and a stack that stood on its floor makes way.
+    const grown = was.items.length < items.length && was.items.every((s, i) => s.id === items[i].id)
+    if (was.edge === edge && was.top === top && !grown) return
     const frame = box.current.getBoundingClientRect()
     const from = new Map([...drawn.current].map(([id, { nameY = 0, ...spot }]) => [id, { ...spot, x: frame.left + spot.x, y: frame.top + spot.y, nameY: frame.top + nameY }]))
     const air = flight.current
     const done = air?.glide.value ?? 1
     setOff(from, air ? 1 - (1 - air.named) * (1 - done) : 1, air && done < 1 ? air.glide.pace / (1 - done) : 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size, edge, top])
+  }, [size, edge, top, items])
   const drawNow = useRef(draw)
   drawNow.current = draw
   useLayoutEffect(draw)
@@ -165,17 +194,16 @@ export function StrataView({ whole, items, position, index }: StrataViewProps) {
   })
   useEffect(() => () => flight.current?.glide.stop(), [])
 
-  const count = useRef(items.length)
-  count.current = items.length
+  const last = useRef(items.length - 1)
+  last.current = items.length - 1
   useEffect(() => {
     const el = box.current
     if (!el) return
     let still: ReturnType<typeof setTimeout> | undefined
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
-      const last = count.current - 1
       const by = (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY) / TRAVEL
-      const to = clamp(position.target + by, 0, last)
+      const to = clamp(position.target + by, 0, last.current)
       // At either end the page scrolls on.
       if (to === position.target && Math.abs(position.value - to) < 0.01) return
       event.preventDefault()
@@ -238,6 +266,11 @@ export function StrataView({ whole, items, position, index }: StrataViewProps) {
               )
             })}
           </ol>
+          {older && (
+            <div ref={under} className="absolute top-0 right-0" style={{ left: names }}>
+              <ReadOn list={older.line} onMore={older.onRead} label={t('Earlier versions')} />
+            </div>
+          )}
         </>
       )}
     </div>

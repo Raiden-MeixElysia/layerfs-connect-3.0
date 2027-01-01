@@ -2,10 +2,12 @@
 // Read a few projects at a time. Each answer is kept for the project's own page, which opens on
 // it while it reads afresh, so a stack that was pressed never leaves the screen.
 import { useEffect, useState } from 'react'
-import { type CommitInfo, projectKey, type ProjectSummary } from '@shared/host-api'
+import { projectKey, type ProjectSummary } from '@shared/host-api'
 
+import { asError } from '@/data/paged'
 import { host } from '@/host/client'
-import { keepAnswer, lastAnswer } from '@/host/use-host'
+import { keepAnswer } from '@/host/use-host'
+import { beginHistory } from '@/host/use-project-history'
 
 export interface ProjectVersion {
   id: string
@@ -30,12 +32,6 @@ const AT_ONCE = 4
 /** As last read, so coming back to Projects finds every stack where it was. */
 let seen: Readonly<Record<string, ProjectDetail>> = {}
 
-const asError = (reason: unknown) => (reason instanceof Error ? reason : new Error(String(reason)))
-
-const mainKey = (project: string) => `main:${project}`
-/** The newest versions on a project's main Branch, as far as this window has read them. */
-export const knownMain = (project: string) => lastAnswer<CommitInfo[]>(mainKey(project)) ?? []
-
 async function readDetail(key: string): Promise<ProjectDetail> {
   const state = await host.project(key)
   keepAnswer(`project:${key}`, state)
@@ -43,9 +39,9 @@ async function readDetail(key: string): Promise<ProjectDetail> {
   const refused = state.project.refusal && state.project.refusal.code !== 'Busy'
   if (!branch || state.project.refusal) return { state: refused ? 'error' : 'loaded', branch: branch?.name ?? null, versions: [], moreVersions: false }
   try {
-    const page = await host.history(key, { branch: branch.name })
+    const page = await host.history(key, branch.name)
     const items = page.items ?? []
-    if (branch.name === 'main') keepAnswer(mainKey(key), items)
+    if (branch.name === 'main') beginHistory(key, state, page)
     return { state: 'loaded', branch: branch.name, versions: items.map((item) => ({ id: item.id, message: item.message ?? '', at: item.at })), moreVersions: !!page.next }
   } catch (reason) {
     return { state: branch.head ? 'loaded' : 'error', branch: branch.name, versions: [], moreVersions: false, error: asError(reason) }

@@ -1,7 +1,7 @@
 import { t, useI18n } from '@/i18n'
 import { AlertCircle, Crosshairs, X } from '@/components/icons'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { type CommitInfo, type LayerInfo, type ProjectState } from '@shared/host-api'
+import type { ProjectState } from '@shared/host-api'
 
 import { Glide } from '@/components/motion/glide'
 import { Segmented } from '@/components/motion/tabs'
@@ -13,13 +13,15 @@ import { StrataView } from '@/components/projects/history/strata-view'
 import { Timeline } from '@/components/projects/history/timeline'
 import { VersionSummary } from '@/components/projects/history/version-summary'
 import { AsyncBanner, Empty, LoadError, Loading } from '@/components/projects/states'
+import { refusalOf } from '@/components/refusal'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { host } from '@/host/client'
+import { HostError } from '@/host/client'
+import { isLayerId } from '@/host/saved-files'
 import { useHostQuery } from '@/host/use-host'
-import { knownMain } from '@/host/use-project-details'
-import { type ForkTree, ancestry, buildForkTree } from '@/data/forks'
+import { findVersion, type ProjectHistory, readOlder, refreshHistory, treeOf, useProjectHistory } from '@/host/use-project-history'
+import { type ForkTree, ancestry } from '@/data/forks'
 import { ago, shortId, when } from '@/data/format'
 import { carryIndex, type HistoryItem, strataOf, timelineOf } from '@/data/strata'
 import { sortByLabelLength } from '@/lib/utils'
@@ -30,7 +32,8 @@ const FILTERS: { id: BranchFilter; label: string }[] = [
   { id: 'done', label: 'Finished branches' },
 ]
 
-const isLayerItem = (c: CommitInfo) => c.savedKind === 'layer' || c.ref?.kind === 'Layer' || c.id.startsWith('32')
+/** How close to the last version that was read the reader comes before the ones under it are read too. */
+const NEAR = 4
 
 interface HistoryTabProps {
   project: string
@@ -44,121 +47,31 @@ interface HistoryTabProps {
   onItemChange?: (item?: HistoryItem) => void
 }
 
-interface HistoryRead {
-  state: ProjectState
-  commits: Record<string, CommitInfo[]>
-  partialErrors: string[]
-}
-
-const lastRead = new Map<string, HistoryRead>()
-
-/** One history out of the project's state, main's versions and the other Branches' Commits; `before` fills in what this read did not say. */
-function mergeRead(state: ProjectState, main: readonly CommitInfo[], side: Record<string, CommitInfo[]>, before?: HistoryRead): HistoryRead {
-  const layers = new Map<string, LayerInfo>()
-  for (const l of before?.state.layers ?? []) layers.set(l.id, l)
-  for (const l of state.layers) layers.set(l.id, { ...layers.get(l.id), ...l, at: l.at ?? layers.get(l.id)?.at ?? null })
-  for (const item of main) {
-    if (!isLayerItem(item)) continue
-    const sourceBranch = (item as CommitInfo & { sourceBranch?: string | null }).sourceBranch
-    const known = layers.get(item.id)
-    layers.set(item.id, {
-      id: item.id,
-      message: item.message || known?.message || '',
-      at: item.at ?? known?.at ?? null,
-      from: sourceBranch && state.branches.some((b) => b.name === sourceBranch) ? sourceBranch : (known?.from ?? null),
-    })
-  }
-  const commits: Record<string, CommitInfo[]> = Object.fromEntries(
-    state.branches.filter((b) => b.name !== 'main').map((b) => [b.name, side[b.name] ?? before?.commits[b.name] ?? []]),
-  )
-  commits.main = main.filter((item) => !isLayerItem(item))
-  return { state: { ...state, layers: [...layers.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)) }, commits, partialErrors: [] }
-}
-
 export function HistoryTab({ project, tick = 0, state: given, onOpenSession, ...rest }: HistoryTabProps) {
   const { locale } = useI18n()
-  const [extra, setExtra] = useState<CommitInfo[]>([])
-  const q = useHostQuery(async () => {
-    const before = lastRead.get(project)
-    const state = given ?? (await host.project(project))
-    const heads = new Map(before?.state.branches.map((b) => [b.name, b.head]))
-    const movedSide = state.branches
-      .filter((b) => b.name !== 'main' && (!before?.commits[b.name] || heads.get(b.name) !== b.head))
-      .map((b) => b.name)
-    const sidePromise = movedSide.length > 0 ? host.branchCommits(project, movedSide) : Promise.resolve<Record<string, CommitInfo[]>>({})
-    const mainPromise = host.history(project, { branch: 'main' })
-    const [sideResult, mainResult] = await Promise.allSettled([sidePromise, mainPromise])
-    const partialErrors: string[] = []
-    const fresh = sideResult.status === 'fulfilled' ? sideResult.value : {}
-    if (sideResult.status === 'rejected') partialErrors.push(String(sideResult.reason?.message ?? sideResult.reason))
-    const mainItems = mainResult.status === 'fulfilled' ? (mainResult.value.items ?? []) : []
-    if (mainResult.status === 'rejected') partialErrors.push(String(mainResult.reason?.message ?? mainResult.reason))
-    if (state.project.refusal) partialErrors.push(`${state.project.refusal.code}: ${state.project.refusal.message}`)
+  // It opens on what is known of it: main's stack, which the reader just pressed on the page before.
+  const history = useProjectHistory(project)
+  const q = useHostQuery(() => refreshHistory(project, given), [project, given, tick])
+  // The tree holds words ("3 h ago") in the chosen language.
+  const tree = useMemo(() => history && treeOf(history), [history, locale])
 
-    const read: HistoryRead = { ...mergeRead(state, mainItems, fresh, before), partialErrors }
-    lastRead.set(project, read)
-    return read
-  }, [project, given, tick], `history-v2:${project}`)
-
-  // Until it is read, what the page before knew of it: main's stack, which the reader just pressed.
-  const known = useMemo(() => {
-    const main = knownMain(project)
-    return given && main.length > 0 ? mergeRead(given, main, {}) : undefined
-  }, [given, project])
-  const read = q.data ?? (q.error ? undefined : known)
-  const opening = !q.data
-
-  const tree = useMemo(() => {
-    if (!read) return undefined
-    if (!extra.length) return buildForkTree(read.state, read.commits)
-    const merged: Record<string, CommitInfo[]> = { ...read.commits }
-    for (const item of extra) {
-      if (isLayerItem(item)) continue
-      const target = item.branch && read.state.branches.some((b) => b.name === item.branch) ? item.branch : 'main'
-      const list = merged[target] ?? []
-      if (!list.some((c) => c.id === item.id)) merged[target] = [item, ...list]
-    }
-    const extraLayers: LayerInfo[] = extra
-      .filter(isLayerItem)
-      .map((c) => ({ id: c.id, message: c.message, at: c.at, from: (c as CommitInfo & { sourceBranch?: string | null }).sourceBranch ?? (c.branch !== 'main' ? c.branch : null) }))
-    const state: ProjectState = {
-      ...read.state,
-      layers: [...extraLayers, ...read.state.layers.filter((l) => !extraLayers.some((e) => e.id === l.id))],
-    }
-    return buildForkTree(state, merged)
-  }, [read, extra, locale])
-
-  const readMissing = async (branchName: string, commitId: string) => {
-    const res = await host.history(project, { branch: branchName, commit: commitId })
-    if (res.item) setExtra((all) => [...all.filter((c) => c.id !== res.item!.id), { ...res.item!, changes: res.changes ?? res.item!.changes ?? [], branch: res.item!.branch || branchName }])
-    else throw new Error(t('LayerFS returned no Commit for this id on Branch {branch}.', { branch: branchName }))
-  }
-
-  if (!tree || !read) {
+  if (!history || !tree) {
     if (q.error) return <LoadError error={q.error} what={t("this project's history")} onRetry={q.reload} />
     return <Loading label={t('Reading Branches and Commits')} />
   }
-  const partial = read.partialErrors.length > 0 ? read.partialErrors.join(' · ') : q.error?.message
-  if (read.state.branches.length === 0 && tree.layers.length === 0 && tree.commits.size === 0) {
-    return (
-      <div className="flex flex-col gap-3">
-        {partial && <AsyncBanner kind="partial" detail={partial} />}
-        <Empty icon={Crosshairs} title={t('No history yet')} />
-      </div>
-    )
+  const { refusal } = history.state.project
+  const reason = (error: unknown) => { const { code, message } = refusalOf(error); return `${code}: ${message}` }
+  const partial = [...(refusal ? [reason(refusal)] : []), ...Object.entries(history.refused).map(([name, error]) => `${name} · ${reason(error)}`), ...(q.error ? [q.error.message] : [])].join(' · ')
+  if (tree.layers.length === 0 && tree.commits.size === 0) {
+    const failed = history.refused.main ?? (refusal ? new HostError(refusal.code, refusal.message, 409, refusal.detail ?? null) : null)
+    return failed
+      ? <LoadError error={failed} what={t("this project's history")} onRetry={q.reload} />
+      : <Empty icon={Crosshairs} title={t('No history yet')} />
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       {partial && <AsyncBanner kind="partial" detail={partial} />}
-      <HistoryBody
-        key={`${project}:${rest.initialItem?.id ?? ''}`}
-        project={project}
-        tree={tree}
-        opening={opening}
-        {...rest}
-        onOpenSession={onOpenSession}
-        onLoadMissing={readMissing}
-      />
+      <HistoryBody key={`${project}:${rest.initialItem?.id ?? ''}`} project={project} tree={tree} lines={history.lines} opening={history.opening} {...rest} onOpenSession={onOpenSession} />
     </div>
   )
 }
@@ -176,6 +89,8 @@ function branchOf(tree: ForkTree, item?: HistoryItem): string | null {
 interface HistoryBodyProps {
   project: string
   tree: ForkTree
+  /** What was read of each Branch. */
+  lines: ProjectHistory['lines']
   /** Only main is known yet: the other Branches and the timeline wait. */
   opening: boolean
   branch?: string
@@ -184,10 +99,9 @@ interface HistoryBodyProps {
   initialBranch?: string
   initialItem?: HistoryItem
   onOpenSession?: (sessionId: string, title?: string) => void
-  onLoadMissing: (branch: string, commitId: string) => Promise<void>
 }
 
-function HistoryBody({ project, tree, opening, branch, onBranchChange, onItemChange, initialBranch, initialItem, onOpenSession, onLoadMissing }: HistoryBodyProps) {
+function HistoryBody({ project, tree, lines, opening, branch, onBranchChange, onItemChange, initialBranch, initialItem, onOpenSession }: HistoryBodyProps) {
   const { t } = useI18n()
   const firstFocus = () => {
     const at = branchOf(tree, initialItem)
@@ -211,8 +125,7 @@ function HistoryBody({ project, tree, opening, branch, onBranchChange, onItemCha
   })
   const expanded = useMemo(() => new Set(tree.order.filter((n) => !collapsed.has(n))), [tree, collapsed])
 
-  const strata = useMemo(() => strataOf(tree, focus), [tree, focus])
-  const items = strata.items
+  const { items, unread } = useMemo(() => strataOf(tree, focus), [tree, focus])
   const events = useMemo(() => timelineOf(tree), [tree])
   const order = useMemo(() => new Map(events.map((e, i) => [e.id, i])), [events])
 
@@ -231,6 +144,8 @@ function HistoryBody({ project, tree, opening, branch, onBranchChange, onItemCha
     const was = before.current
     before.current = items
     if (was === items || items.length === 0) return
+    // Older versions came in under it: whatever moves goes on moving.
+    if (was.length > 0 && was.length < items.length && was.every((s, i) => s.id === items[i].id)) return
     const moving = position.target - position.value
     const same = carryIndex(was, items, position.value)
     position.hold(same ?? 0)
@@ -239,6 +154,21 @@ function HistoryBody({ project, tree, opening, branch, onBranchChange, onItemCha
     else position.to(Math.max(0, wanted))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items])
+
+  // Under the last version that was read there are others. They are read as the reader nears them,
+  // once for each place the reader stops at, or when asked for.
+  const line = unread && lines[unread.branch]
+  const fork = unread && ancestry(tree, focus).find((b) => b.parent === unread.branch)?.forkedFrom?.id
+  const wanted = fork && !line?.items.some((c) => c.id === fork) ? fork : undefined
+  const readUnder = (name: string) => void readOlder(project, name, name === unread?.branch ? wanted : undefined)
+  const place = unread && index >= unread.at - NEAR ? `${focus}:${unread.at}:${index}` : null
+  const asked = useRef<string | null>(null)
+  useEffect(() => {
+    if (!place || opening || !unread || !line || line.reading || line.error || asked.current === place) return
+    asked.current = place
+    readUnder(unread.branch)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place, opening, line])
 
   const choose = (item?: HistoryItem) => {
     setPicked(item)
@@ -282,7 +212,11 @@ function HistoryBody({ project, tree, opening, branch, onBranchChange, onItemCha
 
   const found = branchOf(tree, missing)
   useEffect(() => {
-    if (found && missing) setFocus(found, normItem(tree, missing))
+    if (!found || !missing) return
+    const item = normItem(tree, missing)
+    setFocus(found, item)
+    // It came in under the stack on show, which has no reason of its own to move.
+    if (found === focus) position.to(items.findIndex((s) => s.id === item.id))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found])
 
@@ -291,7 +225,8 @@ function HistoryBody({ project, tree, opening, branch, onBranchChange, onItemCha
     setMissingBusy(true)
     setMissingError(null)
     try {
-      await onLoadMissing(branchOf(tree, missing) ?? focus, missing.id)
+      const on = isLayerId(missing.id) ? 'main' : focus
+      if (!(await findVersion(project, on, missing.id))) throw new Error(t('LayerFS returned no Commit for this id on Branch {branch}.', { branch: on }))
     } catch (err) {
       setMissingError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -335,17 +270,19 @@ function HistoryBody({ project, tree, opening, branch, onBranchChange, onItemCha
           item={missing}
           busy={missingBusy}
           error={missingError}
-          readLabel={missingBusy ? t('Reading…') : t('Read Commit by id on {branch}', { branch: focus })}
+          readLabel={missingBusy ? t('Reading…') : t('Read Commit by id on {branch}', { branch: isLayerId(missing.id) ? 'main' : focus })}
           onRead={() => void readMissingById()}
           onDismiss={() => choose(undefined)}
         />
       )}
       {!chosen ? (
-        <Empty icon={Crosshairs} title={t('No versions on this Branch')} />
+        line?.error ? <LoadError error={line.error} what={t("this project's history")} onRetry={() => readUnder(unread!.branch)} />
+          : unread ? <Loading label={t('Reading Branches and Commits')} />
+            : <Empty icon={Crosshairs} title={t('No versions on this Branch')} />
       ) : (
         <>
           <div className="grid min-h-56 flex-1 grid-cols-[minmax(0,1fr)_15rem] gap-8 @min-[56rem]/history:grid-cols-[minmax(0,1fr)_20rem] @min-[56rem]/history:gap-12">
-            <StrataView whole={`project:${project}`} items={items} position={position} index={index} />
+            <StrataView whole={`project:${project}`} items={items} older={unread && line ? { at: unread.at, line, onRead: () => readUnder(unread.branch) } : null} position={position} index={index} />
             <section aria-label={t('{value1} detail', { value1: t(chosen.kind === 'layer' ? 'Layer' : 'Commit') })} className="no-scrollbar -mx-1 min-h-0 overflow-y-auto px-1 py-4">
               {(!missing || opening) && (
                 <VersionSummary
@@ -370,6 +307,7 @@ function HistoryBody({ project, tree, opening, branch, onBranchChange, onItemCha
             items={items}
             position={position}
             chosen={chosen}
+            older={tree.unread.has('main') && lines.main ? { line: lines.main, onRead: () => readUnder('main') } : null}
             onPick={(event) => setFocus(event.branch, { kind: event.kind, id: event.id })}
             onFocusBranch={(name) => setFocus(name)}
           />

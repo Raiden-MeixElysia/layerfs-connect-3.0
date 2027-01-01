@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { carryIndex, columnOf, indexAt, NAME_ROW, placeAt, platesFor, strataOf, timelineOf } from '../src/renderer/src/data/strata.ts'
+import { load } from './support/renderer.mjs'
 
-const commit = (id, branch, at, files = 1) => ({ id, branch, message: `m-${id}`, at, changes: Array.from({ length: files }, (_, i) => ({ path: `f${i}`, kind: 'modified' })) })
-const layer = (id, at) => ({ id, message: `m-${id}`, at, changes: [] })
+const { carryIndex, columnOf, indexAt, NAME_ROW, placeAt, platesFor, strataOf, timelineOf } = await load('@/data/strata')
+const { buildForkTree } = await load('@/data/forks')
+
+const commit = (id, branch, at, files = 1) => ({ id, branch, message: `m-${id}`, at, order: at, changes: Array.from({ length: files }, (_, i) => ({ path: `f${i}`, kind: 'modified' })) })
+const layer = (id, at) => ({ id, message: `m-${id}`, at, order: at, changes: [] })
 
 /** main: L1(10) L2(30) L3(60); login forks at L2: a(40) b(50); device forks at login's a: c(55). */
 function tree() {
@@ -17,6 +20,7 @@ function tree() {
       ['device', { name: 'device', parent: 'login', forkedFrom: { kind: 'commit', id: 'a' }, commits: commits.device }],
     ]),
     commits: new Map(Object.values(commits).flat().map((c) => [c.id, c])),
+    unread: new Map(),
   }
 }
 const ids = (items) => items.map((s) => s.id)
@@ -28,13 +32,48 @@ test('a stack holds the Branch, then only what lies under each fork point', () =
   assert.deepEqual(strataOf(tree(), 'login').items.map((s) => [s.kind, s.branch, s.changes]), [['commit', 'login', 3], ['commit', 'login', 1], ['layer', 'main', 0], ['layer', 'main', 0]])
 })
 
-test('a fork point outside the loaded history ends the stack and is reported', () => {
+test('a fork point that was not read ends the stack, and the Branch it is on is the one to read on', () => {
   const t = tree()
-  t.branches.get('login').forkedFrom.id = 'gone'
-  assert.deepEqual(strataOf(t, 'login'), { items: strataOf(tree(), 'login').items.slice(0, 2), missingFork: 'gone' })
+  t.branches.get('login').forkedFrom.id = 'older'
+  assert.deepEqual(strataOf(t, 'login'), { items: strataOf(tree(), 'login').items.slice(0, 2), unread: null }, 'main was read whole: nothing more to ask for')
+  t.unread = new Map([['main', 'L1']])
+  assert.deepEqual(strataOf(t, 'login').unread, { branch: 'main', at: 2 })
   assert.deepEqual(ids(strataOf(t, 'device').items), ['c', 'a'])
-  assert.equal(strataOf(t, 'device').missingFork, 'gone')
+  assert.deepEqual(strataOf(t, 'device').unread, { branch: 'main', at: 2 })
   assert.throws(() => strataOf(t, 'nope'), /nope/)
+})
+
+test('a stack says where versions are missing from it, and never closes the gap', () => {
+  const t = tree()
+  t.unread = new Map([['main', 'L1']])
+  assert.deepEqual(strataOf(t, 'main').unread, { branch: 'main', at: 3 })
+  assert.deepEqual(strataOf(t, 'login').unread, { branch: 'main', at: 4 }, 'b a L2 L1, then what main has under L1')
+  // L1 was asked for by its id: between it and L2 there are versions nobody read.
+  t.unread = new Map([['main', 'L2']])
+  assert.deepEqual(strataOf(t, 'main').unread, { branch: 'main', at: 2 })
+  assert.deepEqual(strataOf(t, 'login').unread, { branch: 'main', at: 3 })
+  // A Branch's own older versions come before its fork point: nothing of main is drawn under the gap.
+  t.unread = new Map([['login', 'b']])
+  assert.deepEqual(ids(strataOf(t, 'login').items), ['b', 'a'])
+  assert.deepEqual(strataOf(t, 'login').unread, { branch: 'login', at: 1 })
+  // Nothing of it could be read.
+  t.unread = new Map([['main', null]])
+  assert.deepEqual(strataOf(t, 'main').unread, { branch: 'main', at: 0 })
+})
+
+test('versions keep the order they were saved in when a time is missing or a clock was off', () => {
+  const at = (ms) => 1_700_000_000_000 + ms
+  const info = (id, time, more = {}) => ({ id, branch: 'work', message: id, at: time, parent: null, ...more })
+  const state = {
+    project: { name: 'app' }, branches: [{ name: 'main', head: 'L4', parent: null, forkedFrom: null, state: 'open' }, { name: 'work', head: 'w3', parent: 'main', forkedFrom: 'L2', state: 'open' }],
+    layers: [{ id: 'L4', message: '', at: null, from: null }, { id: 'L3', message: '', at: at(50), from: null }, { id: 'L2', message: '', at: null, from: null }, { id: 'L1', message: '', at: at(10), from: null }],
+  }
+  const t = buildForkTree(state, { work: [info('w3', at(40)), info('w2', at(90)), info('w1', null)] })
+  assert.deepEqual(ids(strataOf(t, 'main').items), ['L4', 'L3', 'L2', 'L1'])
+  assert.deepEqual(ids(strataOf(t, 'work').items), ['w3', 'w2', 'w1', 'L2', 'L1'])
+  assert.deepEqual(strataOf(t, 'main').items.map((s) => s.at), [0, at(50), 0, at(10)], 'a time that was not recorded is not made up')
+  const events = ids(timelineOf(t))
+  for (const line of [['L1', 'L2', 'L3', 'L4'], ['w1', 'w2', 'w3']]) assert.deepEqual(events.filter((id) => line.includes(id)), line)
 })
 
 test('the timeline and the stack are one continuous place', () => {

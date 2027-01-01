@@ -45,6 +45,9 @@ export interface JournalPage {
 export interface CommitDiffLine {
   op: '+' | '-' | ' '
   text: string
+  /** Its line number on each side, when LayerFS says. */
+  left?: number | null
+  right?: number | null
 }
 
 export interface CommitDiffFile {
@@ -52,11 +55,14 @@ export interface CommitDiffFile {
   kind: string
   type?: string | null
   hunksOmitted: boolean
+  /** Why its lines were left out, in LayerFS's word, when it says. */
+  omitted?: string | null
   lines: CommitDiffLine[]
 }
 
 export interface CommitDiffPage {
   commit: { id: string; branch: string; message?: string; at?: number | null }
+  /** The version it was compared with, which every later page is asked for with; null when there is none before it. */
   from: string | null
   items: CommitDiffFile[]
   hasMore: boolean

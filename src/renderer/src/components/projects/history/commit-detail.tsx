@@ -14,6 +14,7 @@ import { normalizeOutcome, OutcomeBadge } from '@/components/shared/outcome-badg
 import type { ForkTree } from '@/data/forks'
 import type { HistoryItem } from '@/data/strata'
 import { shortId, when } from '@/data/format'
+import { isLayerId } from '@/host/saved-files'
 import { t, useI18n } from '@/i18n'
 
 const str = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value : null)
@@ -56,7 +57,6 @@ function CommitFacts({ tree, project, commit, layer, onFocus, onOpenSession }: {
   const branchName = commit?.branch ?? 'main'
   const forks = [...tree.branches.values()].filter((b) => b.forkedFrom?.id === version.id)
   const { fullHex, linksQ, detail, sessionId, sessionTitle, toolCallId, firstLink, attribution } = useVersionLinks(project, version.id)
-  const before = layer ? tree.layers[tree.layers.findIndex((l) => l.id === layer.id) + 1]?.id : commit?.parent
   const outcome = detail || firstLink ? operationOutcome(detail, firstLink?.status) : null
 
   const versionLink = (id: string | null | undefined): ReactNode => {
@@ -64,7 +64,7 @@ function CommitFacts({ tree, project, commit, layer, onFocus, onOpenSession }: {
     const target = tree.commits.get(id)
     const onMain = tree.layers.find((l) => l.id === id)
     return (
-      <FactLink title={id} onClick={() => onFocus(target?.branch ?? 'main', { kind: !target && onMain ? 'layer' : 'commit', id })}>
+      <FactLink title={id} onClick={() => onFocus(target?.branch ?? 'main', { kind: !target && (onMain || isLayerId(id)) ? 'layer' : 'commit', id })}>
         <span className="font-mono">{shortId(id)}</span> {(target ?? onMain)?.message}
       </FactLink>
     )
@@ -79,11 +79,9 @@ function CommitFacts({ tree, project, commit, layer, onFocus, onOpenSession }: {
         {detail?.error?.message && <Notice tone="danger" icon={AlertCircle} title={detail.error.code ?? t('Operation error')}>{detail.error.message}</Notice>}
         {detail?.unresolved && <Notice tone="warning" icon={AlertTriangle} title={t('Unresolved operation detail')}>{detail.unresolved}</Notice>}
       </div>
-      {layer
-        ? <p className="text-sm text-muted-foreground">{t('LayerFS commit.diff compares two saved Commits and does not diff a Layer. Open this Layer in the Files tab to browse its files.')}</p>
-        : fullHex
-          ? <CommitDiffSection project={project} branch={branchName} commitId={version.id} />
-          : <p className="text-sm text-muted-foreground">{t('LayerFS commit.diff requires a full saved-version hex id.')}</p>}
+      {fullHex
+        ? <CommitDiffSection project={project} branch={branchName} commitId={version.id} />
+        : <p className="text-sm text-muted-foreground">{t('LayerFS commit.diff requires a full saved-version hex id.')}</p>}
       <div className="text-sm leading-6">
         <LineFacts
           facts={[
@@ -92,7 +90,7 @@ function CommitFacts({ tree, project, commit, layer, onFocus, onOpenSession }: {
             { label: t('Branch'), value: branchLink(branchName) },
             { label: t('from'), value: layer?.from && tree.branches.has(layer.from) && branchLink(layer.from) },
             { label: t('Forked here'), value: forks.length > 0 && <span className="flex flex-wrap gap-x-4">{forks.map((b) => branchLink(b.name))}</span> },
-            { label: layer ? t('Previous Layer') : t('Parent Commit'), value: versionLink(before) },
+            { label: layer ? t('Previous Layer') : t('Parent Commit'), value: versionLink(version.parent) },
             { label: t('Merged parent'), value: versionLink(commit?.merged) },
             { label: t('Outcome'), value: outcome && normalizeOutcome(outcome) !== 'success' && <OutcomeBadge outcome={outcome} /> },
             { label: t('Author'), value: commit?.by ?? detail?.agent_id ?? firstLink?.agent_id },

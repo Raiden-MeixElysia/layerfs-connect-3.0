@@ -14,8 +14,8 @@ import { Button } from '@/components/ui/button'
 import type { FileChange, ForkTree } from '@/data/forks'
 import type { Stratum } from '@/data/strata'
 import { ago, shortId, when } from '@/data/format'
-import { host } from '@/host/client'
-import { useHostQuery } from '@/host/use-host'
+import { cannotCompare, readMore, type VersionDiff, versionDiffOf } from '@/host/saved-files'
+import { useSavedRead } from '@/host/use-saved-read'
 
 const SHOWN = 8
 
@@ -97,6 +97,7 @@ export function VersionSummary({ project, tree, items, position, index, detailsR
             project={project}
             version={version}
             changes={tree.commits.get(version.id)?.changes ?? []}
+            moreChanges={tree.commits.get(version.id)?.moreChanges ?? false}
             detailsRef={detailsRef}
             onDetails={onDetails}
             onOpenSession={onOpenSession}
@@ -110,23 +111,27 @@ export function VersionSummary({ project, tree, items, position, index, detailsR
 interface VersionFactsProps {
   project: string
   version: Stratum
+  /** The files it is listed with; its own comparison says more once it is read. */
   changes: readonly FileChange[]
+  moreChanges: boolean
   detailsRef: Ref<HTMLButtonElement>
   onDetails: () => void
   onOpenSession?: (sessionId: string, title?: string) => void
 }
 
+const compared = (diff: VersionDiff) => diff.from !== undefined
+
 /** Mounted with the version's id as its key: each version reads its own files and links. */
-function VersionFacts({ project, version, changes, detailsRef, onDetails, onOpenSession }: VersionFactsProps) {
+function VersionFacts({ project, version, changes, moreChanges, detailsRef, onDetails, onOpenSession }: VersionFactsProps) {
   useI18n()
   const { fullHex, linksQ, sessionId, sessionTitle, attribution } = useVersionLinks(project, version.id)
-  // LayerFS compares two Commits; a Layer has no diff to read.
-  const comparable = version.kind === 'commit' && fullHex
-  const diff = useHostQuery(() => (comparable ? host.commitDiff(project, version.branch, version.id) : Promise.resolve(null)), [project, version.id, comparable])
-  const files: { path: string; kind: string; counts: ReactNode }[] = diff.data
-    ? diff.data.items.map((f) => ({ path: f.path, kind: f.kind, counts: lineCounts(f) }))
+  const resource = fullHex ? versionDiffOf(project, { branch: version.branch, id: version.id }) : null
+  const diff = useSavedRead(resource, compared)
+  const read = diff && compared(diff) ? diff : null
+  const files: { path: string; kind: string; counts: ReactNode }[] = read
+    ? read.items.map((f) => ({ path: f.path, kind: f.kind, counts: lineCounts(f) }))
     : changes.map((c) => ({ ...c, counts: null }))
-  const more = files.length > SHOWN || !!diff.data?.hasMore
+  const more = files.length > SHOWN || (read ? read.next !== null || read.cutShort : moreChanges)
 
   return (
     <div className="settle-in flex min-w-0 flex-col gap-8">
@@ -144,7 +149,7 @@ function VersionFacts({ project, version, changes, detailsRef, onDetails, onOpen
           })}
         </ul>
       )}
-      {diff.error && files.length === 0 && <LoadError error={diff.error} what={t('the Commit diff')} onRetry={diff.reload} />}
+      {resource && diff?.error && !cannotCompare(diff.error) && files.length === 0 && <LoadError error={diff.error} what={t('the Commit diff')} onRetry={() => readMore(resource)} />}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {linksQ.error
           ? <LoadError error={linksQ.error} what={t('Session attribution')} title={t('Could not read Session attribution')} onRetry={linksQ.reload} />

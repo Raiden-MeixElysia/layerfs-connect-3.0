@@ -140,12 +140,14 @@ Run from the repository root:
 - Targeted renderer / contract / bridge unit tests (fast, platform independent):
 
   ```sh
-  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs
+  node --test --test-timeout=60000 test/hash-route.test.mjs test/connect-contracts.test.mjs test/host-launch.test.mjs test/host-client-bridge.test.mjs test/job-progress.test.mjs test/ui-contracts.test.mjs test/strata.test.mjs test/glide.test.mjs test/activity-log.test.mjs test/i18n.test.mjs test/session-metrics.test.mjs test/session-journal-service.test.mjs test/desktop-host-startup.test.mjs test/saved-reads.test.mjs test/store-facts.test.mjs test/host-paging.test.mjs
   ```
 
   `node --test` importing `.ts` prints `MODULE_TYPELESS_PACKAGE_JSON` on Node 24;
   that warning is expected. Bare `node --test test/` fails on Node 24; pass files
-  or globs.
+  or globs. `test/host-paging.test.mjs` runs the renderer's own reads through the bridge check and
+  the real Host routes on a LayerFS in memory (`test/support/layerfs-stand-in.mjs`);
+  `test/support/renderer.mjs` loads `@/` modules in Node.
 - Session journal tests: cross-platform `node --test --test-timeout=60000 test/session-journal-service.test.mjs`
   and `node --test host/test/session-store.test.js` (some Windows runs hit `rmSync` EPERM because
   SQLite catalogs are not closed in `after`, and POSIX `chmod` read-only directory checks do not
@@ -220,10 +222,18 @@ Run from the repository root:
   aura or cursor glow components.
 - Stacks: Projects and History draw saved versions as plates (`components/strata/slab.tsx`). What a
   stack holds is decided in `data/strata.ts`, tested by `test/strata.test.mjs`: never draw a version
-  LayerFS did not return, and end a stack at a fork point that is not loaded. Move plates by CSS
+  LayerFS did not return, and mark the place where versions were not read (`Strata.unread`) instead of
+  drawing its two sides as neighbors. Move plates by CSS
   transform so dragging the timeline stays at 60 frames a second, and read a version's files and
   links only once it stays on show. Storage and a Store's page use `strata/strata-column.tsx`: a
   plate per Store as thick as its size, a plate per project all alike.
+- Reading LayerFS: one view shows one saved version. Keep the id its first answer gives (`at.id`, `head`,
+  `from`) and send it with every later read; only an explicit Refresh or `Newer version` moves it.
+  Everything paged is a `Paged` (`data/paged.ts`) read on by LayerFS's own `next`, where an empty page is
+  not the end, and it says so while it is not whole (`ReadOn`). What is read of a saved version is kept
+  under a key that names that version (`host/saved-files.ts`), so a late reply never lands in another
+  view. Byte counts are 64-bit integers (`data/exact.ts`): compare, add and scale them before anything
+  becomes a `number`. What LayerFS left out is unknown, not none (`data/store-status.ts`).
 - Lists: everything that is not a stack is plain lines (`components/shared/lines.tsx`): `LineGroup`
   with its heading beside it, `Line` that opens in place or leads to a page, `LineFacts` for the
   rest. No tables, column headings, frames, pagination bars or detail Sheets for list items. A state
@@ -235,7 +245,7 @@ Run from the repository root:
   back. Mark a title on both pages with `data-carry="title:<id>"` and pass its id to
   `viewTransition`; hand plates over with `useLeavePlates` / `takePlates` / `flyFrom`
   (`strata/flight.ts`); move list items with `useFlip`; keep a page's state with `useKept` and
-  `useKeptScroll`; draw what is already known (`useHostQuery` with a cache key, `knownMain`) before
+  `useKeptScroll`; draw what is already known (`useHostQuery` with a cache key, `beginHistory`) before
   asking again. Whatever follows a pointer or a wheel is drawn from one `Glide`, not from a CSS
   transition. Check a change at a tenth of its speed.
 - Motion: functional transitions only (`opacity`, `transform`, width/height,

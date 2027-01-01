@@ -1,5 +1,5 @@
 // The Connect host's HTTP API (host/README.md), typed by @shared/host-api.
-import type { CommitInfo, DoctorReport, FsEntry, HostEvent, HostStatus, MachinesView, NewProjectInput, ProjectInitJob, ProjectState, ProjectSummary, RefusalDetail, SandboxInfo, SandboxRecord, StorageJob, StorageView, TracePage } from '@shared/host-api'
+import type { CommitInfo, DoctorReport, FileWindow, FsPage, HostEvent, HostStatus, MachinesView, NewProjectInput, ProjectInitJob, ProjectState, ProjectSummary, RefusalDetail, SandboxInfo, SandboxRecord, StorageJob, StorageView, TracePage } from '@shared/host-api'
 import type { BridgeRequest, HostBridgeState } from '@shared/connect-bridge'
 import type { CommitDiffPage, JournalPage, JournalRow, SessionOperationDetail, VersionLinksResult } from '@shared/connect-data'
 import type { SessionRecordDetail, SessionRecordSummary } from '@shared/session-api'
@@ -130,6 +130,19 @@ const projectsChanged = <T>(value: T): T => {
   return value
 }
 
+export interface HistoryPage {
+  items?: CommitInfo[]
+  head?: string | null
+  next?: string | null
+}
+
+export interface VersionPage {
+  item?: CommitInfo & { base?: string | null }
+  changes?: { path: string; kind: string }[] | null
+  nextChanges?: string | null
+  from?: string | null
+}
+
 export const host = {
   status: () => call<HostStatus>('GET', '/api/status'),
   /** Machines visible to LayerFS (used to locate Stores and Workspaces; `available: false` on a LayerFS with none). */
@@ -145,12 +158,16 @@ export const host = {
   project: (project: string) => call<ProjectState>('GET', `${at(project)}`),
   branches: (project: string, query: Record<string, string | number | undefined> = {}) =>
     call<{ items: { name: string; head: string | null; parent: string | null; forkedFrom: string | null; state: string; commits: number | null }[]; next: number | null }>('GET', `${at(project)}/branches${q(query)}`),
-  history: (project: string, params: Record<string, string | number | undefined> = {}) =>
-    call<{ items?: CommitInfo[]; item?: CommitInfo; changes?: { path: string; kind: string }[]; nextChanges?: string | null; head?: string | null; next?: string | null; branches?: { name: string; head: string | null; base: string | null; forkedFrom: string | null }[] }>('GET', `${at(project)}/history${q(params)}`),
-  fileQuery: (project: string, params: Record<string, string | number | undefined>) =>
+  /** A page of a Branch's own versions, newest first. Later pages are asked for with the first one's `head`, at the `next` of the page before. */
+  history: (project: string, branch: string, { head, at: from }: { head?: string | null; at?: string | null } = {}) =>
+    call<HistoryPage>('GET', `${at(project)}/history${q({ branch, head, at: from })}`),
+  /** One version by its id, with a page of the files it changed. Later pages are asked for with the `from` it was compared with. */
+  version: (project: string, branch: string, commit: string, { from, cursor }: { from?: string | null; cursor?: string | null } = {}) =>
+    call<VersionPage>('GET', `${at(project)}/history${q({ branch, commit, from, cursor })}`),
+  fileQuery: (project: string, params: Record<string, string | number | null | undefined>) =>
     call<Record<string, unknown>>('GET', `${at(project)}/file-query${q(params)}`),
-  commitDiff: (project: string, branch: string, commit: string, cursor?: string, from?: string) =>
-    call<CommitDiffPage>('GET', `${at(project)}/commit-diff${q({ branch, commit, cursor, from })}`),
+  commitDiff: (project: string, branch: string, commit: string, { from, cursor }: { from?: string | null; cursor?: string | null } = {}) =>
+    call<CommitDiffPage>('GET', `${at(project)}/commit-diff${q({ branch, commit, from, cursor })}`),
   workspaceStatus: (ws: string) => call<Record<string, unknown>>('GET', `/api/workspaces/${enc(ws)}/status`),
   versionLinks: (project: string, commit: string) =>
     call<VersionLinksResult>('GET', `/api/sessions/versions${q({ project, commit })}`),
@@ -197,13 +214,12 @@ export const host = {
       'GET',
       `${at(project)}/branch-commits?${new URLSearchParams(branches.map((b) => ['branch', b])).toString()}`,
     ),
-  list: (project: string, branch: string, path: string) =>
-    call<{ items: FsEntry[] } | FsEntry[]>('GET', `${at(project)}/fs${q({ branch, path })}`).then((page) => (Array.isArray(page) ? page : page.items)),
-  file: (project: string, branch: string, path: string) =>
-    call<{ path: string; size: number; binary: boolean; text: string | null }>(
-      'GET',
-      `${at(project)}/file${q({ branch, path })}`,
-    ),
+  /** A page of a folder. Without a `pin` it is the Branch's newest version, and the answer's `at` says which one that is. */
+  list: (project: string, branch: string, path: string, { pin, pos }: { pin?: string | null; pos?: number | string } = {}) =>
+    call<FsPage>('GET', `${at(project)}/fs${q({ branch, path, pin, pos })}`),
+  /** A window of a file's lines, from `line` on. */
+  file: (project: string, branch: string, path: string, { pin, line }: { pin?: string | null; line?: number } = {}) =>
+    call<FileWindow>('GET', `${at(project)}/file${q({ branch, path, pin, line })}`),
   removeProject: (project: string) =>
     call<{ removed: true }>('DELETE', `${at(project)}`).then(projectsChanged),
 

@@ -164,7 +164,7 @@ export function ProjectView({
   const branchHead = currentBranchInfo?.head ?? (branch === 'main' ? s?.layers[0]?.id ?? null : null)
 
   const recentQ = useHostQuery(
-    () => (s ? host.history(project, { branch }).then((res) => res.items?.[0] ?? null) : Promise.resolve(null)),
+    () => (s ? host.history(project, branch).then((res) => res.items?.[0] ?? null) : Promise.resolve(null)),
     [project, branch, !!s, revision, branchHead],
   )
   const recentCommit = recentQ.data ?? (branchHead ? { id: branchHead, message: '', at: null } : null)
@@ -207,6 +207,7 @@ export function ProjectView({
         project={project}
         branches={s.branches}
         tick={revision}
+        asks={asks}
         branch={branch}
         initialBranch={branch}
         onBranchChange={changeBranch}

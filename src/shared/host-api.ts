@@ -514,8 +514,33 @@ export interface FsEntry {
   name: string
   path: string
   kind: 'file' | 'dir' | 'symlink' | string
-  size: number | null
+  size: StorageInteger | null
   mode?: number | null
+}
+
+/** GET /api/projects/<key>/fs?branch=&path=&pin=&pos=: one page of a folder, as a saved version has it. */
+export interface FsPage {
+  items: FsEntry[]
+  /** The `pos` of the next page, also after an empty one; null at the end of the folder. */
+  next?: number | string | null
+  /** The saved version it was read from: the `pin` for everything read beside it. */
+  at?: { id: string; kind?: string } | null
+}
+
+/** GET /api/projects/<key>/file?branch=&path=&pin=&line=: one window of a file's lines, as a saved version has them. */
+export interface FileWindow {
+  path: string
+  size: StorageInteger | null
+  /** Not text from this window on; `text` is then null. */
+  binary: boolean
+  /** Whole lines with their line breaks. */
+  text: string | null
+  start_line?: number | null
+  /** The `line` of the next window; null at the end of the file. */
+  next_line?: number | null
+  /** The window's first line was longer than one answer holds and was cut. */
+  line_truncated?: boolean
+  at?: { id: string; kind?: string } | null
 }
 
 /** A Sandbox record as sandbox.create, sandbox.list and sandbox.get answer it. */
