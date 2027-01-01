@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { allBytes, bytes } from '@/data/format'
 import { stateLook } from '@/data/states'
-import { isFree, isHeld, statusUnread } from '@/data/store-status'
+import { isFree, isHeld, keptBy, statusUnread } from '@/data/store-status'
 import { t, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { StorageJob, StorageView, StoreRow as Store } from '@shared/host-api'
@@ -123,18 +123,19 @@ export function StoreMenu({ store: s, machine, on, className }: StoreMenuProps) 
   useI18n()
   const pg = s.kind === 'postgresql'
   const busy = isHeld(s)
+  const kept = keptBy(s)
   const label = t('{store}’s actions', { store: s.name })
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" aria-label={label} title={label} className={cn('text-muted-foreground', className)}><MoreH aria-hidden="true" /></Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent align="end" className="min-w-60">
         <DropdownMenuGroup>
           <DropdownMenuItem onSelect={on.addProject} disabled={!canAddProject(s, on)}><FolderPlus /> {t('Add project')}</DropdownMenuItem>
           {machine?.state === 'stopped' && <DropdownMenuItem onSelect={on.start}><Power /> {t('Start {machine}', { machine: s.machine ?? '' })}</DropdownMenuItem>}
           {!pg && (inHome(s) ? (
-            <DropdownMenuItem onSelect={on.push} disabled={!isFree(s)}><Upload /> {t('Push to…')}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={on.push} disabled={!isFree(s)}><Upload /> {t('Push to…')}{kept && <span className="ml-auto pl-4">{t(kept)}</span>}</DropdownMenuItem>
           ) : (
             <>
               <DropdownMenuItem onSelect={on.pull} disabled={busy}><Download /> {t('Pull to home')}</DropdownMenuItem>

@@ -163,7 +163,7 @@ export function PlaceSheet({ dialog, onClose, done }: { dialog: StorageDialog; o
         </Button>
       )}
       {startError !== null && <Refusal error={startError} className="text-destructive" />}
-      {holders === null && <p className="text-sm leading-6 text-muted-foreground">{t('Whether a process has it open is not known. If one does, the push is refused.')}</p>}
+      {holders === null && <p className="text-sm leading-6 text-muted-foreground">{t('Whether a process has it open is not known. If one does, LayerFS refuses the move.')}</p>}
       {((holders ?? 0) > 0 || sandboxes.length > 0) && (
         <Notice tone="warning" icon={AlertTriangle} title={t('Held now: the push is refused while these remain')}>
           {[!!holders && t(holders === 1 ? '1 process has it open' : '{n} processes have it open', { n: holders }), ...sandboxes.map((b) => t('Sandbox {name} ({project})', { name: b.name, project: b.project ?? '' }))].filter(Boolean).join(' · ')}

@@ -17,5 +17,17 @@ export const isHeld = ({ state, refusal }: Status): boolean => state === 'busy' 
 /** Why its status is not known, in LayerFS's words; null when it was read. */
 export const statusUnread = ({ refusal, down }: Status): string | null => (refusal ? `${refusal.code}: ${refusal.message}` : down)
 
-/** Nobody has it, by a status that was read: its record alone does not say so. */
-export const isFree = (store: Status): boolean => store.state === 'idle' && statusUnread(store) === null
+/** Nothing runs on it, and nothing keeps it from being reached. */
+const AT_REST = new Set(['idle', 'ready'])
+
+/** Nobody has it, and that was observed. LayerFS refuses to move a Store that any process has open, so a count that was left out is not enough. */
+export const isFree = (store: Status): boolean => AT_REST.has(store.state) && statusUnread(store) === null && holdersOf(store) === 0
+
+/** What keeps a Store at rest from being pushed, in a word; null when nothing does, or its state says so already. */
+export function keptBy(store: Status): string | null {
+  if (isHeld(store)) return 'Busy'
+  if (statusUnread(store)) return 'Status unknown'
+  const holders = holdersOf(store)
+  if (holders === null) return 'Use unknown'
+  return holders > 0 || store.state === 'in_use' ? 'In use' : null
+}

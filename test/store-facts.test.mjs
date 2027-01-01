@@ -5,7 +5,7 @@ import { load } from './support/renderer.mjs'
 
 const { biggestFirst, exactOf, scaled } = await load('@/data/exact')
 const { allBytes, bytes } = await load('@/data/format')
-const { holdersOf, isFree, isHeld, statusUnread } = await load('@/data/store-status')
+const { holdersOf, isFree, isHeld, keptBy, statusUnread } = await load('@/data/store-status')
 
 const big = (decimal) => ({ $layerfs: 'i64-v1', decimal })
 const store = (more) => ({ state: 'idle', down: null, refusal: null, ...more })
@@ -27,7 +27,24 @@ test('a refused status keeps its reason, and does not pass for a Store that is f
   assert.equal(statusUnread(store({ down: 'machine stopped' })), 'machine stopped')
   assert.equal(statusUnread(store({ holders: 0 })), null)
   assert.deepEqual([store({}), store({ state: 'busy' }), store({ refusal }), store({ refusal: { code: 'Unresolved', message: '' } }), store({ refusal: { code: 'Denied', message: '' } })].map(isHeld), [false, true, true, true, false])
-  assert.deepEqual([store({}), store({ state: 'in_use' }), store({ state: 'busy' }), store({ refusal }), store({ refusal: { code: 'Denied', message: '' } }), store({ down: 'machine stopped' })].map(isFree), [true, false, false, false, false, false])
+})
+
+test('a Store may be pushed only once it was seen that nobody has it', () => {
+  const held = { code: 'Busy', message: 'store.push is running' }
+  const cases = [
+    [{ holders: 0 }, true, null],
+    [{ holders: 0, state: 'ready' }, true, null],
+    [{}, false, 'Use unknown'],
+    [{ holders: null }, false, 'Use unknown'],
+    [{ holders: 1 }, false, 'In use'],
+    [{ holders: 0, state: 'in_use' }, false, 'In use'],
+    [{ holders: 0, state: 'busy' }, false, 'Busy'],
+    [{ holders: 0, refusal: held }, false, 'Busy'],
+    [{ holders: 0, refusal: { code: 'Denied', message: '' } }, false, 'Status unknown'],
+    [{ holders: 0, down: 'machine stopped' }, false, 'Status unknown'],
+    [{ holders: 0, state: 'unresolved' }, false, null],
+  ]
+  for (const [more, free, why] of cases) assert.deepEqual([isFree(store(more)), keptBy(store(more))], [free, why], JSON.stringify(more))
 })
 
 test('sizes are compared and added as they are, past what a number can hold', () => {

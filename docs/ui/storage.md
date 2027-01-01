@@ -59,7 +59,8 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 - Reading: `Loading`. Failed with nothing cached: `LoadError` with Retry; failed with a list: `AsyncBanner kind="stale"`. No Stores: `Empty`. A refused action: `Notice` with the refusal in LayerFS's words.
 - Words beside a name: `Down` and other states in red or amber, `Connection lost`, `Low space reported`, `Unresolved`, or what another client is doing. The reason is in the word's tooltip and on the Store's page.
 - A transfer whose end LayerFS could not confirm reads `Unknown result` in amber, never as done.
-- Status refused: `Status unknown`, or `Busy`, on the row and the refusal in LayerFS's words on the Store's page. Who has it open is then Unknown, and Push is not offered (`data/store-status.ts`).
+- Status refused: `Status unknown`, or `Busy`, on the row and the refusal in LayerFS's words on the Store's page. Who has it open is then Unknown (`data/store-status.ts`).
+- Push needs a Store nobody has open, as LayerFS does: it is offered only when a status was read that counts nobody (`isFree`). Otherwise the menu says why beside it: `Use unknown`, `In use`, `Busy` or `Status unknown`.
 - Store down: the reason in red under the header. Unresolved: `UnresolvedCalls` with the commands that clear it.
 
 ## Menus and dialogs
@@ -68,7 +69,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 +-[1] StoreMenu -----------------------+
 | Add project                          |
 | Start <machine>   (when it stopped)  |
-| Push to...        (in the home)      |
+| Push to...   why not (in the home)   |
 | Pull to home      (on a machine)     |
 | Move to another machine...           |
 |                                      |

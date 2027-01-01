@@ -622,5 +622,6 @@ export const connect3Zh: Record<string, string> = {
   'Earlier versions': '更早的版本',
   'Earlier': '更早',
   'This Store’s status could not be read': '没能读到这个存储的状态',
-  'Whether a process has it open is not known. If one does, the push is refused.': '还不知道有没有进程正在使用它；如果有，推送会被拒绝。',
+  'Use unknown': '占用未知',
+  'Whether a process has it open is not known. If one does, LayerFS refuses the move.': '还不知道有没有进程正在使用它；如果有，LayerFS 会拒绝移动。',
 }
