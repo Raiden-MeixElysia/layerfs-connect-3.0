@@ -18,6 +18,19 @@ export function ago(at: number | null | undefined, now = Date.now()): string {
   return new Intl.RelativeTimeFormat(localeTag(), {numeric: 'always'}).format(-Math.round(m / (24 * 60)), 'day')
 }
 
+/** The day a moment falls on: "Today", "Yesterday", "Dec 30"; with its year once that is not this one. */
+export function dayWords(at: number | null | undefined, now = Date.now()): string {
+  const ms = toMs(at)
+  if (ms === null) return t('unknown time')
+  const day = new Date(ms).toDateString()
+  if (day === new Date(now).toDateString()) return t('Today')
+  const before = new Date(now)
+  before.setDate(before.getDate() - 1)
+  if (day === before.toDateString()) return t('Yesterday')
+  const thisYear = new Date(ms).getFullYear() === new Date(now).getFullYear()
+  return new Intl.DateTimeFormat(localeTag(), { month: 'short', day: 'numeric', ...(!thisYear && { year: 'numeric' }) }).format(ms)
+}
+
 /** A local date and time, for tooltips. */
 export const when = (at: number | null | undefined) => {
   const ms = toMs(at)

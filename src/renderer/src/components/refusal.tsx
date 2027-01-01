@@ -35,11 +35,11 @@ export function Refusal({ error, className, compact }: { error: unknown; classNa
         {': '}
         {r.message}
       </p>
-      {!compact && where.length > 0 && <p className="mt-0.5 text-muted-foreground">{where.join(' · ')}</p>}
+      {!compact && where.length > 0 && <p className="mt-1 text-muted-foreground">{where.join(' · ')}</p>}
       {related.length > 0 && (
         <div className="mt-1">
           <span className="text-muted-foreground">{t('In the way:')}</span>
-          <ul className="mt-0.5 flex flex-col gap-0.5">
+          <ul className="mt-1 flex flex-col gap-1">
             {related.map((x) => (
             <li key={`${x.kind}:${x.name}`} className="font-sans text-sm">
                 {t(KIND[x.kind] ?? x.kind)} {x.name}

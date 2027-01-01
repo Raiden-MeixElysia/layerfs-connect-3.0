@@ -16,6 +16,9 @@ const answers = new Map<string, unknown>()
 /** The last answer a keyed query got under `key`, if any. */
 export const lastAnswer = <T>(key: string) => answers.get(key) as T | undefined
 
+/** An answer another page already has: the query with this `key` opens on it. */
+export const keepAnswer = (key: string, value: unknown) => { answers.set(key, value) }
+
 /**
  * Loads `load()` and again whenever `deps` change or `reload` is called.
  * With a `key`, the last answer under it shows at once, as a page opens or the

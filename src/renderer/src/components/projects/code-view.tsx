@@ -31,11 +31,11 @@ const theme = EditorView.theme({
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.7', fontVariantLigatures: 'none' },
   '.cm-content': { padding: '12px 0', caretColor: 'transparent' },
   '.cm-gutters': {
-    backgroundColor: 'color-mix(in oklab, var(--muted) 30%, transparent)',
+    backgroundColor: 'transparent',
     border: 'none',
     color: 'var(--code-line-number, color-mix(in oklab, var(--faint) 75%, transparent))',
   },
-  '.cm-lineNumbers .cm-gutterElement': { padding: '0 12px 0 18px', minWidth: '52px', fontVariantNumeric: 'tabular-nums', fontSize: '14px' },
+  '.cm-lineNumbers .cm-gutterElement': { padding: '0 12px 0 0', minWidth: '40px', fontVariantNumeric: 'tabular-nums', fontSize: '14px' },
   '.cm-line': { padding: '0 16px' },
   '&.cm-focused': { outline: 'none' },
   '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {

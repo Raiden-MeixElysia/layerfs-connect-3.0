@@ -1,5 +1,5 @@
 import { useI18n } from '@/i18n'
-import type { LucideIcon } from 'lucide-react'
+import type { IconType } from '@/components/icons'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { cn } from '@/lib/utils'
@@ -7,21 +7,21 @@ import { cn } from '@/lib/utils'
 type NoticeTone = 'info' | 'warning' | 'danger'
 
 const TONE: Record<NoticeTone, string> = {
-  info: 'border-primary/25 bg-card text-info',
-  warning: 'border-warning/30 bg-warning/[0.05] text-warning',
-  danger: 'border-destructive/30 bg-destructive/[0.05] text-destructive',
+  info: 'text-info',
+  warning: 'text-warning',
+  danger: 'text-destructive',
 }
 
 interface NoticeProps {
   tone: NoticeTone
-  icon: LucideIcon
+  icon: IconType
   title: string
-  children: React.ReactNode
+  children?: React.ReactNode
   /** Buttons on the right. */
   actions?: React.ReactNode
 }
 
-/** A banner for a state that needs the reader's attention, built on shadcn Alert. */
+/** A state that needs the reader's attention: an icon, what it is, and what to do about it. */
 export function Notice({ tone, icon: Icon, title, children, actions }: NoticeProps) {
   useI18n()
   return (
@@ -29,15 +29,15 @@ export function Notice({ tone, icon: Icon, title, children, actions }: NoticePro
       variant={tone === 'danger' ? 'destructive' : 'default'}
       role={tone === 'danger' ? 'alert' : 'status'}
       className={cn(
-        'flex flex-wrap items-center justify-between gap-3 rounded-xl px-3.5 py-3',
+        'flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-0 bg-transparent p-0',
         TONE[tone],
       )}
     >
-      <div className="flex min-w-0 flex-1 items-start gap-2.5">
-        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <Icon aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <AlertTitle className="text-sm font-medium text-foreground">{title}</AlertTitle>
-          <AlertDescription className="mt-0.5 text-sm leading-normal text-muted-foreground [&_p:not(:last-child)]:mb-1">{children}</AlertDescription>
+          <AlertTitle className="text-sm leading-6 font-medium text-foreground">{title}</AlertTitle>
+          {children && <AlertDescription className="text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere] [&_p:not(:last-child)]:mb-1">{children}</AlertDescription>}
         </div>
       </div>
       {actions && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}

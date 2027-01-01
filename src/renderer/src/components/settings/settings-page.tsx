@@ -1,9 +1,9 @@
-import { CheckCircle2, ServerOff } from 'lucide-react'
+import { CheckCircle, LinkOff } from '@/components/icons'
 
 import { PageHeader } from '@/components/motion/page-header'
 import { AsyncBanner, LoadError, Loading } from '@/components/projects/states'
 import { useHostBridgeState } from '@/components/shared/host-status-badge'
-import { Badge } from '@/components/ui/badge'
+import { StatusWord } from '@/components/shared/status-word'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { host } from '@/host/client'
@@ -24,13 +24,13 @@ export function SettingsPage({ back }: { back?: { label: string; onBack: () => v
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-      <PageHeader sticky className="page-header-solid" size="lg" width="max-w-4xl" title={t('Settings')} back={back} />
+      <PageHeader sticky className="page-header-solid" size="lg" width="max-w-none" title={t('Settings')} back={back} />
       <div className="w-full min-w-0 flex-1">
-        <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4 px-6 pt-1 pb-12 @min-[56rem]/workspace:px-8">
+        <div className="mx-auto flex w-full min-w-0 max-w-none flex-col gap-8 px-8 pt-1 pb-12 @min-[56rem]/workspace:px-12">
           {bridge.state === 'reconnecting' && <AsyncBanner kind="reconnecting" />}
-          <Card className="gap-0 py-0">
-            <CardHeader className="px-4 py-3.5">
-              <CardTitle>{t('Language')}</CardTitle>
+          <Card className="max-w-3xl">
+            <CardHeader className="pb-4">
+              <CardTitle className="row-span-2 self-center">{t('Language')}</CardTitle>
               <CardAction>
                 <Select value={locale} onValueChange={(value) => setLocale(value as Locale)}>
                   <SelectTrigger className="w-44" aria-label={t('Interface language')} data-testid="language-switcher">
@@ -47,20 +47,20 @@ export function SettingsPage({ back }: { back?: { label: string; onBack: () => v
               </CardAction>
             </CardHeader>
           </Card>
-          <Card className="gap-0 py-0">
-            <CardHeader className="border-b px-4 py-3">
+          <Card className="max-w-3xl">
+            <CardHeader className="pb-4">
               <CardTitle>{t('LayerFS runtime')}</CardTitle>
               {info ? (
                 <CardAction>
                   {cliAvailable ? (
-                    <Badge variant="outline" className="border-success/30 font-normal text-success"><CheckCircle2 aria-hidden="true" />{t('Available')}</Badge>
+                    <StatusWord tone="success" icon={CheckCircle}>{t('Available')}</StatusWord>
                   ) : (
-                    <Badge variant="outline" className="font-normal text-muted-foreground"><ServerOff aria-hidden="true" />{t('Unavailable')}</Badge>
+                    <StatusWord tone="warning" icon={LinkOff}>{t('Unavailable')}</StatusWord>
                   )}
                 </CardAction>
               ) : null}
             </CardHeader>
-            <CardContent className="p-4">
+            <CardContent>
                 {status.loading && !info ? (
                   <Loading label={t('Loading…')} />
                 ) : status.error && !info ? (
@@ -90,10 +90,7 @@ export function SettingsPage({ back }: { back?: { label: string; onBack: () => v
                       </Fact>
                       {info.daemon && (
                         <Fact label={t('Native daemon')}>
-                          <Badge variant="outline" className="font-normal text-muted-foreground">
-                            {info.daemon.recorded ? <CheckCircle2 aria-hidden="true" /> : <ServerOff aria-hidden="true" />}
-                            {info.daemon.recorded ? t('Recorded') : t('Not recorded')}
-                          </Badge>
+                          <span className="font-sans text-sm">{info.daemon.recorded ? t('Recorded') : t('Not recorded')}</span>
                         </Fact>
                       )}
                     </dl>

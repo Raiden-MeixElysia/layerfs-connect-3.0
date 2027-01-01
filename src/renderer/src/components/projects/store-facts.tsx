@@ -9,8 +9,6 @@ import { type ProjectSummary, type SdkOperation, type StorageView, type StoreFam
 
 import { go } from '@/components/tabs/go'
 import { StoreIcon } from '@/components/storage/identity/store-icon'
-import { bytes } from '@/data/format'
-import { stateLook } from '@/data/states'
 import { host, onHostEvent, onProjectsChanged } from '@/host/client'
 import { POLL_MS } from '@/host/use-host'
 import { useI18n } from '@/i18n'
@@ -124,29 +122,13 @@ function storeWhere(facts: StoreFacts, t: (source: string, values?: Record<strin
 
 const storeTitle = (facts: StoreFacts) => facts.name
 
-/** A project's Store in one line: its mark, its name, its machine and its size. */
-export function StoreLine({ facts, className }: { facts: StoreFacts; className?: string }) {
-  const { t } = useI18n()
-  const where = storeWhere(facts, t)
-  const detail = [where, facts.size !== null ? bytes(facts.size) : null, facts.state ? t(stateLook('store', facts.state).label).toLowerCase() : null].filter(Boolean).join(' · ')
-  return (
-    <span className={cn('flex w-full min-w-0 items-center gap-2.5 rounded-xl bg-foreground/[0.03] px-2.5 py-2 ring-1 ring-foreground/[0.05] ring-inset', className)}>
-      <StoreIcon family={facts.family} size="sm" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium" title={facts.name}>{storeTitle(facts)}</span>
-        {detail && <span className="mt-0.5 block truncate text-sm text-muted-foreground" title={detail}>{detail}</span>}
-      </span>
-    </span>
-  )
-}
-
 /** A project's Store as a pill beside its title: its mark and name (a Store of its own named like `project` leaves the name out). */
 export function StoreBadge({ facts, project }: { facts: StoreFacts; project?: string }) {
   const { t } = useI18n()
   const named = !(!facts.shared && facts.name === project)
   // the badge opens the Store's row on Storage (#537 §7)
   return (
-    <button type="button" onClick={() => go.store(facts.name)} title={t('Show {store} on Storage', { store: facts.name })} className={cn('inline-flex max-w-full min-w-0 items-center gap-2 rounded-full bg-muted/50 py-1 pr-2.5 pl-1 text-sm ring-1 ring-foreground/10 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring', !named && 'pr-1')}>
+    <button type="button" onClick={() => go.store(facts.name)} title={t('Show {store} on Storage', { store: facts.name })} className={cn('inline-flex max-w-full min-w-0 items-center gap-2 rounded-full bg-muted/50 py-1 pr-3 pl-1 text-sm ring-1 ring-foreground/10 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring', !named && 'pr-1')}>
       <span className="inline-flex shrink-0" title={named ? undefined : t('Store {value1}', { value1: storeTitle(facts) })}>
         <StoreIcon family={facts.family} size="sm" className="[&>span]:size-6 [&>span]:rounded-full" />
       </span>

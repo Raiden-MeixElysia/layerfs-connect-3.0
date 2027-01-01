@@ -13,7 +13,7 @@ import { SessionPage } from '@/components/sessions/session-page'
 import { SettingsPage } from '@/components/settings/settings-page'
 import { StoragePage } from '@/components/storage/storage-page'
 import { TabErrorBoundary } from '@/components/tabs/tab-error-boundary'
-import { setGo } from '@/components/tabs/go'
+import { focusOf, setGo } from '@/components/tabs/go'
 import { sameTarget, useTabs, type ProjectLocation, type TabPlace, type TabTarget } from '@/components/tabs/use-tabs'
 import { Button } from '@/components/ui/button'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -45,11 +45,28 @@ function hydrateRoute(route: RouteTarget): TabTarget {
 const initialRoute = parseHash(window.location.hash)
 const initialTarget = initialRoute ? hydrateRoute(initialRoute) : undefined
 
+/** The ids of what a place is about, and of the page it came out of: their titles carry over. */
+function carriedBy(...places: (Pick<TabTarget, 'selected' | 'location'> | undefined)[]): string[] {
+  return places.flatMap((place) => {
+    if (!place) return []
+    const { selected, location } = place
+    const store = selected.kind === 'nav' && location?.focus ? [`store/${focusOf(location.focus)?.name}`] : []
+    return [selected.id, ...store]
+  })
+}
+
+/** A project belongs to Projects; a Session, to the section it was opened from. */
+function sectionOf({ selected, back }: { selected: Selection; back?: readonly TabPlace[] }): NavId {
+  if (selected.kind !== 'session') return selected.kind === 'nav' ? selected.id : 'projects'
+  const from = back?.findLast((place) => place.selected.kind !== 'session')
+  return from ? sectionOf(from) : 'projects'
+}
+
 function readDesktopSidebarPreference(): boolean {
   try {
-    return localStorage.getItem(SIDEBAR_STORE) !== 'closed'
+    return localStorage.getItem(SIDEBAR_STORE) === 'open'
   } catch {
-    return true
+    return false
   }
 }
 
@@ -94,6 +111,8 @@ export function App() {
     selected,
     ...(tab.location ? { location: tab.location } : {}),
   })
+  const here = useRef(tab)
+  here.current = tab
   const canonicalRef = useRef(canonicalHash)
   canonicalRef.current = canonicalHash
 
@@ -118,7 +137,7 @@ export function App() {
         }
         return
       }
-      viewTransition(() => tabs.openHere(next))
+      viewTransition(() => tabs.openHere(next), { carry: carriedBy(next, here.current) })
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
@@ -126,21 +145,20 @@ export function App() {
 
   const open = (target: TabTarget) => {
     if (sameTarget(selected, target.selected) && !target.location) return
-    viewTransition(() => tabs.open(target))
+    viewTransition(() => tabs.open(target), { carry: carriedBy(tab, target) })
   }
   const select = (next: Selection) =>
     next.kind === 'nav' && next.id === 'storage' && page === 'storage' && tab.location?.focus ? openStore(null)
       : open({ selected: next })
-  const openSession = (sessionId: string) => open({ selected: { kind: 'session', id: sessionId } })
-  const openProject = (id: string, branch?: string) =>
-    open({ selected: { kind: 'project', id }, ...(branch ? { location: { tab: 'history', branch } } : {}) })
+  const openSession = (sessionId: string, title?: string) => open({ selected: { kind: 'session', id: sessionId, title } })
+  const openProject = (id: string) => open({ selected: { kind: 'project', id }, location: { tab: 'history' } })
   const openProjectCommit = (project: string, branch: string | undefined, commitId: string) =>
     open({
       selected: { kind: 'project', id: project },
       location: { tab: 'history', ...(branch ? { branch } : {}), commit: commitId },
     })
   const openStorageProject = (id: string, from?: string) =>
-    viewTransition(() => tabs.openHere({ selected: { kind: 'project', id } }, from ?? t('Storage')))
+    viewTransition(() => tabs.openHere({ selected: { kind: 'project', id }, location: { tab: 'history' } }, from ?? t('Storage')), { carry: carriedBy(tab, { selected: { kind: 'project', id } }) })
 
   useEffect(() =>
     setGo((place) => {
@@ -150,22 +168,24 @@ export function App() {
   )
 
   const cameFrom: TabPlace | undefined = tab.back?.at(-1)
+  const goBack = () => viewTransition(() => tabs.go(-1), { carry: carriedBy(tab, cameFrom) })
   const placeLabel = (place: TabPlace): string =>
     place.selected.kind === 'project'
       ? projectLabel(place.selected.id)
       : place.selected.kind === 'session'
-        ? t('Session')
+        ? place.selected.title ?? t('Session')
         : t(PAGE_LABELS[place.selected.id])
   const backLabel = cameFrom?.label ?? (cameFrom ? placeLabel(cameFrom) : undefined)
   const pageBack = (board: NavId) =>
     cameFrom && backLabel && !(cameFrom.selected.kind === 'nav' && cameFrom.selected.id === board && !cameFrom.location?.focus)
-      ? { label: backLabel, onBack: () => viewTransition(() => tabs.go(-1)) }
+      ? { label: backLabel, onBack: goBack, carry: `title:${cameFrom.selected.id}` }
       : undefined
 
   const openStore = (name: string | null) => {
-    if (name) return viewTransition(() => tabs.openHere({ selected: { kind: 'nav', id: 'storage' }, location: { focus: `store:${name}` } }, t('Storage')))
-    if (cameFrom?.selected.kind === 'nav' && cameFrom.selected.id === 'storage' && !cameFrom.location?.focus) viewTransition(() => tabs.go(-1))
-    else viewTransition(() => tabs.openHere({ selected: { kind: 'nav', id: 'storage' } }))
+    const carry = [...carriedBy(tab), 'storage', ...(name ? [`store/${name}`] : [])]
+    if (name) return viewTransition(() => tabs.openHere({ selected: { kind: 'nav', id: 'storage' }, location: { focus: `store:${name}` } }, t('Storage')), { carry })
+    if (cameFrom?.selected.kind === 'nav' && cameFrom.selected.id === 'storage' && !cameFrom.location?.focus) goBack()
+    else viewTransition(() => tabs.openHere({ selected: { kind: 'nav', id: 'storage' } }), { carry })
   }
 
   useEffect(() => {
@@ -200,7 +220,7 @@ export function App() {
     const label = selected.kind === 'project'
       ? projectLabel(selected.id)
       : selected.kind === 'session'
-        ? t('Session')
+        ? selected.title ?? t('Session')
         : t(PAGE_LABELS[selected.id])
     document.title = `${label} · LayerFS Connect`
   }, [selected, locale, t])
@@ -235,6 +255,7 @@ export function App() {
       <SidebarProvider open={sidebarOpen} onOpenChange={showSidebar} className="app-shell relative isolate h-svh min-h-0 w-full overflow-hidden">
         <AppSidebar
           selected={selected}
+          section={sectionOf(tab)}
           projects={projects}
           onSelect={select}
           onNewProject={() => setNewProjectOpen(true)}
@@ -262,7 +283,6 @@ export function App() {
                   onOpenProject={openProject}
                   onNewProject={() => setNewProjectOpen(true)}
                   onDeleteProject={setDeleteTarget}
-                  onOpenSession={openSession}
                 />
               )}
               {selected.kind === 'project' && (
@@ -270,7 +290,8 @@ export function App() {
                   key={`${tab.id}:${selected.id}`}
                   project={selected.id}
                   backLabel={backLabel}
-                  onBack={() => (cameFrom ? viewTransition(() => tabs.go(-1)) : select({ kind: 'nav', id: 'projects' }))}
+                  backCarry={`title:${cameFrom?.selected.id ?? 'projects'}`}
+                  onBack={() => (cameFrom ? goBack() : select({ kind: 'nav', id: 'projects' }))}
                   onOpenSession={openSession}
                   onOpenProjectCommit={openProjectCommit}
                   onDeleteProject={setDeleteTarget}
@@ -284,8 +305,13 @@ export function App() {
                 <SessionPage
                   key={selected.id}
                   sessionId={selected.id}
-                  onBack={() => (cameFrom ? viewTransition(() => tabs.go(-1)) : select({ kind: 'nav', id: 'projects' }))}
-                  onOpenProject={(projectId) => openProject(projectId)}
+                  title={selected.title}
+                  back={{
+                    label: backLabel ?? t('Projects'),
+                    onBack: () => (cameFrom ? goBack() : select({ kind: 'nav', id: 'projects' })),
+                    carry: `title:${cameFrom?.selected.id ?? 'projects'}`,
+                  }}
+                  onOpenProject={openProject}
                   onOpenCommit={openProjectCommit}
                 />
               )}
