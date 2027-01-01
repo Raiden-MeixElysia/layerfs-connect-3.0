@@ -1,10 +1,11 @@
-// Every Branch over time, with a playhead. It and the stack above follow one position: dragging
-// here moves the stack, scrolling the stack moves the playhead, and what lies after it is pale.
+// Every Branch over time, with a dot on the version shown and its time under it. They and the stack
+// above follow one position: dragging here moves the stack, scrolling the stack moves the dot, and
+// what was saved later is pale.
 import { t, useI18n } from '@/i18n'
-import { type KeyboardEvent, type PointerEvent, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent, memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { AlertTriangle } from '@/components/icons'
-import type { Glide } from '@/components/motion/glide'
+import { Glide } from '@/components/motion/glide'
 import { packLanes, spanOf, type Lanes } from '@/components/projects/history/lanes'
 import type { Older } from '@/components/projects/history/strata-view'
 import { useTravel } from '@/components/projects/history/use-travel'
@@ -24,6 +25,7 @@ const STEP_MIN = 12
 const STEP_MAX = 72
 const DATES = 40
 const PILL = 128
+const TIP = 20
 /** Between the way to earlier versions and the first one: the dots stand in it. */
 const LEAD = 48
 /** How near a version the pointer must land to pick it on another Branch. */
@@ -198,24 +200,33 @@ export function Timeline({ tree, waiting, events, order, focus, items, position,
   const past = useRef<SVGRectElement>(null)
   const next = useRef<SVGRectElement>(null)
   const ring = useRef<SVGCircleElement>(null)
-  const line = useRef<HTMLSpanElement>(null)
+  const tip = useRef<SVGSVGElement>(null)
   const pill = useRef<HTMLDivElement>(null)
   const days = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
+  /** Where the dot was drawn last; and where it sets off from, once another Branch was chosen. */
+  const spot = useRef<{ x: number; y: number } | null>(null)
+  const travel = useRef<{ from: { x: number; y: number }; glide: Glide } | null>(null)
 
   const draw = useCallback(() => {
     const el = box.current
-    if (!el || !past.current || !next.current || !ring.current || !line.current || !pill.current || !days.current) return
-    const x = layout.left + placeAt(items, layout.order, position.value) * step
+    if (!el || !past.current || !next.current || !ring.current || !tip.current || !pill.current || !days.current) return
     const at = Math.min(items.length - 1, Math.max(0, position.value))
     const laneOf = (s: Stratum) => lanes.lanes.get(s.branch)!.y
-    const from = laneOf(items[Math.floor(at)])
+    const { from = null, glide } = travel.current ?? {}
+    const share = glide?.value ?? 1
+    const place = {
+      x: layout.left + placeAt(items, layout.order, position.value) * step,
+      y: mix(laneOf(items[Math.floor(at)]), laneOf(items[Math.ceil(at)]), at - Math.floor(at)),
+    }
+    const { x, y } = from ? { x: mix(from.x, place.x, share), y: mix(from.y, place.y, share) } : place
+    spot.current = { x, y }
     const middle = Math.min(Math.max(x, PILL / 2), drawWidth - PILL / 2)
     past.current.setAttribute('width', String(x))
     next.current.setAttribute('x', String(x))
     next.current.setAttribute('width', String(Math.max(0, drawWidth - x)))
-    ring.current.style.transform = `translate(${x}px, ${from + (laneOf(items[Math.ceil(at)]) - from) * (at - Math.floor(at))}px)`
-    line.current.style.transform = `translateX(${x - 1}px)`
+    ring.current.style.transform = `translate(${x}px, ${y}px)`
+    tip.current.style.transform = `translateX(${x - TIP / 2}px)`
     pill.current.style.transform = `translateX(${middle - PILL / 2}px)`
     // A date gives way as the pill nears it.
     for (const day of days.current.children as HTMLCollectionOf<HTMLElement>)
@@ -228,8 +239,25 @@ export function Timeline({ tree, waiting, events, order, focus, items, position,
     if (x - el.scrollLeft < before) el.scrollLeft = x - before
     else if (x - el.scrollLeft > el.clientWidth - after) el.scrollLeft = x - el.clientWidth + after
   }, [items, position, layout, step, lanes, drawWidth, nameRoom])
+  const drawNow = useRef(draw)
+  drawNow.current = draw
+  // On another Branch the dot goes over to it from where it is, and the time with it.
+  const shownBranch = useRef(focus)
+  useLayoutEffect(() => {
+    if (shownBranch.current === focus) return
+    shownBranch.current = focus
+    if (!spot.current) return
+    travel.current?.glide.stop()
+    const glide = new Glide(0, 16)
+    travel.current = { from: spot.current, glide }
+    glide.onMove(() => drawNow.current())
+    glide.onRest(() => { travel.current = null })
+    glide.to(1)
+  }, [focus])
+  useLayoutEffect(() => () => travel.current?.glide.stop(), [])
   useLayoutEffect(draw)
-  useEffect(() => position.onMove(draw), [position, draw])
+  // In place before the page puts the position where another Branch has it: that move is drawn for this Branch, not for the one before.
+  useLayoutEffect(() => position.onMove(draw), [position, draw])
 
   const placeOf = (event: PointerEvent<HTMLElement>) => {
     const corner = event.currentTarget.getBoundingClientRect().left
@@ -328,7 +356,8 @@ export function Timeline({ tree, waiting, events, order, focus, items, position,
               return <span key={key} data-x={x} className="absolute text-sm text-muted-foreground tabular-nums" style={{ left: x, bottom: 8 }}>{label}</span>
             })}
           </div>
-          <span ref={line} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 w-0.5 bg-primary" style={{ height: lanes.height + 4 }} />
+          {/* The time points up at its version: a line to it would run through the Branch names. Its foot stands behind the pill. */}
+          <svg ref={tip} aria-hidden="true" width={TIP} height={12} className="pointer-events-none absolute bottom-8 left-0 fill-primary"><path d="M0 8C5 8 6.5 0 10 0S15 8 20 8V12H0Z" /></svg>
           <div
             ref={pill}
             role="slider"

@@ -16,9 +16,10 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 |                     [Earlier versions]                  | <v> Direct   Rework login         |
 |                                                         | [Full details & diff]             |
 +-[4] Timeline -------------------------------------------+-----------------------------------+
-|                      fix-orders o--o--\       |                                             |
-| [Earlier] . . main o--o--o--o--o--o--o--o--o--|- - - - (pale: not reached yet)              |
+|                      fix-orders o--o--\                                                     |
+| [Earlier] . . main o--o--o--o--o--o--o--o--o-- - - - - (pale: not reached yet)              |
 |                              \--o--o--o--o--( O )- - -  feature-login                       |
+|                                               ^                                             |
 | Dec 16     Dec 21     Dec 26          ( Dec 31 10:53 )                                      |
 +---------------------------------------------------------------------------------------------+
 ```
@@ -28,7 +29,7 @@ Legend file paths are relative to `src/renderer/src/`; sample names and values i
 | [1] | BranchBar | components/projects/history/branch-bar.tsx:32 | main and the Branches worked on last, the chosen one filled; the last button opens search, filters and `BranchTree` in a Popover |
 | [2] | StrataView | components/projects/history/strata-view.tsx:57 | The chosen version drawn out in the accent color, what it was built on under it, newer versions as outlines; tiles on its face count its changed files, up to five. Under the last version that was read, one row leads on to the earlier ones |
 | [3] | VersionSummary | components/projects/history/version-summary.tsx:51 | Message, id and time move with the stack; files with line counts, attribution and Session are read once a version stays on show |
-| [4] | Timeline | components/projects/history/timeline.tsx:151 | Every Branch over time; lanes from `lanes.ts`; the playhead shows the chosen version's time. Where main's earlier versions were not read it starts with `Earlier` and a few dots; longer than its box, it fades at that edge |
+| [4] | Timeline | components/projects/history/timeline.tsx:153 | Every Branch over time; lanes from `lanes.ts`; a dot stands on the chosen version, and its time under the lanes points up at it. Nothing is drawn between the two: a line would run through the Branch names. Where main's earlier versions were not read it starts with `Earlier` and a few dots; longer than its box, it fades at that edge |
 
 What a stack holds comes from `strataOf` (data/strata.ts:37): the Branch's own Commits, then its parent's history from the fork point down, to main.
 
@@ -38,7 +39,7 @@ Reading on:
 - Each time the project was read again (`refreshHistory`, host/use-project-history.ts:121), the Branches whose newest version is another one by now are read, each by itself and once; what is new goes on top of what was read.
 
 Moving through versions:
-- One number, the position in the stack, moves on a spring (`Glide`, components/motion/glide.ts:18). The plates, their names, the summary's title and the playhead are all drawn from it in the same frame, so it can be redirected at any moment without a jump.
+- One number, the position in the stack, moves on a spring (`Glide`, components/motion/glide.ts:18). The plates, their names, the summary's title, the dot and its time are all drawn from it in the same frame, so it can be redirected at any moment without a jump. On another Branch the dot goes over from where it is, and the time with it.
 - Drag anywhere on the timeline, wheel over the stack, or use Up / Down / Home / End in its list and the arrow keys, Home and End on the time pill (`role="slider"`). Coming to rest writes `?commit=`.
 - Click a version of another Branch on the timeline, or a Branch name, to switch to it: versions both Branches share stay where they are.
 

@@ -71,7 +71,7 @@ export function VersionSummary({ project, tree, items, position, index, detailsR
     if (facts.current) facts.current.style.opacity = here < 0 ? '0' : String(Math.max(0, 1 - Math.abs(here - at) * 1.8))
   }, [position, items, settled])
   useLayoutEffect(draw)
-  useEffect(() => position.onMove(draw), [position, draw])
+  useLayoutEffect(() => position.onMove(draw), [position, draw])
 
   const version = items.find((s) => s.id === settled)
   return (
