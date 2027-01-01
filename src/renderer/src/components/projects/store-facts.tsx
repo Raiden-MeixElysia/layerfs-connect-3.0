@@ -5,7 +5,7 @@
 // Store is made or removed. Without a view the facts fall back to the
 // project summary.
 import { useSyncExternalStore } from 'react'
-import { type ProjectSummary, type SdkOperation, type StorageView, type StoreFamily, type StoreRow } from '@shared/host-api'
+import { type ProjectSummary, type SdkOperation, type StorageInteger, type StorageView, type StoreFamily, type StoreRow } from '@shared/host-api'
 
 import { go } from '@/components/tabs/go'
 import { StoreIcon } from '@/components/storage/identity/store-icon'
@@ -92,7 +92,7 @@ export interface StoreFacts {
   /** An operation in flight on it (a push or pull), with its phase. */
   op: SdkOperation | null
   /** Bytes on disk (the sqlite file and WAL); null when unknown or PostgreSQL. */
-  size: number | null
+  size: StorageInteger | null
   /** Other projects share the Store. */
   shared: boolean
   /** The Store's other projects, when the view lists them. */

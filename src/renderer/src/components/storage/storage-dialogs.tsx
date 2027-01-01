@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { bytes } from '@/data/format'
+import { holdersOf } from '@/data/store-status'
 import { host } from '@/host/client'
 import { useHostQuery } from '@/host/use-host'
 import { t, useI18n } from '@/i18n'
@@ -128,6 +129,7 @@ export function PlaceSheet({ dialog, onClose, done }: { dialog: StorageDialog; o
   const free = chosen ? (view?.status[chosen.name]?.freeDisk ?? null) : null
   const size = s.size?.bytes ?? null
   const sandboxes = (view?.sandboxes ?? []).filter((b) => b.project?.startsWith(`${s.name}/`))
+  const holders = holdersOf(s)
   const push = dialog.kind === 'push'
   return (
     <FormSheet
@@ -161,9 +163,10 @@ export function PlaceSheet({ dialog, onClose, done }: { dialog: StorageDialog; o
         </Button>
       )}
       {startError !== null && <Refusal error={startError} className="text-destructive" />}
-      {(s.holders > 0 || sandboxes.length > 0) && (
+      {holders === null && <p className="text-sm leading-6 text-muted-foreground">{t('Whether a process has it open is not known. If one does, the push is refused.')}</p>}
+      {((holders ?? 0) > 0 || sandboxes.length > 0) && (
         <Notice tone="warning" icon={AlertTriangle} title={t('Held now: the push is refused while these remain')}>
-          {[s.holders > 0 && t(s.holders === 1 ? '1 process has it open' : '{n} processes have it open', { n: s.holders }), ...sandboxes.map((b) => t('Sandbox {name} ({project})', { name: b.name, project: b.project ?? '' }))].filter(Boolean).join(' · ')}
+          {[!!holders && t(holders === 1 ? '1 process has it open' : '{n} processes have it open', { n: holders }), ...sandboxes.map((b) => t('Sandbox {name} ({project})', { name: b.name, project: b.project ?? '' }))].filter(Boolean).join(' · ')}
         </Notice>
       )}
     </FormSheet>

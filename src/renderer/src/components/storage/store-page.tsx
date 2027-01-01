@@ -1,19 +1,23 @@
 // One Store: its plate opened into one plate per project, newest first. What the Store is and how
 // big it is are behind the header's facts button; its moves are in the header's menu.
 import { t, useI18n } from '@/i18n'
-import { FolderOpen, HardDrive, Plus } from '@/components/icons'
+import { FolderOpen, HardDrive, HelpCircle, Plus } from '@/components/icons'
 import { type ReactNode, useMemo } from 'react'
 
 import { PageHeader } from '@/components/motion/page-header'
 import { Empty } from '@/components/projects/states'
 import { runsOn } from '@/components/projects/where-chips'
+import { Refusal } from '@/components/refusal'
 import { type FactItem, FactsButton } from '@/components/shared/facts-button'
+import { Notice } from '@/components/shared/notice'
 import { UnresolvedCalls } from '@/components/shared/unresolved-calls'
 import { JobHistory, JobNow, OpNow } from '@/components/storage/job-progress'
 import { canAddProject, sizeWords, type StoreActions, StoreMenu, StoreWord } from '@/components/storage/store-row'
 import { StrataColumn, StrataName } from '@/components/strata/strata-column'
 import { Button } from '@/components/ui/button'
-import { ago, bytes, when } from '@/data/format'
+import type { Exact } from '@/data/exact'
+import { ago, allBytes, bytes, when } from '@/data/format'
+import { holdersOf } from '@/data/store-status'
 import { sessionProject, useSessionRecords } from '@/host/use-session-records'
 import type { ProjectCatalog } from '@/host/use-projects'
 import type { MachineSandbox, StorageJob, StorageView, StoreRow } from '@shared/host-api'
@@ -77,8 +81,8 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
           carry={`title:store/${s.name}`}
           badges={
             <>
-              <span className="text-base text-muted-foreground tabular-nums">{sizeWords(s)}</span>
-              {!job && <StoreWord store={s} machine={machine} job={undefined} />}
+              <span className="text-base text-muted-foreground tabular-nums" title={allBytes(s.size?.bytes)}>{sizeWords(s)}</span>
+              {!job && !s.refusal && <StoreWord store={s} machine={machine} job={undefined} />}
             </>
           }
           actions={
@@ -91,7 +95,9 @@ export function StorePage({ name, view, job, jobs, sandboxes, catalog, actions, 
         />
       }
     >
-      {s.down && <p className="text-sm break-words text-destructive">{s.down}</p>}
+      {s.refusal
+        ? <Notice tone="warning" icon={HelpCircle} title={t('This Store’s status could not be read')}><Refusal error={s.refusal} /></Notice>
+        : s.down && <p className="text-sm break-words text-destructive">{s.down}</p>}
       {s.state === 'unresolved' && <UnresolvedCalls entity="store" name={s.name} op={s.op} />}
       {job ? <JobNow job={job} onRetry={on.retry && (() => on.retry!(job))} /> : s.state === 'busy' && <OpNow store={s} />}
       {projects.length === 0 ? (
@@ -131,9 +137,12 @@ function Page({ header, notices, children }: { header: ReactNode; notices: React
   )
 }
 
+const sizeFact = (size: Exact | null | undefined) => (size === null || size === undefined ? t('Unknown') : <span title={allBytes(size)}>{bytes(size)}</span>)
+
 function factsOf(s: StoreRow): FactItem[] {
   const pg = s.kind === 'postgresql'
   const server = s.postgresql
+  const holders = holdersOf(s)
   return [
     { label: t('Family'), value: pg ? ['PostgreSQL', server?.version].filter(Boolean).join(' ') : 'SQLite' },
     ...(pg
@@ -143,10 +152,10 @@ function factsOf(s: StoreRow): FactItem[] {
         ]
       : [
           { label: t('File on'), value: s.machine === 'native' ? t('LayerFS Home') : (s.machine ?? t('Unknown')) },
-          { label: t('File'), value: s.size ? bytes(s.size.file) : t('Unknown') },
-          { label: t('WAL'), value: s.size ? bytes(s.size.wal) : t('Unknown') },
+          { label: t('File'), value: sizeFact(s.size?.file) },
+          { label: t('WAL'), value: sizeFact(s.size?.wal) },
         ]),
     { label: t('Created'), value: s.created ? when(s.created) : t('Unknown') },
-    { label: t('Open now'), value: s.holders > 0 ? t(s.holders === 1 ? '1 process has it open' : '{n} processes have it open', { n: s.holders }) : t('nothing') },
+    { label: t('Open now'), value: holders === null ? t('Unknown') : holders === 0 ? t('nothing') : t(holders === 1 ? '1 process has it open' : '{n} processes have it open', { n: holders }) },
   ]
 }

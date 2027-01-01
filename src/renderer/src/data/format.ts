@@ -1,3 +1,4 @@
+import { type Exact, exactOf } from '@/data/exact'
 import { getLocale, t, localeTag } from '@/i18n'
 // Small formatters shared by the project, storage and compute pages.
 
@@ -38,17 +39,24 @@ export const when = (at: number | null | undefined) => {
 }
 
 /** "1.2 MB", "340 KB", "12 B". Decimal units, like Docker and Finder. */
-export function bytes(n: number | null | undefined): string {
-  if (n === null || n === undefined || !Number.isFinite(n)) return '—'
-  if (n < 1000) return `${n} B`
-  const units = ['KB', 'MB', 'GB', 'TB']
-  let v = n / 1000
+export function bytes(n: Exact | null | undefined): string {
+  const count = typeof n === 'number' ? n : exactOf(n)
+  if (count === null || (typeof count === 'number' && !Number.isFinite(count))) return '—'
+  if (count < 1000) return `${count} B`
+  const units = ['KB', 'MB', 'GB', 'TB', 'PB', 'EB']
+  let v = Number(count) / 1000
   let i = 0
   while (v >= 1000 && i < units.length - 1) {
     v /= 1000
     i++
   }
   return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
+}
+
+/** The same count in full, for tooltips: "1,204,332 B". */
+export function allBytes(n: Exact | null | undefined): string | undefined {
+  const count = exactOf(n)
+  return count === null ? undefined : `${count.toLocaleString(localeTag())} B`
 }
 
 /**

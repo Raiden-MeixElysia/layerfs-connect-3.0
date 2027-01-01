@@ -17,7 +17,8 @@ import { StrataColumn } from '@/components/strata/strata-column'
 import { useHostBridgeState } from '@/components/shared/host-status-badge'
 import { focusOf } from '@/components/tabs/go'
 import { Button } from '@/components/ui/button'
-import { bytes } from '@/data/format'
+import { biggestFirst, exactOf, scaled } from '@/data/exact'
+import { allBytes, bytes } from '@/data/format'
 import { cardJob } from '@/data/job-progress'
 import { host, onHostEvent, onProjectsChanged } from '@/host/client'
 import { dismissJob, seedJobs, useStorageJobs } from '@/host/storage-jobs'
@@ -28,7 +29,8 @@ import type { MachineSandbox, StorageJob, StoreRow } from '@shared/host-api'
 
 import '@/components/storage/storage.css'
 
-const bySize = (a: StoreRow, b: StoreRow) => (b.size?.bytes ?? -1) - (a.size?.bytes ?? -1) || a.name.localeCompare(b.name)
+const sizeOf = (s: StoreRow) => exactOf(s.size?.bytes)
+const bySize = (a: StoreRow, b: StoreRow) => biggestFirst(sizeOf(a), sizeOf(b)) || a.name.localeCompare(b.name)
 
 /** The biggest Store's plate, and the thinnest one that still reads as a plate. */
 const THICK = 64
@@ -112,8 +114,9 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
     return host.moveStore(j.store, j.target)
   }
   const stores = useMemo(() => [...(view?.stores ?? [])].sort(bySize), [view])
-  const measured = stores.flatMap((s) => s.size?.bytes ?? [])
-  const largest = Math.max(1, ...measured)
+  const measured = stores.flatMap((s) => sizeOf(s) ?? [])
+  const largest = measured[0] ?? 0n
+  const total = measured.reduce((sum, size) => sum + size, 0n)
   const sandboxes = useMemo(() => {
     const read = machinesRead.data
     const m = read?.available ? read : null
@@ -207,7 +210,7 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
         carry="title:storage"
         badges={
           <>
-            {measured.length > 0 && <span className="text-base text-muted-foreground tabular-nums">{bytes(measured.reduce((sum, n) => sum + n, 0))}</span>}
+            {measured.length > 0 && <span className="text-base text-muted-foreground tabular-nums" title={allBytes(total)}>{bytes(total)}</span>}
             <DoctorButton read={doctor} open={doctorOpen} onToggle={() => setDoctorOpen(!doctorOpen)} />
           </>
         }
@@ -228,13 +231,16 @@ export function StoragePage({ catalog, onOpenProject, onAddProject, onOpenStore,
         ) : (
           <StrataColumn
             label={t('Stores')}
-            plates={stores.map((s) => ({
-              id: `store:${s.name}`,
-              depth: s.size ? Math.max(THIN, Math.round((s.size.bytes / largest) * THICK)) : THIN,
-              hollow: !s.size,
-              onOpen: () => onOpenStore(s.name),
-              row: (open) => <Row store={s} machine={view.machines.find((m) => m.name === s.machine)} job={jobOf(s.name)} on={actionsFor(s)} onOpen={open} />,
-            }))}
+            plates={stores.map((s) => {
+              const size = sizeOf(s)
+              return {
+                id: `store:${s.name}`,
+                depth: size === null ? THIN : Math.max(THIN, Math.round(scaled(size, largest, THICK))),
+                hollow: size === null,
+                onOpen: () => onOpenStore(s.name),
+                row: (open) => <Row store={s} machine={view.machines.find((m) => m.name === s.machine)} job={jobOf(s.name)} on={actionsFor(s)} onOpen={open} />,
+              }
+            })}
           />
         )}
       </div>

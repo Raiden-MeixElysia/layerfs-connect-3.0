@@ -602,4 +602,6 @@ export const connect3Zh: Record<string, string> = {
   'Restore failed': '恢复失败',
   'Moved': '已移动',
   'Restored': '已恢复',
+  'This Store’s status could not be read': '没能读到这个存储的状态',
+  'Whether a process has it open is not known. If one does, the push is refused.': '还不知道有没有进程正在使用它；如果有，推送会被拒绝。',
 }

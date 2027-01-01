@@ -314,12 +314,14 @@ export interface StoreRow {
   projects: string[]
   created: number | null
   /** The sqlite file and its WAL, where it lives; null when unknown or PostgreSQL. */
-  size: { bytes: number; file: number; wal: number } | null
+  size: { bytes: StorageInteger; file: StorageInteger | null; wal: StorageInteger | null } | null
   /** SDK-derived state; listing a stopped machine starts nothing. */
   state: StoreState | string
   op?: SdkOperation | null
+  /** Why store.status was refused: the Store's record is known, what it is doing is not. */
   refusal?: SdkRefusal | null
-  holders: number
+  /** Live processes that hold it; left out when nothing was observed, which is not none. */
+  holders?: number | null
   down: string | null
   links: StoreBackupLink[]
   /** The job of this host running on it. */
